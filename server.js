@@ -3,10 +3,11 @@ const fs = require('fs');
 const fsPromises = require('fs').promises;
 const path = require('path');
 const SCRIPT_DIR = path.dirname(__filename);
-const DRIVE_ROOT = path.resolve(SCRIPT_DIR, '../..');
+const DRIVE_ROOT = SCRIPT_DIR; 
 const CACHE_DIR = path.join(DRIVE_ROOT, 'cache', 'html');
 const inputFilePath = path.join(CACHE_DIR, 'in.txt');
 const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
+
 
 let ELEVENLABS_API_KEY = null;
 let ELEVEN_MODEL = "eleven_v3";

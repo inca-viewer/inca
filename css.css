@@ -1,7 +1,10 @@
 
-:root {--bg: #0a0804; --bar-h: 50mm}		/* page background (was #0e0c05); height of top menu bar */
+:root {--bg: #0a0804; --bar-h: 50mm}
 #z1 {bottom: 0; height: var(--bar-h)}
 #z2 {bottom: var(--bar-h); height: 10px; background: linear-gradient(to top, var(--bg), transparent) !important}
+.current .title { color: pink; font-weight: bold; opacity: 1 !important }
+/* .entry.current .thumb-wrap { box-shadow: 0 0 1.4em 0.3em #ffc0cb44 } */
+
   ::selection {color: #cccccc; background: #222222}
   ::-webkit-search-cancel-button {appearance: none}
   ::-webkit-resizer {background: transparent}
@@ -75,7 +78,7 @@
   overflow: hidden;
   position: fixed;
   z-index: 5002;
-  top: 4em; bottom: 4em; left: 50%; translate: -50%;
+  top: 6em; bottom: 6em; left: 50%; translate: -50%;
   min-width: 250px;
   transition: none}
 
@@ -138,13 +141,13 @@
     overflow-x: hidden;
     position: relative;
     container-type: inline-size;
-mask-image: linear-gradient(
-  to bottom,
-  transparent 0,
-  black 2em,
-  black 84%,
-  transparent 100%),
-linear-gradient(to left, black 0 14px, transparent 14px)}
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      black 2em,
+      black 84%,
+      transparent 100%),
+    linear-gradient(to left, black 0 14px, transparent 14px)}
 
 
 #editor:has(#voice-faces[style*="flex"]) .caption-viewport,
@@ -161,8 +164,8 @@ linear-gradient(to left, black 0 14px, transparent 14px)}
 
   .text-block {
     position: relative; border-radius:2.2em; white-space:pre-wrap; transition: 0.44s ease; overflow: visible;
-    font-family: inherit; word-wrap:break-word; line-height:1.5; padding: 0.375em 1.1em 0.9em 1.1em; cursor: text;
-    text-align:center; margin-bottom: 1.2em; outline: 0.1px solid transparent; align-self: center; border: 0; min-width: 60%; max-width: calc(100% - 16px);
+    font-family: inherit; word-wrap:break-word; line-height:1.5; cursor: text; padding: 0.2em 1em 0.7em 1em; margin-bottom: 0.4em;  
+    text-align:center; outline: 0.1px solid transparent; align-self: center; border: 0; min-width: 60%; max-width: calc(100% - 16px);
     font-size: 0.92em; box-sizing: border-box; width: auto; color:#ffc0cb80; background: none;}
 
   .text-block.editing {
@@ -178,10 +181,10 @@ linear-gradient(to left, black 0 14px, transparent 14px)}
 .text-block[data-fav="1"]::after {
   content: '❤';
   position: absolute;
-  top: 1.2em;
   right: calc(50% - 50cqw - 32px + 6mm);
   font-size: 0.55em;
   opacity: 0.5;
+  top: 1.2em;
   color: #ffc0cb;
   pointer-events: none;
   z-index: 3}
@@ -448,12 +451,16 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {opacity: 0 !
   left: 0.2em;
   color: pink;
   font-size: 0.7em;
-  opacity: 0.6;
+  opacity: 0.4;
   white-space: nowrap;
   border-radius: 1em;
+  transform-origin: 30% 1em;
   transition: 0.2s}
-.favicon:hover {opacity: 1}
-.favicon:empty {display:none}
+.favicon.fj { opacity: 1 }
+.favicon:hover { transform: scale(2)}
+.favicon:empty { display:none }
+.favicon::after { content: ''; position: absolute; inset: -1.5em -1.5em -2.7em -2.5em; transition: 0.2s }
+.favicon:hover::after { scale: 0.54; transform-origin: 2.77em 2.5em }
 
 .myPanel {
   position: fixed;
@@ -515,7 +522,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {opacity: 0 !
 #myMusic:hover, #myFav:hover, #myFol:hover, #mySearch:hover, #mySub:hover, #myBack:hover { background: #ffc0cb34 }
 
 #myRibbon1 a:is(#myMusic, #myFav, #myFol, #mySearch, #mySub, #myBack) {
-  width: 52px; padding: 11px 0; margin: -11px 6px;   /* 52 + 12 = 64px (4rem) slot, row height unchanged */
+  width: 52px; padding: 10px 0; margin: -10px 6px;
   border-radius: 1em;
   box-shadow: var(--soft-i) }
 
@@ -582,6 +589,10 @@ a.sorted {border-bottom: 0.1px solid pink}				/* current sort heading (ribbonSta
 body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid pink}
 #myMenu a.on {color: red; border: 0}				/* active toggle / path icon, beats hover pink */
 
+#myRibbon2 a {position: relative}
+#myRibbon2 a::after {content: ''; position: absolute; inset: -1em 0 -1em}
+
+
 .searchbox {					/* input searchbox in htm tab */
   text-overflow: ellipsis;
   flex: 1;
@@ -603,9 +614,10 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   position: fixed; z-index: 5004; display: flex; font-size: 13px; line-height: 1.6; color: #ffc0cb59; white-space: nowrap;
   pointer-events: none; opacity: 0; transition: opacity 0.5s}	/* #ffc0cb59 = thumb label's 0.35 */
 #myTimes.on { opacity: 1 }
+#myTimes { margin-top: -0.5em }
 #myTimes span { flex: 1; text-align: center }
-#myTimes .red { color: red }          /* unlinked end */
 #myTimes .nudge { color: pink }    /* editing / nudging */
+#myTimes .red { color: red }          /* unlinked end */
 
 ::placeholder { color: pink }
 

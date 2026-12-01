@@ -1,3 +1,5 @@
+// bookmarks failing 
+
 
   let wheel = 0								// wheel count
   let wheelDir = 0		 					// wheel direction
@@ -181,7 +183,8 @@
     myPlayer.requestVideoFrameCallback(onFrame)})
   const endOf = b => b._end
   const voiceBusy = b => b?._voice?.src && !myVoice.ended
-  const voiceLen = b => b?._voice?.src && isFinite(myVoice.duration) ? myVoice.duration * rate : 0
+  const vLen = (b, d) => (d / (b._rate || 1) + (b._delay || 0)) * rate		// media time a voice of file length d takes: voice speed, delay, player rate (not fit rate)
+  const voiceLen = b => b?._voice?.src && isFinite(myVoice.duration) ? vLen(b, myVoice.duration) : 0
   const setEnd = (b, t) => {
     const n = b.nextElementSibling
     b._end = +t
@@ -210,6 +213,10 @@
   const mmss = (t, cs) => Math.floor(t / 60) + ':' + (cs ? (t % 60).toFixed(2).padStart(5, '0') : String(Math.floor(t % 60)).padStart(2, '0'))
   const myCrop = Object.assign(document.createElement('div'), {style: 'position:fixed;display:none;border:1px dashed red;pointer-events:none;z-index:9999'})
   const natEnd = b => { const n = b.nextElementSibling; return Math.max(+b.dataset.start, n ? +n.dataset.start || 0 : dur || Infinity) }
+  const join = (p, n) => {								// boundary p|n: drop p's json end, n starts where p's voice ends
+    delete p.dataset.end
+    const set = d => { if (d) n.dataset.start = (+p.dataset.start + d).toFixed(2); p._end = natEnd(p); editing = 1 }
+    p._voice?.src ? Object.assign(new Audio(p._voice.src.replace(/#/g, '%23')), {onloadedmetadata() { set(vLen(p, this.duration)) }}) : set()}
 
 
   function Click(e) {
@@ -287,7 +294,7 @@
     if (longClick == 1 && !gesture && !playing && playlist && selected && overMedia) { inca('Move', overMedia); return }
     if (longClick && !gesture && playing && !captions && !overMedia) myPlayer.currentTime = longClick == 1 ? defStart : 0
     if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) { Ffmpeg(id); cue = 0; return }
-    if (id == 'myBookmark') { block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; activateBlock(block, 0); editing = 1 }
+    if (id == 'myBookmark') { block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { inca('loudNorm',0,index); return }
     if (id == 'myInca') { inca('Settings'); return }
@@ -351,12 +358,8 @@
       if (captions == 2 && editingBlock && overMedia && !gesture && ym < trigger()) {
         if (longClick) {
           offset = 0
-          const e = xm > 0.5 && b
-          if (e) {
-            if (e.dataset.end) {
-              delete e.dataset.end; e._end = natEnd(e)
-              if (e === b && b._atEnd && isFinite(e._end)) myPlayer.currentTime = e._end }
-              else { const t = endOf(b); if (isFinite(t)) e.dataset.end = e._end = t }}}
+          const p = xm > 0.5 ? b : b.previousElementSibling
+          if (p?.nextElementSibling) join(p, p.nextElementSibling)}
         else {
           const t = +(myPlayer.currentTime - offset).toFixed(2)
           offset = 0
@@ -429,7 +432,8 @@
     if (playing && !thumbSheet && lastClick != 2 && overMedia && (ym > trigger() || yw > 0.95)) {
       myPlayer.currentTime = start
       if (captions && editingBlock) {
-        const b = editingBlock, s = +start.toFixed(2)
+        const b = editingBlock, p = b.previousElementSibling, s = +start.toFixed(2)
+        if (p && !p.dataset.end) p.dataset.end = p._end = +b.dataset.start		// seekbar pick unlinks from previous
         b.dataset.start = s
         if (voiceLen(b)) setEnd(b, +(s + voiceLen(b)).toFixed(2))
         editing = 1 }
@@ -462,8 +466,8 @@
       if (favicon.matches(':hover')) getSrt(0)
       else if (overTitle && mouseDown) previewMode ? getSrt(lastBlock) : getSrt(1)
       else if (captions || type == 'document') getSrt()}
-    if (el = document.getElementById('title'+lastMedia)) el.style.color = el.style.fontWeight = ''
-    title.style.color = 'pink'; title.style.fontWeight = 'bold'; title.style.opacity = 1
+    document.querySelector('.current')?.classList.remove('current')
+    entry.classList.add('current')
     if (playlist.match('/inca/music/') && !thumbSheet) {start = 0; myPlayer.muted = 0}
     if (type == 'audio' && !captions) myPlayer.style.borderBottom = '1px solid pink'
     else myPlayer.style.border = null
@@ -637,6 +641,12 @@
       if (end) setEnd(b, t)
       else { b.dataset.start = t; myVoice.currentTime = 0; if (t >= b._end) setEnd(b, +(t + (voiceLen(b) || 1)).toFixed(2)) }
       offset = +(offset + d).toFixed(2)
+      if (Math.abs(offset) > 1) {								// past 1s: unlink
+        const p = b.previousElementSibling, n = b.nextElementSibling, v = voiceLen(b)
+        if (end) { if (n && v && !b.dataset.end) n.dataset.start = (+b.dataset.start + v).toFixed(2); b.dataset.end = b._end }
+        else {											// new start: end (= next start) at voice length
+          if (p && !p.dataset.end) p.dataset.end = p._end = +(t - offset).toFixed(2)
+          if (v && !b.dataset.end) setEnd(b, +(t + v).toFixed(2)) }}
       nudgeAt = Date.now(); nudgeEnd = end; playerTimes()
       myVoice.currentTime = 0; myPlayer.currentTime = t; editing = 1; delay = 74}
     else if (playing && !myNav.style.display && (mouseDown || ((thumbSheet || type == 'image') && !captions))) {
@@ -679,7 +689,6 @@
   function timerEvent() { 								// every 94mS
     xw = xPos / innerWidth
     yw = yPos / innerHeight
- //   if (overTitle != 2) { overTitle = title.matches(':hover') ? 1 : 0; if (!overTitle) previewMode = 0 }
     if (overTitle != 2) { overTitle = title.matches(':hover') && !underBar() ? 1 : 0; if (!overTitle) previewMode = 0 }
     if (overTitle == 1 && seekTimer > 2) title.classList.add('preview')
     let top = 0
@@ -736,8 +745,6 @@
     seekTimer = ((overMedia && (ym > trigger() || yw > 0.95)) || overTitle == 1) 
       ? Math.min(seekTimer + 1, 5) 
       : Math.max(seekTimer - 1, 0)
-    positionMedia(0)
-    seekbar()
     if (playing || !overTitle) {title.classList.remove('preview'); title.value = title.defaultValue; title.style.height = ''}
     if (playing) {
       myPic.style.maxWidth = '160px'
@@ -766,7 +773,6 @@
       myPlayer.playbackRate = mediaContent.style.display == 'flex' ? 1 : captions ? fitRate(editingBlock) : rate
       const nudge = dur && captions == 2 && overMedia && ym < trigger()
       if (nudge) syncPlay = 0
-      playerTimes()
       const atStart = !editingBlock?._atEnd && Math.abs(myPlayer.currentTime - editingBlock?.dataset.start) < 0.05
       const parked = xm > 0.5 ? editingBlock?._atEnd : atStart
       if (nudge && editingBlock && delay < 40 && !parked) {
@@ -801,13 +807,15 @@
       title.style.width = listView ? '100%' : ''
       myInca.textContent = '...'
       myMask.style.pointerEvents = null
-      playerTimes()
       if (zoom > 1 && overMedia) myMask.style.opacity = 0.9
-      else myMask.style.opacity = 0}}
+      else myMask.style.opacity = 0}
+    positionMedia(0)
+    playerTimes()
+    seekbar() }
 
 
   function playerTimes() {								// start / end under myPlayer on hover, red while nudged
-    const on = (captions == 2 || !captions && ym > 0.8) && playing && overMedia && dur && !thumbSheet && type != 'image'
+    const on = (captions == 2 || !captions && ym > 0.8) && playing && overMedia && !thumbSheet
     myTimes.classList.toggle('on', !!on)
     if (!on) return
     const r = myPlayer.getBoundingClientRect(), b = captions == 2 && editingBlock
@@ -818,7 +826,8 @@
     myTimes.lastChild.textContent = captions ? mmss(e, red && nudgeEnd) : skinny != 1 ? +(+skinny).toFixed(2) : ''
     myTimes.firstChild.classList.toggle('nudge', red && !nudgeEnd)
     myTimes.lastChild.classList.toggle('nudge', red && !!nudgeEnd)
-    myTimes.lastChild.classList.toggle('red', !!(b && b.dataset.end))}
+    myTimes.firstChild.classList.toggle('red', !!b?.previousElementSibling?.dataset.end)  // unlinked boundary: end of block, start of next
+    myTimes.lastChild.classList.toggle('red', !!b?.dataset.end)}
 
 
   function positionMedia(time) {							// position myPlayer in window
@@ -827,7 +836,7 @@
       mediaX = screen.width / 2
       mediaY = captions ? screen.height / 3 : screen.height / 2
       xyz = [mediaX, mediaY, sheetSize]}
-    let x = mediaX, y = mediaY
+    let x = mediaX, y = mediaY - (playlist.match('/inca/music/') ? 100 : 0)
     let z = (captions == 2 && !projectMedia.ui.scaleY) ? 0.3 * scaleY : scaleY
     if (type == 'document' || type == 'audio' || playlist.match('/inca/music/')) z *= 0.5
     if (thumbSheet) { x = xyz[0]; y = xyz[1]; z = xyz[2] }
@@ -842,14 +851,14 @@
     setFade()
     void myPlayer.offsetWidth}
 
-  function hasMedia() { return !!(myPlayer.getAttribute('src') || myPlayer.poster) }	// true for jpg (poster) and video; dur is 0 for images
+
 
   function setFade() {								// caption fade line = final bottom of player (ignores transition)
     if (!captions) return
     const cs = getComputedStyle(myPlayerWrap), showing = hasMedia() && cs.display != 'none' && cs.visibility != 'hidden' && myPlayerWrap.offsetHeight
     const h = myPlayer.offsetHeight, z = myPlayerWrap._z || 1
     const pb = parseFloat(myPlayerWrap.style.top) + h / 2 + h * z / 2
-    viewport.style.setProperty('--fade', (showing ? Math.max(0, pb - viewport.getBoundingClientRect().top) : 0) + 'px')}
+    viewport.style.setProperty('--fade', (showing ? Math.max(0, pb - viewport.getBoundingClientRect().top) : voices.length ? 110 : 0) + 'px')}
 
 
   function zoomAnchor() {							
@@ -860,12 +869,13 @@
     return z.el && [z.el, z.el.getBoundingClientRect().top]}
 
 
+  function hasMedia() { return !!(myPlayer.getAttribute('src') || myPlayer.poster) }	// true for jpg (poster) and video; dur is 0 for images
+
   function zoomKeep(a) { if (a) myContent.scrollTop += a[0].getBoundingClientRect().top - a[1] }	// same screen height after the resize
 
   function setThumbSize() { myView.style.setProperty('--max-size', (+settings.view * (sheets ? 3 : 1)) + 'em') }
 
   function thumbHover(e) { if (e.target.classList?.contains('thumb') && e.clientY < barLine.y) requestAnimationFrame(() => thumbInfo(e.target)) }
-
 
   function sheetTime(xm, ym, dur, skinny) {					// 6x6 sheet → media time (shared)
     if (skinny < 0) xm = 1 - xm
@@ -924,7 +934,7 @@
       cueW = Math.min(cueW, rect.width)
       mySeek.style.width = cueW + 'px'
       if (dur) mySeek.style.opacity = 1
-      if (xm > 0 && xm < 1 && (ym > trigger() || yw > 0.95) && ym < 1 && !thumbSheet && delay < 30) myPic.style.opacity = 1
+      if (xm > 0 && xm < 1 && (ym > trigger() || yw > 0.95) && ym < 1 && !thumbSheet && !sheets && delay < 30) myPic.style.opacity = 1
       else myPic.style.opacity = 0
       const fit = playing && scaleY <= 0.4
       myPic.style.width = (fit ? rect.width : thumb.offsetWidth) + 'px'
@@ -1131,9 +1141,7 @@
     lastMedia = index
     Param()									// initialise current media
     if (ix && title) {								// eg. after switch thumbs/listview
-      title.style.opacity = 1
-      title.style.color = 'pink'						// highlight thumb
-      title.style.fontWeight = 'bold'
+      entry.classList.add('current')
       title.scrollIntoView({ block: 'center' })}}
 
 
@@ -1364,7 +1372,7 @@
       myPlayerWrap.style.visibility = myPlayer.style.visibility = null
       scaleY = (innerHeight > innerWidth) ? 0.65 : 0.55
       const r = title.getBoundingClientRect();
-      if (r.top < 0 + 140 || r.bottom > innerHeight - 80 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}}
+      if (r.top < 0 + 40 || r.bottom > innerHeight - 180 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}}
 
 
 
@@ -1479,8 +1487,8 @@ function openEditor(text) {
       editor.style.background = ''
       block.style.outline = ''}
     block.dataset.hasMedia = (!!block._voice?.src || hasMedia()) ? "1" : "0"
-    setFade()
     updateBlockAlignments()
+    setFade()
     updateFaceHighlights()}
 
 
@@ -1513,6 +1521,8 @@ function openEditor(text) {
     const isImage = /\.(jpe?g|png|gif|webp)$/i.test(src)
     const isText = /\.txt$/i.test(src)
     if (changed && decodeURIComponent(myPlayer.poster || myPlayer.src || '') !== src) myPlayerWrap.style.opacity = 0
+    const was = decodeURIComponent((isImage ? myPlayer.poster : myPlayer.src) || '')
+    if (!isText && was !== src) inca('addHistory', src)
     if (isImage) { myPlayer.removeAttribute('src'); myPlayer.poster = newSrc; myPlayer.load() }
     else if (isText) { myPlayer.poster = ''; myPlayer.removeAttribute('src'); myPlayer.load() }
     else { if (type !== 'audio') myPlayer.poster = ''; if (changed) { myPlayer.src = newSrc; myPlayer.load() }}
@@ -2190,7 +2200,7 @@ function openEditor(text) {
       dwell = setTimeout(() => {
         myPanel.classList.add('open')
         a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))
-        searchIcon()}, 200)})
+        searchIcon()}, 260)})
     a.addEventListener('mouseleave', () => clearTimeout(dwell))})
   hot.forEach(e => e.addEventListener('mouseleave', ev => {
     if (!hot.some(x => x.contains(ev.relatedTarget))) (myPanel.classList.remove('open'), searchIcon())}))
