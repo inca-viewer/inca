@@ -17,6 +17,8 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // Phase 3: a line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
 // still runs, then returns null (AHK) if the sub-job is not enabled. voiceNorm is not a
 // browser command — it only switches /generate-voice's loudnorm off execSync.
+// Phase 4: a `shadow` line rebuilds the list + htm under cache/shadow/ after AHK replies
+// and logs a diff to cache/apps/node-shadow.log. It never overwrites AHK's files.
 // Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
 // Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
 
@@ -48,20 +50,44 @@ function logError(where, err) {
     trace('error', where, 0, (err && (err.stack || err.message)) || String(err));
 }
 
+let cmdsCache = { mtimeMs: undefined, set: new Set() };
+
 function loadNodeCmds() {
     try {
+        const st = fs.statSync(NODE_CMDS_FILE);
+        if (cmdsCache.mtimeMs === st.mtimeMs) return cmdsCache.set;
         const lines = fs.readFileSync(NODE_CMDS_FILE, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
-        return new Set(lines.map(l => l.trim()).filter(l => l && !l.startsWith(';') && !l.startsWith('#')));
+        const set = new Set(lines.map(l => l.trim()).filter(l => l && !l.startsWith(';') && !l.startsWith('#')));
+        cmdsCache = { mtimeMs: st.mtimeMs, set };
+        return set;
     } catch (e) {
         if (e.code !== 'ENOENT') logError('node-cmds.txt', e);
-        return new Set();						// missing file = nothing enabled
+        cmdsCache = { mtimeMs: undefined, set: new Set() };
+        return cmdsCache.set;						// missing file = nothing enabled
     }
 }
 
 function parseMessage(body) {					// same split as Messages() in ahk.ahk
-    const a = body.split('#');
-    if (a.length !== 5 || a[0] !== '') return null;		// anything unusual goes to AHK untouched
-    return { command: a[1], value: a[2].replace(/\u{1D307}/gu, '#'), selected: a[3], address: a[4] };
+    const raw = String(body ?? '').replace(/^\uFEFF/, '').replace(/\s+$/, '');
+    const a = raw.split('#');
+    if (a.length < 5 || a[0] !== '') return null;		// anything unusual goes to AHK untouched
+    return {
+        command: String(a[1] || '').trim(),
+        value: a[2].replace(/\u{1D307}/gu, '#'),
+        selected: a[3],
+        address: a.slice(4).join('#').trim()
+    };
+}
+
+function startSearchShadow(msg, t0) {
+    const snap = { msg, reply: 'new-tab', t0, route: 'search-poll' };
+    setImmediate(() => {
+        const shadow = require('./lib/shadow');
+        shadow.watchAndCompare(snap).catch(err => {
+            shadow.logCompareError('watch', err);
+            logError('shadow', err);
+        });
+    });
 }
 
 function sendReply(res, content) {				// same response shape as serveHtmlFile()
@@ -247,6 +273,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             req.setEncoding('utf8');
             req.on('data', chunk => body += chunk);
             req.on('end', async () => {
+              try {
                 const t0 = Date.now();
                 const msg = parseMessage(body);
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
@@ -275,6 +302,12 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 const startTime = Date.now();
                 await fsPromises.writeFile(inputFilePath, body);
                 let responseSent = false;
+                // Search/SearchBox often never write out.txt (F5 / run %htm%). The browser
+                // may abort this request on navigation, so start the shadow poll now and
+                // do not wait for the reply or the 3s timeout.
+                if (enabled.has('shadow') && (cmd === 'SearchBox' || cmd === 'Search')) {
+                    startSearchShadow(msg, t0);
+                }
 
 const waitForTempFile = async () => {
     const pollInterval = 50;
@@ -300,19 +333,44 @@ const waitForTempFile = async () => {
     }
 };
 
-                const tempFileUpdated = await waitForTempFile();
-                if (!tempFileUpdated) {
-                    res.end();
-                    trace(route + '-timeout', cmd, Date.now() - t0, '');
-                    return;
+                let tempFileUpdated = false;
+                try {
+                    tempFileUpdated = await waitForTempFile();
+                    if (!tempFileUpdated) {
+                        try { res.end(); } catch (e) {}
+                        trace(route + '-timeout', cmd, Date.now() - t0, '');
+                    } else {
+                        responseSent = true;
+                        const served = await serveHtmlFile(res, startTime);
+                        trace(route, cmd, Date.now() - t0, served);
+                        // Search/SearchBox already started a poll; other cmds shadow after the reply.
+                        if (enabled.has('shadow') && cmd !== 'Search' && cmd !== 'SearchBox') {
+                            const snap = { msg, reply: served, t0, route: 'reply' };
+                            setImmediate(() => {
+                                const shadow = require('./lib/shadow');
+                                shadow.compare(snap).catch(err => {
+                                    shadow.logCompareError('compare', err);
+                                    logError('shadow', err);
+                                });
+                            });
+                        }
+                    }
+                } catch (err) {
+                    logError('generate-html-reply', err);
+                    if (enabled.has('shadow')) {
+                        try { require('./lib/shadow').logCompareError('generate-html-reply', err); } catch (e) {}
+                    }
+                    try { if (!responseSent) res.end(); } catch (e) {}
                 }
-                responseSent = true;
-                const served = await serveHtmlFile(res, startTime);
-                trace(route, cmd, Date.now() - t0, served);
 
 
 // fsPromises.unlink(tempFilePath, '').catch(() => {});		// Clear out.txt once consumed - but stops big html ?
 
+              } catch (err) {
+                    logError('generate-html', err);
+                    try { require('./lib/shadow').logCompareError('generate-html', err); } catch (e) {}
+                    try { res.end(); } catch (e) {}
+              }
             });
             return;
         }

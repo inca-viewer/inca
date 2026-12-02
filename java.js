@@ -335,8 +335,9 @@
           activateBlock(b, 0)}}
         myNav.classList.add('editor-mode')} 
       else myNav.classList.remove('editor-mode')
-      if (overMedia && type == 'video')
-        inca('Thumb', '', index)
+      if (overMedia && type == 'video') {
+        toast('indexing', 60000)
+        Promise.resolve(inca('Thumb', '', index)).then(() => { const el = document.getElementById('incaToast'); if (el) { clearTimeout(toast._t); el.style.opacity = '0' } })}
       if (!longClick && !myNav.style.display) {
         myNav.style.display = 'block'; myNav.style.left = xPos-90+'px'; myNav.style.top = yPos-32+'px'; delay = 200; return}
       if (longClick) return}
@@ -1045,7 +1046,7 @@
     for (const n of lit.split(' ')) if (n) document.getElementById('my' + n)?.classList.add('on')}
 
 
-  function toast(message, ms) {							// in-page stand-in for AHK PopUp, Phase 2 commands only
+  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer text
     let el = document.getElementById('incaToast')
     if (!el) {
       el = Object.assign(document.createElement('div'), {id: 'incaToast'})
@@ -1293,9 +1294,12 @@
         fetch(server + 'job-status?id=' + encodeURIComponent(id))
           .then(r => r.json())
           .then(j => {
-            if (j.state === 'queued' || j.state === 'running') { setTimeout(poll, 400); return }
+            if (j.state === 'queued' || j.state === 'running') {
+              if (j.progress && j.progress !== poll._last) { poll._last = j.progress; toast(j.progress, 60000) }
+              setTimeout(poll, 400); return }
             if (j.toast) toast(j.toast)
             else if (j.state === 'error') toast(j.error || 'failed')
+            else { const el = document.getElementById('incaToast'); if (el) { clearTimeout(toast._t); el.style.opacity = '0' } }
             if (reloadTo) inca('Reload', reloadTo, select)
           })
           .catch(() => setTimeout(poll, 800))
