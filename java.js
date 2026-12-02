@@ -1054,7 +1054,7 @@
         value = typeof value === 'string' ? value.replaceAll('#', '𝌇') : value ?? ''
         if (!address) address = ''
         let messages = '#'+command+'#'+value+'#'+select+'#'+address
-        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: messages})
+        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder)}, body: messages})
           .then(response => {if (response.status === 204) {return null} return response.text()})
           .then(data => {
             if (data) {
@@ -1744,16 +1744,6 @@ function openEditor(text) {
       myVoiceHeader.textContent = 'None';
     };
     voiceSub.appendChild(none);
-    addGap();
-    let newSet = new Set()
-    blocks.forEach(b => { if (b._voiceName) newSet.add(b._voiceName.trim()) })
-    newSet.forEach(name => {
-      const row = document.createElement('div');
-      row.textContent = name;
-      if (name === current) row.style.color = 'pink'
-      row.onclick = () => selectVoice(name)
-      voiceSub.appendChild(row);
-    });
     addGap();
     inca('getVoices', 0, index)?.then(result => {
       if (!result) return;

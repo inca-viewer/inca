@@ -9,6 +9,67 @@ const inputFilePath = path.join(CACHE_DIR, 'in.txt');
 const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 
 
+// ====================== Router + trace (Phase 0) ======================
+// Every /generate-html message is "#command#value#selected#address" (see inca() in java.js).
+// A command is handled here in Node only if BOTH:
+//   1. it is listed in cache/apps/node-cmds.txt (one name per line, ; or # starts a comment), and
+//   2. a handler for it is registered in `handlers` below.
+// Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
+// Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
+
+const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
+const NODE_CMDS_FILE = path.join(APPS_DIR, 'node-cmds.txt');
+const TRACE_FILE = path.join(APPS_DIR, 'node-trace.log');	// not cache/temp - inca.exe wipes that on start
+const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
+const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
+const { folderFromHeader } = require('./lib/paths');
+
+function stamp() {
+    const d = new Date();
+    return d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0');
+}
+
+function trace(route, command, ms, result) {
+    try {
+        let size = 0;
+        try { size = fs.statSync(TRACE_FILE).size; } catch (e) {}
+        if (size > TRACE_MAX_BYTES) fs.renameSync(TRACE_FILE, path.join(APPS_DIR, 'node-trace.old.log'));
+        const text = JSON.stringify(String(result ?? '').replace(/^\uFEFF/, '').slice(0, 200));
+        fs.appendFileSync(TRACE_FILE, `${stamp()}\t${route}\t${command}\t${ms}ms\t${text}\r\n`);
+    } catch (e) {}							// logging must never break the server
+}
+
+function logError(where, err) {
+    trace('error', where, 0, (err && (err.stack || err.message)) || String(err));
+}
+
+function loadNodeCmds() {
+    try {
+        const lines = fs.readFileSync(NODE_CMDS_FILE, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+        return new Set(lines.map(l => l.trim()).filter(l => l && !l.startsWith(';') && !l.startsWith('#')));
+    } catch (e) {
+        if (e.code !== 'ENOENT') logError('node-cmds.txt', e);
+        return new Set();						// missing file = nothing enabled
+    }
+}
+
+function parseMessage(body) {					// same split as Messages() in ahk.ahk
+    const a = body.split('#');
+    if (a.length !== 5 || a[0] !== '') return null;		// anything unusual goes to AHK untouched
+    return { command: a[1], value: a[2].replace(/\u{1D307}/gu, '#'), selected: a[3], address: a[4] };
+}
+
+function sendReply(res, content) {				// same response shape as serveHtmlFile()
+    if (!content.trim()) {
+        res.writeHead(200);
+        res.end();
+        return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/text' });
+    res.end(content);
+}
+
+
 let ELEVENLABS_API_KEY = null;
 let ELEVEN_MODEL = "eleven_v3";
 let VENICE_API_KEY = null;
@@ -36,9 +97,12 @@ try {
             voiceMap.set(k, value);			// e.g. Sarah, Tracy, Rachel → voice ID
         }
     }
-} catch (e) {}
+} catch (e) {
+    if (e.code !== 'ENOENT') logError('elevenLabs_api.txt', e);
+}
 
-process.on('uncaughtException', (err) => {});
+process.on('uncaughtException', (err) => { logError('uncaughtException', err); });
+process.on('unhandledRejection', (err) => { logError('unhandledRejection', err); });
 
 const server = http.createServer(async (req, res) => {
     try {
@@ -148,6 +212,7 @@ const publicPath = mediaTitle
 res.writeHead(200, { 'Content-Type': 'application/json' });
 res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }));
 } catch (err) {
+    logError('generate-voice', err);
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: err.message }));
 }
@@ -162,6 +227,29 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             let body = '';
             req.on('data', chunk => body += chunk);
             req.on('end', async () => {
+                const t0 = Date.now();
+                const msg = parseMessage(body);
+                if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
+                const cmd = msg ? msg.command : '(unparsed)';
+                const enabled = loadNodeCmds();
+                if (msg && enabled.has(cmd) && Object.hasOwn(handlers, cmd)) {
+                    let reply;
+                    try {
+                        reply = await handlers[cmd](msg, req);
+                    } catch (err) {
+                        logError('handler ' + cmd, err);
+                        trace('node-error', cmd, Date.now() - t0, err && err.message);
+                        res.end();				// same as an AHK timeout: empty reply
+                        return;
+                    }
+                    if (reply !== null && reply !== undefined) {
+                        sendReply(res, reply);
+                        trace('node', cmd, Date.now() - t0, reply);
+                        return;
+                    }
+                    trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to AHK
+                }
+                const route = (msg && enabled.has(cmd) && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
                 const startTime = Date.now();
                 await fsPromises.writeFile(inputFilePath, body);
                 let responseSent = false;
@@ -170,6 +258,7 @@ const waitForTempFile = async () => {
     const pollInterval = 50;
     let lastMtime = 0;
     let lastActivity = Date.now();
+    let errLogged = false;
     while (true) {
         try {
             const stats = await fsPromises.stat(tempFilePath);
@@ -181,7 +270,9 @@ const waitForTempFile = async () => {
                 const content = await fsPromises.readFile(tempFilePath, 'utf8');
                 if (content.trim() && content.trim() !== 'working') return true;
             }
-        } catch (err) {}
+        } catch (err) {
+            if (err.code !== 'ENOENT' && !errLogged) { errLogged = true; logError('out.txt poll', err); }
+        }
         if (Date.now() - lastActivity > 3000) return false; 
         await new Promise(resolve => setTimeout(resolve, pollInterval));
     }
@@ -190,10 +281,12 @@ const waitForTempFile = async () => {
                 const tempFileUpdated = await waitForTempFile();
                 if (!tempFileUpdated) {
                     res.end();
+                    trace(route + '-timeout', cmd, Date.now() - t0, '');
                     return;
                 }
                 responseSent = true;
-                await serveHtmlFile(res, startTime);
+                const served = await serveHtmlFile(res, startTime);
+                trace(route, cmd, Date.now() - t0, served);
 
 
 // fsPromises.unlink(tempFilePath, '').catch(() => {});		// Clear out.txt once consumed - but stops big html ?
@@ -309,6 +402,7 @@ const waitForTempFile = async () => {
         }
 
     } catch (err) {
+        if (err.code !== 'ENOENT') logError('static ' + req.url, err);
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         res.end('File Not Found');
     }
@@ -320,12 +414,15 @@ async function serveHtmlFile(res, startTime) {
         if (!fileContent.trim()) {
             res.writeHead(200);
             res.end();
-            return;
+            return '';
         }
         res.writeHead(200, { 'Content-Type': 'application/text' });
         res.end(fileContent);
+        return fileContent;
     } catch (err) {
+        logError('serveHtmlFile', err);
         res.end();
+        return '';
     }
 }
 

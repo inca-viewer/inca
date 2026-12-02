@@ -1186,7 +1186,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     {
     StringSplit, vals, value, `,					; Split into rate, skinny
     cue := Format("{:.2f}", address)
-    if (1*val[1]+1*val[2] > 4)
+    if (1*vals1+1*vals2 > 4)
       return
     cueFile := inca . "\cache\cues\" . media . ".txt"
     updatedCues := ""
