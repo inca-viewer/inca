@@ -1,4 +1,3 @@
-// bookmarks failing 
 
 
   let wheel = 0								// wheel count
@@ -127,7 +126,7 @@
   function padTop() { myView.style.paddingTop = Math.max(0, innerHeight - 0.46 * screen.height) + 'px' }
   padTop(); addEventListener('resize', padTop)
   function barLine() { barLine.y = z1.getBoundingClientRect().top }			// top of the bottom bar: thumbs below it are hidden
-  function underBar() { return !playing && yPos > barLine.y }				// pointer over the bar, not the thumbs under it
+  function underBar() { return !playing && yPos > barLine.y && !myNav.style.display }	// pointer over the bar, not the thumbs under it
   barLine(); addEventListener('resize', barLine)
   document.addEventListener('dragstart', () => gesture = 1)
   for (const d of [myUndo, mediaHeader.parentElement]) { d.addEventListener('mouseleave', dropLeave); d.addEventListener('mouseenter', dropStay) }
@@ -463,8 +462,8 @@
     if (playlist.match('/inca/music/')) myPlayer.muted = 0
     else myPlayer.muted = defMute
     if (!thumbSheet) {
-      if (favicon.matches(':hover')) getSrt(0)
-      else if (overTitle && mouseDown) previewMode ? getSrt(lastBlock) : getSrt(1)
+      if (favicon.matches(':hover')) getSrt()
+      else if (overTitle && mouseDown) { if (favicon.innerText.includes('©')) previewMode ? getSrt(lastBlock) : getSrt(1) }
       else if (captions || type == 'document') getSrt()}
     document.querySelector('.current')?.classList.remove('current')
     entry.classList.add('current')
@@ -1013,7 +1012,7 @@
     searchIcon()}
 
   function searchIcon() {								
-    const ch = myPanel.classList.contains('open') && pnlSec.length == 1 && !primed && pnlSec
+    const ch = pnlSec.length == 1 && !primed && pnlSec
     mySearch.classList.toggle('letter', !!ch); mySearch.innerHTML = ch || '&#x1F50D;&#xFE0E;'}
 
   function panelStep(d) {								// next or previous page, stops at section end
@@ -1415,7 +1414,7 @@ function openEditor(text) {
   if (!lastBlock) lastBlock = parsed?.lastSelectedId || 1
   let first = blocks[lastBlock - 1] || blocks[0];
   if (first.innerHTML == 'new caption') first.dataset.start = defStart
-  else if (blocks.length < 3 && !undo.length) captions = 1
+  else if (type == 'image') captions = 1
   activateBlock(first, userPlay)
   myPlayer.currentTime = first.dataset.start
   matchCountSpan.textContent = ''
@@ -2189,22 +2188,16 @@ function openEditor(text) {
     delay = 60}
 
 
-  // top panel open/close
+
+  let dwell						// top panel
   const PANEL = 6                                       // entries per page
   let pnl = {}, pnlSec = '', pnlPg = 0, primed = 0      // sections, current section, page
   const icons = [...document.querySelectorAll('#myMusic, #myFav, #myFol, #mySub, #mySearch')]
-  const hot = [myPanel, myRibbon1, ...icons]
-  let dwell
-  icons.forEach(a => {
-    a.addEventListener('mouseenter', () => {
-      dwell = setTimeout(() => {
-        myPanel.classList.add('open')
-        a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))
-        searchIcon()}, 260)})
-    a.addEventListener('mouseleave', () => clearTimeout(dwell))})
-  hot.forEach(e => e.addEventListener('mouseleave', ev => {
-    if (!hot.some(x => x.contains(ev.relatedTarget))) (myPanel.classList.remove('open'), searchIcon())}))
-  panelLoad()
+
+    icons.forEach(a => {
+      a.addEventListener('mouseenter', () => dwell = setTimeout(() => a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2)), 260))
+      a.addEventListener('mouseleave', () => clearTimeout(dwell))})
+  panelLoad(); panelOpen('Fol')
 
   const fit = () => myInput.style.fontSize = Math.max(0.65, Math.min(1, myInput.clientWidth / 12 / (myInput.value || myInput.placeholder).length)) + 'em'
   fit()

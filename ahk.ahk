@@ -1699,7 +1699,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     {
     Global
     if InStr(Clipboard, "#")
-      Clicpboard =
+      Clipboard =
     LoadSettings()
     AllFav()								; create ..\fav\all fav.m3u
     FileDelete, %inca%\cache\temp\*.*
@@ -2279,8 +2279,8 @@ body = <body id='myBody' class='myBody' data-sort="%sort%" data-toggles="%toggle
 
 <div id='myRibbon1'>`n
   <a id='myBack' onmousedown='window.history.back()'>&#129028;</a>`n
-  <a id='mySub' onwheel="wheelEvent(event)" onmousedown="inca('Recurse')">%subs%</a>`n
   <a id='myMusic' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','music|1')">&#x266B;</a>`n
+  <a id='mySub' onwheel="wheelEvent(event)" onmousedown="inca('Recurse')">%subs%</a>`n
   <a id='myFol' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','fol|2')">&#x1F4BB;&#xFE0E;</a>`n
   <a id='myFav' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','fav|1')">&#10084;</a>`n
   <a id='mySearch' onwheel="wheelEvent(event)" onmousedown="inca('SearchBox','','',myInput.value)">&#x1F50D;&#xFE0E;</a>`n

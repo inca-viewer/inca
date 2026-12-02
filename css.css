@@ -3,6 +3,7 @@
 #z1 {bottom: 0; height: var(--bar-h)}
 #z2 {bottom: var(--bar-h); height: 10px; background: linear-gradient(to top, var(--bg), transparent) !important}
 .current .title { color: pink; font-weight: bold; opacity: 1 !important }
+.context::after {content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 40px}
 /* .entry.current .thumb-wrap { box-shadow: 0 0 1.4em 0.3em #ffc0cb44 } */
 
   ::selection {color: #cccccc; background: #222222}
@@ -16,15 +17,13 @@
   body:has(#myVoiceInput) #osk { transform: translateY(-80%) }
 
 
-#myRibbon1 {display: flex; align-items: center; width: 42rem; margin: auto; translate: 0.6rem; padding-bottom: 1em; font-size: 1.35em; font-weight: bold; line-height: 1.2em; white-space: nowrap}	/* 6 icon slots | search | add, count */
+#myRibbon1 {display: flex; align-items: center; width: 42rem; margin: auto; translate: 0.6rem; padding-bottom: calc(1em - 7px); font-size: 1.35em; font-weight: bold; line-height: 1.2em; white-space: nowrap}	/* 6 icon slots | search | add, count */
 #myRibbon1 a {flex: none; width: 4rem; text-align: center; transition: 0.8s}
 #myBack {font-size: 1.4em}
 #myRibbon1 #Add {width: 1.2rem; color: red}
 #myRibbon1 #myList {width: 3rem; font-size: 0.8em; text-align: left}
-.innerPanel {opacity: 0; transition: opacity 0.6s}
-#myRibbon2 {position: absolute; bottom: 3px; left: 0; margin: 0; height: 2em; transition: opacity 0.6s}
-#myPanel.open .innerPanel {opacity: 1; transition: opacity 0.2s}
-#myPanel.open #myRibbon2 {opacity: 0; pointer-events: none; transition: opacity 0.2s}
+#myRibbon2 {position: absolute; top: calc(100% + 9px); left: 0; margin: 0; height: 2em}
+
 
 .title {					/* media title */
   display: block;
@@ -316,9 +315,9 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {opacity: 0 !
   pointer-events: none;
   position:absolute;
   bottom: 0;
-  translate: 160px 0;
+  translate: 280px 0;
   z-index: 2;
-  opacity: 0;}
+  opacity: 0}
 
 .entry-row:hover .thumb-wrap {
   opacity: 1;}
@@ -466,13 +465,11 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {opacity: 0 !
   position: fixed;
   left: 50%; 
   transform: translateX(-50%);
-  bottom: 100px;
+  bottom: 111px;
   display: flex; flex-direction: column-reverse;	/* icons above panel strip */
   width: 65%;
   max-width: 54.5em;
   background: var(--bg)}
-
-.myPanel::before {content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px}
 
 .panel {					/* Top panel element showing folders etc. */
   position: relative;
