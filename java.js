@@ -88,6 +88,7 @@
   let undo = []								// undo snapshots (caption JSON)
   let repl = []								// find & replace: [block, old text]
   let voices = []
+  let lastJobId = 0
   let faceZoom = 1
   let offset = 0
   let nudgeAt = 0, nudgeEnd = 0							// last wheel nudge: time, end side
@@ -295,7 +296,7 @@
     if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) { Ffmpeg(id); cue = 0; return }
     if (id == 'myBookmark') { block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
-    if (id == 'myLoudnorm') { inca('loudNorm',0,index); return }
+    if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
     if (id == 'myInca') { inca('Settings'); return }
     if (id == 'myFavorite') { addFavorite(); return }
     if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
@@ -1078,6 +1079,7 @@
               const type = data.substring(0, data.indexOf('|'))
               const content = data.substring(data.indexOf('|') + 1)
               if (type == 'toast') toast(content)
+              else if (type == 'job') lastJobId = content
               else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
               else if (type == 'html') {
                 const keep = index
@@ -1274,11 +1276,33 @@
     favicon.innerHTML += '&#10084'}						// heart symbol on htm thumb
 
 
+
   function Ffmpeg(id) {
     myNav.style.display = null
     let target = cue + '|' + id + '|' + skinny + '|' + playing + '|' + decodeURIComponent(myPlayer.src) + '|' + myPlayer.currentTime.toFixed(2)
     let select = playing || selected || overMedia || 0
-    inca('Ffmpeg', target, select, (myPlayer.currentTime === dur ? dur - 0.1 : myPlayer.currentTime).toFixed(2))}
+    runJob('Ffmpeg', target, select, (myPlayer.currentTime === dur ? dur - 0.1 : myPlayer.currentTime).toFixed(2), playing ? 0 : 2, '✓')}
+
+  function runJob(command, value, select, address, reloadTo, queuedToast) {
+    lastJobId = 0
+    inca(command, value, select, address).then(() => {
+      const id = lastJobId
+      if (!id) return
+      if (queuedToast) toast(queuedToast)
+      const poll = () => {
+        fetch(server + 'job-status?id=' + encodeURIComponent(id))
+          .then(r => r.json())
+          .then(j => {
+            if (j.state === 'queued' || j.state === 'running') { setTimeout(poll, 400); return }
+            if (j.toast) toast(j.toast)
+            else if (j.state === 'error') toast(j.error || 'failed')
+            if (reloadTo) inca('Reload', reloadTo, select)
+          })
+          .catch(() => setTimeout(poll, 800))
+      }
+      setTimeout(poll, 300)
+    })
+  }
 
 
   function cropSend() {								// drag released → send x,y,w,h fractions + time

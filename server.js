@@ -14,6 +14,9 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // A command is handled here in Node only if BOTH:
 //   1. it is listed in cache/apps/node-cmds.txt (one name per line, ; or # starts a comment), and
 //   2. a handler for it is registered in `handlers` below.
+// Phase 3: a line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
+// still runs, then returns null (AHK) if the sub-job is not enabled. voiceNorm is not a
+// browser command — it only switches /generate-voice's loudnorm off execSync.
 // Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
 // Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
 
@@ -23,6 +26,8 @@ const TRACE_FILE = path.join(APPS_DIR, 'node-trace.log');	// not cache/temp - in
 const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
 const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
 const { folderFromHeader } = require('./lib/paths');
+const queue = require('./lib/queue');
+const ffmpegLib = require('./lib/ffmpeg');
 
 function stamp() {
     const d = new Date();
@@ -196,12 +201,18 @@ const fullDir = path.join(DRIVE_ROOT, 'cache', 'speech', mediaTitle.trim());
 await fsPromises.mkdir(fullDir, { recursive: true });
 
 if (['chatterbox','qwen','kitten'].includes(provider)) {
-  const ffmpeg = path.join(DRIVE_ROOT, 'cache', 'apps', 'ffmpeg.exe');
   const tmp = path.join(fullDir, '_tmp.wav');
   const norm = path.join(fullDir, '_norm.mp3');
   await fsPromises.writeFile(tmp, buffer);
-  require('child_process').execSync(`"${ffmpeg}" -y -i "${tmp}" -af "loudnorm=I=-24:TP=-3:LRA=7:linear=true" "${norm}"`);
-  buffer = await fsPromises.readFile(norm);
+  if (loadNodeCmds().has('voiceNorm')) {			// Phase 3: async, same args, does not block other requests
+    const r = await ffmpegLib.run(['-y', '-i', tmp, '-af', 'loudnorm=I=-24:TP=-3:LRA=7:linear=true', norm]);
+    if (r.code) throw new Error('voiceNorm ffmpeg failed');
+    buffer = await fsPromises.readFile(norm);
+  } else {
+    const ffmpeg = path.join(DRIVE_ROOT, 'cache', 'apps', 'ffmpeg.exe');
+    require('child_process').execSync(`"${ffmpeg}" -y -i "${tmp}" -af "loudnorm=I=-24:TP=-3:LRA=7:linear=true" "${norm}"`);
+    buffer = await fsPromises.readFile(norm);
+  }
   fsPromises.unlink(tmp).catch(()=>{});
   fsPromises.unlink(norm).catch(()=>{})}
 
@@ -224,6 +235,13 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
         // ====================== ORIGINAL CODE ======================
         res.setHeader('Access-Control-Allow-Origin', '*');
 
+        if (req.method === 'GET' && (req.url === '/job-status' || req.url.startsWith('/job-status?'))) {
+            const u = new URL(req.url, 'http://127.0.0.1');
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(queue.status(u.searchParams.get('id'))));
+            return;
+        }
+
         if (req.method === 'POST' && req.url === '/generate-html') {
             let body = '';
             req.setEncoding('utf8');
@@ -234,7 +252,9 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
                 const cmd = msg ? msg.command : '(unparsed)';
                 const enabled = loadNodeCmds();
-                if (msg && enabled.has(cmd) && Object.hasOwn(handlers, cmd)) {
+                if (msg) msg.enabled = enabled;
+                const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'));
+                if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {
                         reply = await handlers[cmd](msg, req);
@@ -251,7 +271,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                     }
                     trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to AHK
                 }
-                const route = (msg && enabled.has(cmd) && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
+                const route = (msg && cmdEnabled && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
                 const startTime = Date.now();
                 await fsPromises.writeFile(inputFilePath, body);
                 let responseSent = false;
