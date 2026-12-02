@@ -1062,8 +1062,6 @@
     toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
 
 
-  const navClick = ' Path Search SearchBox Shuffle Alpha Length Date Size Type Reverse Recurse Video Image Audio Fav Playlist '
-
   function inca(command,value,select,address) {						// server messaging to inca.ahk
     if (incaBusy) return
     incaBusy = true
@@ -1075,25 +1073,17 @@
         if (!address) address = ''
         let messages = '#'+command+'#'+value+'#'+select+'#'+address
         const e = window.event
-        if (e && e.type == 'mousedown' && e.button == 0 && navClick.includes(' ' + command + ' '))
-          return new Promise(done => {							// like inca.exe: send on mouse up, or at 300mS as a long click
-            const up = () => send(0)
-            const timer = setTimeout(() => send(1), 300)
-            function send(long) {
-              clearTimeout(timer)
-              removeEventListener('mouseup', up, true)
-              done(incaPost(messages, long, 1))}
-            addEventListener('mouseup', up, true)})
+        const long = (e && e.type == 'mousedown') ? 0 : (longClick ? 1 : 0)		// send at once (no mouse-up wait); long Path follows up at 300mS if still held
         const button = e && e.type == 'mousedown' ? (e.button == 2 ? 3 : e.button + 1) : lastClick
-        return incaPost(messages, longClick ? 1 : 0, button)}
-    catch (err) { incaBusy = false; return null }}
-
-
-  function incaPost(messages, long, button) {						// X-Inca-Long/Button: click as inca.exe saw it (Node pages)
-    try {
-        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': String(long ? 1 : 0), 'X-Inca-Button': String(button || 0)}, body: messages})
-          .then(response => {if (response.status === 204) {return null} return response.text()})
+        const watch = e && e.type == 'mousedown' && e.button == 0 && (command == 'Path' || command == 'Search' || command == 'SearchBox')
+        const tDown = Date.now()
+        let fromNode = false
+        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': String(long), 'X-Inca-Button': String(button || 0)}, body: messages})
+          .then(response => { fromNode = response.headers.get('X-Inca-Node') == '1'; if (response.status === 204) {return null} return response.text()})
           .then(data => {
+            if (fromNode && watch) {							// Node handled it: if still held at 300mS, a long request goes to inca.exe
+              const wait = Math.max(0, 300 - (Date.now() - tDown))
+              setTimeout(() => { if (mouseDown == 1) fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '1', 'X-Inca-Button': '1'}, body: messages}).catch(() => {}) }, wait)}
             if (data) {
               data = data.replace(/^\uFEFF/, '')
               const type = data.substring(0, data.indexOf('|'))

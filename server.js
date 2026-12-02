@@ -94,13 +94,16 @@ function startSearchShadow(msg, t0) {
     });
 }
 
-function sendReply(res, content) {				// same response shape as serveHtmlFile()
+function sendReply(res, content, fromNode) {			// fromNode: X-Inca-Node so java.js can arm a long-click follow-up
+    const h = {};
+    if (fromNode) h['X-Inca-Node'] = '1';
     if (!content.trim()) {
-        res.writeHead(200);
+        res.writeHead(200, h);
         res.end();
         return;
     }
-    res.writeHead(200, { 'Content-Type': 'application/text' });
+    h['Content-Type'] = 'application/text';
+    res.writeHead(200, h);
     res.end(content);
 }
 
@@ -297,7 +300,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                         return;
                     }
                     if (reply !== null && reply !== undefined) {
-                        sendReply(res, reply);
+                        sendReply(res, reply, true);		// Node handled it (AHK replies do not get this header)
                         trace('node', cmd, Date.now() - t0, reply);
                         return;
                     }
