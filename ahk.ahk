@@ -205,14 +205,10 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Delete()
     else if (command == "Add" && address)				; add new search term
       Add()
-    else if (command == "Crop")						; crop image
-      Crop()
     else if (command == "Ffmpeg")					; index folder (create thumbsheets)
       SetTimer, Ffmpeg, -10, -2						; run asynchromously
     else if (command == "Rename")					; rename media
       Rename()
-    else if (command == "Edited")					; save browser text editing
-      Edited()
     else if (command == "Notepad")					; open media cues in notepad
       Notepad()
     else if (command == "More")						; continuous scrolling
@@ -223,8 +219,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Sort()
     else if (command == "Search" || command == "SearchBox")
       Search()
-    else if (command == "getVoices")
-      getVoices()
     else if (command == "newClone")
       newClone()
     else if (command == "loudNorm")
@@ -279,8 +273,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       }
     else if (command == "History")
       History()
-    else if (command == "addHistory")
-      addHistory()
     else if (command == "Pause")					; set default paused
       {
       defPause := value
@@ -398,38 +390,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  addHistory()								; add last and new voice to history
-    {
-    FileRead, history, %inca%\fav\History.m3u
-    for i, p in [value, address]
-      {
-      p := StrReplace(p, server)
-      p := StrReplace(p, "/", "\")
-      if RegExMatch(p, "i)^\\?inca\\")
-        p := inca . "\" . RegExReplace(p, "i)^\\?inca\\")
-      else if !RegExMatch(p, "^[a-zA-Z]:\\")
-        p := SubStr(A_ScriptDir, 1, 2) . p
-      if (StrLen(p) > 4 && !InStr(history, p . "|"))
-        {
-        FileAppend, %p%|0.0`r`n, %inca%\fav\History.m3u, UTF-8
-        history .= p . "|"
-        }
-      }
-    }
-
-
-  Crop()								; value = x,y,w,h fractions, address = seek time
-    {
-    if !getMedia(StrSplit(selected, ",").1)
-      return
-    c := StrSplit(value, ",")
-    cx := c.1, cy := c.2, cw := c.3, ch := c.4
-    ss := DetectMedia(src) == "image" ? "" : "-ss " address
-    RunWait, %inca%\cache\apps\ffmpeg.exe %ss% -i "%src%" -vf "crop=iw*%cw%:ih*%ch%:iw*%cx%:ih*%cy%" -vframes 1 -y "%profile%\Downloads\%media% - %ch%.jpg",, Hide
-    Popup("Downloads",900,0.45,0.2)
-    }
-
-
   loudNorm()
     {
     Critical, Off							; allows RClick to fire
@@ -482,22 +442,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       PopUp(popup,999,0,0)
       }
     else PopUp("no media",999,0,0)
-    }
-
-
-  getVoices()
-    {
-    dir := inca "\cache\voices\"					; to populate voices
-    list := ""
-    Loop, Files, %dir%*.mp3
-      {
-      SplitPath, A_LoopFileName,,,, nameNoExt
-      if (nameNoExt != "")
-        list .= nameNoExt . "|"
-      }
-    StringTrimRight, list, list, 1
-    FileDelete, %inca%\cache\html\out.txt
-    FileAppend, voices|%list%, %inca%\cache\html\out.txt, UTF-8		; send to browser
     }
 
 
@@ -877,87 +821,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     index := StrSplit(selected, ",").1
     if !index
       index := 0
-    }
-
-
-  Edited()								; Save edited json, text or SRT file
-    {
-    json := value
-    value := 0
-    RegExMatch(json, """src"":\s*""([^""]+)""", m)
-    jsonSrc := StrReplace(m1, server)
-    jsonSrc := StrReplace(jsonSrc, "/", "\")
-    SplitPath, jsonSrc,,,ext,media					; use jsonSrc as truth
-    if (!media || !ext || ext == "htm")
-      return
-    PopUp("saved", 0, 0.47, 0.74)
-    texts := []
-    foundPos := 1
-    Loop
-      {
-      foundPos := RegExMatch(json, "(?s)""text""\s*:\s*""(.*?)(?=""\s*[,}])", match, foundPos)
-      if (!foundPos)
-        break
-      text := StrReplace(match1, "\\", "\")     ; first unescape backslashes
-      text := StrReplace(text, "\n", "`n")      ; convert JSON \n → real newline
-      text := StrReplace(text, "\r", "`r")      ; convert JSON \r → real CR (if any)
-      texts.Push(text)
-      foundPos += StrLen(match)
-      }
-
-    if json
-      {
-      reload := !FileExist(inca "\cache\json\" media ".json") ? 1 : reload
-      FileRecycle, %inca%\cache\json\%media%.json
-      FileAppend, %json%, %inca%\cache\json\%media%.json, UTF-8
-      if (ext == "txt")							; at end because can take too long
-        {
-        FileRecycle, %jsonSrc%
-        for i, t in texts
-          {
-          FileAppend, %t%`n`n, %jsonSrc%, UTF-8
-          }
-        }
-      }
-    IfExist, %inca%\cache\json\%media%.json
-      {
-      speechDir := inca "\cache\speech\" media
-      IfExist, %speechDir%\
-        {
-        FileRead, txt, %inca%\cache\json\%media%.json
-        used := {}
-        Loop, Parse, txt, `n, `r
-          {
-          line := A_LoopField
-          if (InStr(line, """voice""") = 0)
-            continue
-          if (RegExMatch(line, """voice""\s*:\s*""(/[^""]+)""", m))
-            {
-            p := StrReplace(m1, server)
-            p := StrReplace(p, "/", "\")
-            if (SubStr(p, 1, 5) = "\inca")
-              p := inca . SubStr(p, 6)
-            else if (SubStr(p, 1, 6) = "/inca")
-              p := inca . SubStr(p, 7)
-            if (FileExist(p))
-              used[p] := 1
-            }
-          }
-        Loop, Files, %speechDir%\*.*
-          {
-          full := A_LoopFileFullPath
-          if (!used.HasKey(full))
-            FileRecycle, %full%
-          }
-        Loop, Files, %speechDir%\*, D
-          FileRemoveDir, %A_LoopFileFullPath%, 0   ; only empty ones
-        }
-      }
-    index := StrSplit(selected, ",").1
-    hasMedia := (FileExist(inca "\cache\srt\" media ".srt") || FileExist(inca "\cache\json\" media ".json")) ? 1 : 0
-    FileDelete, %inca%\cache\html\out.txt
-    FileAppend, edited|%hasMedia%|%index%, %inca%\cache\html\out.txt, UTF-8
-    sleep, 224
     }
 
 
