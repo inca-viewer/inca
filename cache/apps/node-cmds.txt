@@ -1,0 +1,33 @@
+'; Commands listed here are handled by server.js (Node) instead of inca.exe.
+; One command name per line, exactly as java.js sends it (case-sensitive).
+; Lines starting with ; or # are comments. Missing or empty file = nothing enabled.
+; To hand a command back to inca.exe, put ; in front of it again. No restart needed.
+;
+; Phase 1 (already on):
+getVoices
+addHistory
+History
+Goto
+addCue
+;
+; Phase 2 (already on):
+Export
+Edited
+Crop
+newClone
+;
+; Phase 3 (already on):
+voiceNorm
+loudNorm
+Thumb
+Ffmpeg:myJpg
+Ffmpeg:myIndex
+Ffmpeg:myMp3
+Ffmpeg:myMp4
+Ffmpeg:myJoin
+Ffmpeg:mySrt
+;
+; Phase 4: uncomment `shadow` to have Node rebuild each page AHK renders into
+; cache\shadow\ and log a compact diff to cache\apps\node-shadow.log.
+; Read-only — AHK still serves the page. No restart needed. See README-phase4.txt.
+;shadow
