@@ -108,6 +108,7 @@ const server = http.createServer(async (req, res) => {
     try {
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
+            req.setEncoding('utf8');
             req.on('data', chunk => { body += chunk; });
             req.on('end', async () => {
                 try {
@@ -225,6 +226,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
 
         if (req.method === 'POST' && req.url === '/generate-html') {
             let body = '';
+            req.setEncoding('utf8');
             req.on('data', chunk => body += chunk);
             req.on('end', async () => {
                 const t0 = Date.now();

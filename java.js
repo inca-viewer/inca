@@ -1044,6 +1044,22 @@
     for (const n of lit.split(' ')) if (n) document.getElementById('my' + n)?.classList.add('on')}
 
 
+  function toast(message, ms) {							// in-page stand-in for AHK PopUp, Phase 2 commands only
+    let el = document.getElementById('incaToast')
+    if (!el) {
+      el = Object.assign(document.createElement('div'), {id: 'incaToast'})
+      el.style.cssText = 'position:fixed;z-index:99999;background:#000;color:#e44;font:16px "Segoe UI",sans-serif;padding:.4em .8em;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+      document.body.appendChild(el)}
+    el.textContent = message
+    el.style.left = '50%'
+    el.style.top = 'auto'
+    el.style.bottom = '18%'
+    el.style.transform = 'translateX(-50%)'
+    el.style.opacity = '1'
+    clearTimeout(toast._t)
+    toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
+
+
   function inca(command,value,select,address) {						// server messaging to inca.ahk
     if (incaBusy) return
     incaBusy = true
@@ -1058,9 +1074,12 @@
           .then(response => {if (response.status === 204) {return null} return response.text()})
           .then(data => {
             if (data) {
+              data = data.replace(/^\uFEFF/, '')
               const type = data.substring(0, data.indexOf('|'))
               const content = data.substring(data.indexOf('|') + 1)
-              if (type == 'html') {
+              if (type == 'toast') toast(content)
+              else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
+              else if (type == 'html') {
                 const keep = index
                 const before = lastIndex
                 myView.insertAdjacentHTML('beforeend', content)

@@ -1208,9 +1208,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         updatedCues .= cue . "|" . type . "|" . vals%i% . "`r`n"
     updatedCues := RTrim(updatedCues, "`r`n")
     Sort, updatedCues, NZ
-    FileDelete, %cueFile%
     if (updatedCues != cues)
-      FileAppend, % RegExReplace(updatedCues, "\r?\n$"), %cueFile%, UTF-8
+      {
+      FileDelete, %cueFile%
+      if (updatedCues != "")
+        FileAppend, % RegExReplace(updatedCues, "\r?\n$"), %cueFile%, UTF-8
+      }
     FileDelete, %inca%\cache\html\out.txt
     FileAppend, cues|%updatedCues%, %inca%\cache\html\out.txt, UTF-8
     }
