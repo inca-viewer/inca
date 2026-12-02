@@ -20,6 +20,8 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // Phase 4: a `shadow` line rebuilds the list + htm under cache/shadow/ after AHK replies
 // and logs a diff to cache/apps/node-shadow.log. It never overwrites AHK's files.
 // Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
+// Phase 5: Path, Search, SearchBox, View, Reload, More, Pause and the ribbon sorts (one `Sort` line)
+// render the page in Node (lib/nav.js) and reply address| / reload| / tab| instead of AHK's F5 or new tab.
 // Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
 
 const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
@@ -27,6 +29,8 @@ const NODE_CMDS_FILE = path.join(APPS_DIR, 'node-cmds.txt');
 const TRACE_FILE = path.join(APPS_DIR, 'node-trace.log');	// not cache/temp - inca.exe wipes that on start
 const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
 const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
+const nav = require('./lib/nav');				// Phase 5 page rendering
+Object.assign(handlers, nav.handlers);
 const { folderFromHeader } = require('./lib/paths');
 const queue = require('./lib/queue');
 const ffmpegLib = require('./lib/ffmpeg');
@@ -280,7 +284,8 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 const cmd = msg ? msg.command : '(unparsed)';
                 const enabled = loadNodeCmds();
                 if (msg) msg.enabled = enabled;
-                const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'));
+                const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
+                    || (enabled.has('Sort') && nav.SORTS.includes(cmd));
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {

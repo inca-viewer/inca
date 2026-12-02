@@ -1062,6 +1062,8 @@
     toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
 
 
+  const navClick = ' Path Search SearchBox Shuffle Alpha Length Date Size Type Reverse Recurse Video Image Audio Fav Playlist '
+
   function inca(command,value,select,address) {						// server messaging to inca.ahk
     if (incaBusy) return
     incaBusy = true
@@ -1072,7 +1074,24 @@
         value = typeof value === 'string' ? value.replaceAll('#', '𝌇') : value ?? ''
         if (!address) address = ''
         let messages = '#'+command+'#'+value+'#'+select+'#'+address
-        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder)}, body: messages})
+        const e = window.event
+        if (e && e.type == 'mousedown' && e.button == 0 && navClick.includes(' ' + command + ' '))
+          return new Promise(done => {							// like inca.exe: send on mouse up, or at 300mS as a long click
+            const up = () => send(0)
+            const timer = setTimeout(() => send(1), 300)
+            function send(long) {
+              clearTimeout(timer)
+              removeEventListener('mouseup', up, true)
+              done(incaPost(messages, long, 1))}
+            addEventListener('mouseup', up, true)})
+        const button = e && e.type == 'mousedown' ? (e.button == 2 ? 3 : e.button + 1) : lastClick
+        return incaPost(messages, longClick ? 1 : 0, button)}
+    catch (err) { incaBusy = false; return null }}
+
+
+  function incaPost(messages, long, button) {						// X-Inca-Long/Button: click as inca.exe saw it (Node pages)
+    try {
+        return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': String(long ? 1 : 0), 'X-Inca-Button': String(button || 0)}, body: messages})
           .then(response => {if (response.status === 204) {return null} return response.text()})
           .then(data => {
             if (data) {
@@ -1093,6 +1112,9 @@
               else if (type == 'address') {
                 if (lastClick === 2) window.open(content, '_blank')
                 else window.location.href = content}
+              else if (type == 'reload') location.reload()					// Node rendered this tab again (inca.exe pressed F5)
+              else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
+                if (!window.open(content, '_blank')) window.location.href = content}
               else if (type == 'cues') {
                 if (cues) cues.innerHTML = content}
               return content}

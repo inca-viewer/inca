@@ -331,6 +331,16 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     ptr := 1
     index := 0
     serverTimout := A_TickCount
+    if incaTab								; Node rendered this tab (filt in header) - reload its settings
+      {
+      FileReadLine, line, %inca%\cache\html\%incaTab%.htm, 1
+      if InStr(line, "|filt=")
+        {
+        folder := incaTab
+        subfolders := ""
+        GetTabSettings(1)
+        }
+      }
     array := StrSplit(input,"#")
 ; tooltip %input%, 100							; for debug
     Loop % array.MaxIndex()/4
@@ -1240,6 +1250,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
           {
           key := m1
           val := m2
+          lastKey := key
           if (key = "sort")
             sort := val
           else if (key = "toggles")
@@ -1248,6 +1259,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
             listView := val
           else if (key = "defPause")
             defPause := val
+          else if (key = "filt")					; only Node pages have filt
+            filt := val
           else if (all)
             {
             if (key = "path" || key = "playlist" || key = "searchPath" || key = "subfolders")
@@ -1268,6 +1281,10 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
               subfolders := val
             }
           }
+        else if (all && lastKey = "searchPath")				; path list has | in it
+          searchPath .= "|" . StrReplace(A_LoopField, "/", "\")
+        else if (all && lastKey = "subfolders")
+          subfolders .= "|" . StrReplace(A_LoopField, "/", "\")
         }
       }
     else if RegExMatch(path, "i)music|books|audio|text|pdf")

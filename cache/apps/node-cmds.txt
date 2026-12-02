@@ -31,3 +31,16 @@ Ffmpeg:mySrt
 ; cache\shadow\ and log a compact diff to cache\apps\node-shadow.log.
 ; Read-only — AHK still serves the page. No restart needed. See README-phase4.txt.
 ;shadow
+;
+; Phase 5: Node renders the page (list + htm) instead of inca.exe. Remove the ; one line
+; at a time, in this order, and test each. Sort = all ribbon sorts and toggles
+; (Shuffle Alpha Length Date Size Type Reverse Recurse Video Image Audio Fav Playlist).
+; Long clicks, right clicks and moving selected files still go to inca.exe. See README-phase5.txt.
+;View
+;Pause
+;Reload
+;More
+;Sort
+;Path
+;Search
+;SearchBox
