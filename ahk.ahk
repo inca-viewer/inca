@@ -1494,6 +1494,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     FileGetTime, ytdlp, %inca%\cache\apps, M
     FileGetTime, downloads, %profile%\Downloads, S
     FileRead, history, %inca%\fav\History.m3u
+    FileRead, nodeCmds, %inca%\cache\apps\node-cmds.txt		; Phase 7: Watch line on = Node watches Downloads instead
+    if !RegExMatch(nodeCmds, "m)^[ \t]*Watch[ \t]*\r?$")
     if (A_Now - downloads > 3)						; check for voice mp3's
       Loop, Files, %profile%\Downloads\*.*
         if (!InStr(history, A_LoopFileName))				; media already added to history

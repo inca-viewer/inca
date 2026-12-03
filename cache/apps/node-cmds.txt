@@ -48,3 +48,17 @@ Ffmpeg:mySrt
 ; Phase 6 strip: Mute, Add, Favorite, Rename, Delete, Move, MoveFiles (Path with selected media) and
 ; CutCopyPaste (selected media) are always handled by Node now. Nothing to enable here; inca.exe no longer
 ; has them. Only text cut/copy/paste keystrokes (and select-all) are still done by inca.exe.
+;
+; Phase 7: Node as host (all OFF - remove the ; one line at a time, in this order). See README-phase7.txt.
+; Titles   = tab title shows the folder name literally (& <), warns in node-trace.log if GetBrowser would misread it
+; Notepad  = Notepad (cues / json / srt / document) opened by Node
+; Settings = the ... menu "inca" item (open the Inca folder) by Node
+; PathOpen = long click on a panel folder / playlist opens it in Explorer by Node
+; Watch    = Node watches Downloads (+ ini indexFolders) and indexes new media; inca.exe stops its Downloads loop
+; Host     = when inca.exe is NOT running, `node server.js` opens the start page itself and does all of the above
+;Titles
+;Notepad
+;Settings
+;PathOpen
+;Watch
+;Host

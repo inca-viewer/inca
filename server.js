@@ -37,6 +37,9 @@ const nav = require('./lib/nav');				// Phase 5 page rendering
 Object.assign(handlers, nav.handlers);
 const fileops = require('./lib/fileops');
 Object.assign(handlers, fileops.handlers);			// Phase 6 file operations (always on after the Phase 6 strip)
+const host = require('./lib/host');				// Phase 7: standalone host (switch Host), Notepad / Settings / PathOpen
+Object.assign(handlers, host.handlers);
+const platform = require('./lib/platform');			// Phase 7: Windows / Linux differences
 const { folderFromHeader } = require('./lib/paths');
 const queue = require('./lib/queue');
 const ffmpegLib = require('./lib/ffmpeg');
@@ -290,11 +293,13 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 const t0 = Date.now();
                 const msg = parseMessage(body);
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
+                if (req.headers['x-inca-open'] !== undefined) host.ahkSeen();		// only inca.exe's NodePost sends it
                 const cmd = msg ? msg.command : '(unparsed)';
                 const enabled = loadNodeCmds();
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
                     || (enabled.has('Sort') && nav.SORTS.includes(cmd))
+                    || host.enabled(cmd)					// Phase 7: Notepad / Settings when Node runs without inca.exe
                     || fileops.ALWAYS.includes(cmd)				// Phase 6 strip: file operations are always Node
                     || nav.ALWAYS.includes(cmd);				// Phase 5 strip: inca.exe cannot render, nav is always Node
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
@@ -313,6 +318,12 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                         return;
                     }
                     trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to AHK
+                }
+                if (host.standalone()) {					// Phase 7: no inca.exe - never write in.txt, say so at once
+                    const r = cmd === 'CutCopyPaste' ? 'toast|use Ctrl+X / Ctrl+C / Ctrl+V' : 'toast|' + cmd + ' needs inca.exe';
+                    sendReply(res, r, true);
+                    trace('standalone', cmd, Date.now() - t0, r);
+                    return;
                 }
                 const route = (msg && cmdEnabled && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
                 const startTime = Date.now();
@@ -409,6 +420,9 @@ const waitForTempFile = async () => {
             return;
         }
 
+        let filePath;
+        if (process.platform !== 'win32') filePath = platform.staticFile(relativePath);	// Phase 7: Linux paths (/home/...)
+        else {
         let driveLetter = DRIVE_ROOT[0];
         if (/^[a-zA-Z]:/.test(relativePath)) {
             driveLetter = relativePath[0].toUpperCase();
@@ -416,13 +430,14 @@ const waitForTempFile = async () => {
             relativePath = relativePath.replace(/^[\\/]/, '');
         }
         relativePath = relativePath.replace(/\//g, '\\');
-        let filePath = path.join(`${driveLetter}:\\`, relativePath);
+        filePath = path.join(`${driveLetter}:\\`, relativePath);
         filePath = path.normalize(filePath).replace(/^(\.\.[\\\/])+/, '');
 
         if (!filePath.startsWith(`${driveLetter}:\\`)) {
             res.writeHead(400, { 'Content-Type': 'text/plain' });
             res.end('Invalid file path');
             return;
+        }
         }
 
         let stats = await fsPromises.stat(filePath);
@@ -535,4 +550,6 @@ server.listen(3000, '127.0.0.1', () => {
     console.log('Server running on http://127.0.0.1:3000');
     trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded');
     try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this before its first request
+    host.onListen(nav).catch(e => logError('host', e));		// Phase 7: opens the start page itself only when Host is on and inca.exe is not running
+    require('./lib/watch').init();					// Phase 7: folder watcher, follows the Watch line
 });
