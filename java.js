@@ -235,6 +235,7 @@
     clearTimeout(timeout)
     if (crop && cropSend()) { longClick = gesture = mouseDown = 0; return }
     if (!longClick) clickEvent(e)
+    if (window.navHold) { window.navHold(); window.navHold = null }		// apply a short Path/Search that returned while still held
     longClick = wheel = gesture = mouseDown = 0}
 
 
@@ -1076,44 +1077,48 @@
         const long = (e && e.type == 'mousedown') ? 0 : (longClick ? 1 : 0)		// send at once (no mouse-up wait); long Path follows up at 300mS if still held
         const button = e && e.type == 'mousedown' ? (e.button == 2 ? 3 : e.button + 1) : lastClick
         const watch = e && e.type == 'mousedown' && e.button == 0 && (command == 'Path' || command == 'Search' || command == 'SearchBox')
-        const tDown = Date.now()
-        let fromNode = false
+        let longSent = false, applied = false
+        const apply = data => {
+          if (applied || data == null) return
+          data = String(data).replace(/^\uFEFF/, '')
+          if (!data) return
+          applied = true
+          window.navHold = null
+          const type = data.substring(0, data.indexOf('|'))
+          const content = data.substring(data.indexOf('|') + 1)
+          if (type == 'toast') toast(content)
+          else if (type == 'job') lastJobId = content
+          else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
+          else if (type == 'html') {
+            const keep = index
+            const before = lastIndex
+            myView.insertAdjacentHTML('beforeend', content)
+            if (sheets) sheetPosters()
+            while (Param(lastIndex)) { lastIndex++ }
+            if (lastIndex === before) lastIndex = listSize
+            Param(keep)}
+          else if (type == 'address') {
+            if (lastClick === 2) window.open(content, '_blank')
+            else window.location.href = content}
+          else if (type == 'reload') location.reload()					// Node rendered this tab again (inca.exe pressed F5)
+          else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
+            if (!window.open(content, '_blank')) window.location.href = content}
+          else if (type == 'cues') {
+            if (cues) cues.innerHTML = content}
+          return content}
+        if (watch) setTimeout(() => {							// arm now, not after the short reply: a fast render (Pictures, Downloads) used to navigate away and cancel the timer
+          if (mouseDown == 1) {
+            longSent = true
+            window.navHold = null
+            fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '1', 'X-Inca-Button': '1'}, body: messages})
+              .then(r => r.text()).then(d => apply(d))					// long Search/SearchBox: Node renders the long-click page
+              .catch(() => {})}}, 300)
         return fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': String(long), 'X-Inca-Button': String(button || 0)}, body: messages})
-          .then(response => { fromNode = response.headers.get('X-Inca-Node') == '1'; if (response.status === 204) {return null} return response.text()})
+          .then(response => { if (response.status === 204) {return null} return response.text()})
           .then(data => {
-            if (fromNode && watch) {							// Node handled it: if still held at 300mS, a long request goes to inca.exe
-              const wait = Math.max(0, 300 - (Date.now() - tDown))
-              setTimeout(() => { if (mouseDown == 1) fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '1', 'X-Inca-Button': '1'}, body: messages})
-                .then(r => r.text()).then(d => {						// long Search/SearchBox: Node renders the long-click page
-                  d = (d || '').replace(/^\uFEFF/, '')
-                  if (d.startsWith('address|')) window.location.href = d.slice(8)
-                  else if (d.startsWith('tab|') && !window.open(d.slice(4), '_blank')) window.location.href = d.slice(4)})
-                .catch(() => {}) }, wait)}
-            if (data) {
-              data = data.replace(/^\uFEFF/, '')
-              const type = data.substring(0, data.indexOf('|'))
-              const content = data.substring(data.indexOf('|') + 1)
-              if (type == 'toast') toast(content)
-              else if (type == 'job') lastJobId = content
-              else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
-              else if (type == 'html') {
-                const keep = index
-                const before = lastIndex
-                myView.insertAdjacentHTML('beforeend', content)
-                if (sheets) sheetPosters()
-                while (Param(lastIndex)) { lastIndex++ }
-                if (lastIndex === before) lastIndex = listSize
-                Param(keep)}
-              else if (type == 'address') {
-                if (lastClick === 2) window.open(content, '_blank')
-                else window.location.href = content}
-              else if (type == 'reload') location.reload()					// Node rendered this tab again (inca.exe pressed F5)
-              else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
-                if (!window.open(content, '_blank')) window.location.href = content}
-              else if (type == 'cues') {
-                if (cues) cues.innerHTML = content}
-              return content}
-            return null})
+            if (longSent) return
+            if (watch && mouseDown == 1) { window.navHold = () => { if (!longSent) apply(data) }; return }
+            return apply(data)})
           .catch(err => { return null })
           .finally(() => { incaBusy = false })}
         finally {}}

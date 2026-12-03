@@ -79,7 +79,7 @@
   Global start := 0				; default start time
   Global ctime					; last current time
   Global lastIndex := 0				; continuous scrolling
-  Global server := "http://localhost:3000/"
+  Global server := "http://127.0.0.1:3000/"			; Node listens on 127.0.0.1; localhost can try ::1 first (~1s)
   Global transcoding				; media is being transcoded async
 
 
@@ -1545,8 +1545,9 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       try
         {
         http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
-        http.Open("POST", server . "generate-html", false)
-        http.SetTimeouts(2000, 2000, 60000, 60000)
+        http.Open("POST", server . "generate-html", true)		; async: FastTimer can show scan progress during Find
+        http.SetProxy(1)						; DIRECT - skip WPAD/proxy (first WinHttp is otherwise ~1s)
+        http.SetTimeouts(200, 200, 60000, open ? 600000 : 60000)
         http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
         http.SetRequestHeader("X-Inca-Folder", UriEncode(fldr))
         http.SetRequestHeader("X-Inca-Long", long ? "1" : "0")
@@ -1554,7 +1555,11 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         if open
           http.SetRequestHeader("X-Inca-Open", "1")
         http.Send(input)
-        return http.ResponseText
+        limit := A_TickCount + (open ? 600000 : 60000) + 2000
+        while (http.ReadyState != 4 && A_TickCount < limit)
+          sleep 50
+        if (http.ReadyState == 4 && http.Status >= 200 && http.Status < 300)
+          return http.ResponseText
         }
       sleep 100
       }
@@ -1563,7 +1568,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
 
   NodeOpen(input, long := 0)						; Node renders a page, open it in a new tab
     {
+    arr := StrSplit(input, "#")
+    if (arr[2] = "Search" || arr[2] = "SearchBox")
+      if arr[5]
+        PopUp(arr[5], 0, 0, 0)					; term at once (as Search() did) so Find is not a freeze
     reply := NodePost(input, incaTab ? incaTab : "Downloads", 1, long)
+    Gui PopUp:Cancel
     if (SubStr(reply, 1, 8) == "address|")
       {
       run, % SubStr(reply, 9)
@@ -1842,6 +1852,17 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     FormatTime, time,, h:mm
     if (time != ctime)
       showTime()
+    scan :=
+    FileRead, scan, *P65001 %inca%\cache\html\scan.txt		; Node scan progress (every 1000 files, or 10 matches)
+    if ErrorLevel
+      scan :=
+    if (scan != lastScan)
+      {
+      lastScan := scan
+      if scan
+        PopUp(scan, 0, 0, 0)					; same black/red popup as CreateList
+      else Gui PopUp:Cancel
+      }
     if (!click || gesture < 0)
       gui, vol: hide
     return
