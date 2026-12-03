@@ -22,6 +22,8 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
 // Phase 5: Path, Search, SearchBox, View, Reload, More, Pause and the ribbon sorts (one `Sort` line)
 // render the page in Node (lib/nav.js) and reply address| / reload| / tab| instead of AHK's F5 or new tab.
+// Phase 5 strip: inca.exe has no page builder any more, so these are always on (their node-cmds.txt
+// lines are ignored). inca.exe answers file commands with out.txt "render|<reload>|<index>" and Node renders.
 // Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
 
 const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
@@ -288,7 +290,8 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 const enabled = loadNodeCmds();
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
-                    || (enabled.has('Sort') && nav.SORTS.includes(cmd));
+                    || (enabled.has('Sort') && nav.SORTS.includes(cmd))
+                    || nav.ALWAYS.includes(cmd);				// Phase 5 strip: inca.exe cannot render, nav is always Node
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {
@@ -349,6 +352,15 @@ const waitForTempFile = async () => {
                         trace(route + '-timeout', cmd, Date.now() - t0, '');
                     } else {
                         responseSent = true;
+                        let ahkOut = '';
+                        try { ahkOut = (await fsPromises.readFile(tempFilePath, 'utf8')).replace(/^\uFEFF/, ''); } catch (e) {}
+                        if (msg && ahkOut.startsWith('render|')) {		// inca.exe changed files, Node rebuilds the page
+                            let reply = '';
+                            try { reply = await nav.rerender(msg, ahkOut); } catch (e) { logError('rerender', e); }
+                            sendReply(res, reply || '', true);
+                            trace(route + '+render', cmd, Date.now() - t0, reply);
+                            return;
+                        }
                         const served = await serveHtmlFile(res, startTime);
                         trace(route, cmd, Date.now() - t0, served);
                         // Search/SearchBox already started a poll; other cmds shadow after the reply.

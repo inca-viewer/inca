@@ -464,7 +464,7 @@
     if (playlist.match('/inca/music/')) myPlayer.muted = 0
     else myPlayer.muted = defMute
     if (!thumbSheet) {
-      if (favicon.matches(':hover')) getSrt()
+      if (favicon.matches(':hover')) getSrt(0)
       else if (overTitle && mouseDown) { if (favicon.innerText.includes('©')) previewMode ? getSrt(lastBlock) : getSrt(1) }
       else if (captions || type == 'document') getSrt()}
     document.querySelector('.current')?.classList.remove('current')
@@ -1083,7 +1083,12 @@
           .then(data => {
             if (fromNode && watch) {							// Node handled it: if still held at 300mS, a long request goes to inca.exe
               const wait = Math.max(0, 300 - (Date.now() - tDown))
-              setTimeout(() => { if (mouseDown == 1) fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '1', 'X-Inca-Button': '1'}, body: messages}).catch(() => {}) }, wait)}
+              setTimeout(() => { if (mouseDown == 1) fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '1', 'X-Inca-Button': '1'}, body: messages})
+                .then(r => r.text()).then(d => {						// long Search/SearchBox: Node renders the long-click page
+                  d = (d || '').replace(/^\uFEFF/, '')
+                  if (d.startsWith('address|')) window.location.href = d.slice(8)
+                  else if (d.startsWith('tab|') && !window.open(d.slice(4), '_blank')) window.location.href = d.slice(4)})
+                .catch(() => {}) }, wait)}
             if (data) {
               data = data.replace(/^\uFEFF/, '')
               const type = data.substring(0, data.indexOf('|'))

@@ -107,7 +107,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       startPage = #Search###%searchTerm%
     if playlist
       startPage = #Path###%playlist%
-    Messages(startPage)				; opens browser
+    NodeOpen(startPage)				; opens browser (Node renders)
     SetTimer, FastTimer, 49			; every 49mS - process server requests
     SetTimer, SlowTimer, 499, -2		; check on youtube downloads
     return
@@ -211,14 +211,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Rename()
     else if (command == "Notepad")					; open media cues in notepad
       Notepad()
-    else if (command == "More")						; continuous scrolling
-      reload := 1
     else if (command == "Path")
       Path()
-    else if (InStr(sortList, command))
-      Sort()
-    else if (command == "Search" || command == "SearchBox")
-      Search()
     else if (command == "newClone")
       newClone()
     else if (command == "loudNorm")
@@ -240,13 +234,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       sleep 400
       Winactivate, ahk_class CabinetWClass
       }									; open on screen keyboard
-    else if (command == "View")						; change thumb/list view
-      {
-      listView^=1
-      lastClick =							; clear middle click
-      index := value							; for scrollToIndex() in java
-      reload := 1
-      }
     else if (command == "Goto")						; add go to cue
       {
       FileAppend, `r`n%value%, %inca%\cache\cues\%media%.txt, UTF-8
@@ -260,24 +247,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       reload := 2
       index := value							; for scrollToIndex() in java
       }
-    else if (command == "Reload")					; myPlayer closed
-      {
-      if selected
-        index := StrSplit(selected, ",").1
-      reload := value
-      if (reload && sort == "Shuffle")
-        {
-        reload := 1
-        PopUp(listSize, 0, 0, 0)
-        }
-      }
     else if (command == "History")
       History()
-    else if (command == "Pause")					; set default paused
-      {
-      defPause := value
-      renderPage(1)
-      }
     else if (command == "Mute")						; set default mute
       {
       config := RegExReplace(config, "Mute/[^|]*", "Mute/" . value)
@@ -365,12 +336,11 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         continue
       else ProcessMessage()
       }
-    if (reload == 2)
-      CreateList(1)
-    else if (reload == 3)
-      CreateList(0)
-    if reload
-      RenderPage(0)
+    if reload								; Node rebuilds the list/page (2 = list, 3 = list, 1 = page)
+      {
+      FileDelete, %inca%\cache\html\out.txt
+      FileAppend, render|%reload%|%index%, %inca%\cache\html\out.txt, UTF-8
+      }
     longClick =
     if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited")	; these return data
       {
@@ -489,7 +459,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       click =
       reload := 2
       cmd = #SearchBox###%address%
-      Messages(cmd)							; search for files matching text
+      NodeOpen(cmd, 1)							; search for files matching text (long click: words joined by +)
       }
     else IfWinExist, ahk_class OSKMainClass
       return
@@ -563,7 +533,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  Path()
+  Path()								; Node navigates; here only long click (open) and moving selected media
     {
     IfNotExist, %address%
       {
@@ -576,143 +546,14 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       send {LButton up}
       return
       }
-    reload := 3								; show folder size
     if selected								; move/copy files
       {
-      reload := 0							; prevent standard reload
       x := StrSplit(selected,",")
       index := x[x.MaxIndex()-1]					; scroll htm to end of selection
       MoveFiles()
-      if !longClick							; is copy so no change to folder
-        CreateList(0)
-      if InStr(address, "\inca\")					; was to playlist
-        RenderPage(0)							; normal render
-      else RenderPage(999)						; 999 = top panel scrolls to target folder
-      return
-      }
-    else if InStr(address, ".m3u")					; playlist
-      {
-      playlist := address
-      SplitPath, address,,path,,folder
-      path = %path%\
-      }
-    else
-      {
-      playlist =
-      path := address
-      IfNotExist, %path%
-        path := SubStr(path, 1, InStr(path, "\", False, -1))		; try one folder back
-      IfNotExist, %path%
-        {
-        reload := 0
-        PopUp("Not Found",600,0,0)
-        return
-        }
-      str := StrSplit(path,"\")						; cannot use splitPath
-      folder := str[str.MaxIndex()-1]					; in case folder has .com in name
-      }
-    if selected
-      if playlist
-        sort = Playlist
-      else sort = Date
-    else GetTabSettings(0)						; load previous tab basic settings from cache
-    searchTerm =
-    searchPath =
-    filt := 0
-    index := 0
-    PopUp(folder,0,0,0)
-    }
-
-
-  Sort()								; 'Path' uses 'value' for scroll index instead of filt
-    {
-    if value is not number
-      value := 0
-    if (value == filt && sort !=command)				; reset filt on new sort if previous filt on
-      value := filt := 0
-    if (sort != command)						; reset old filt if new sort (value still holds new filt)
-      filt := 0
-    if (command = "Type")
-      {
-      command := value = 1 ? "Video" : value = 2 ? "Image" : value = 3 ? "Audio" : value = 4 ? "Fav" : command
-      if (value || sort != "Type")
-        toggles =
-      if (value && sort == "Type")
-        sort = Alpha
-      value := 0
-      }
-    else if (InStr(sortList, command) && sort != command)		; changed sort column
-      {
-      if (value == filt)
-        filt := 0							; clear filter
-      else filt := value						; or adopt new filt (if applied)
-      }
-    reload := 3
-    if (filt != value && value != searchTerm)				; new filter value only
-      filt := value
-    else if InStr(sortList, command)					; sort filter
-      {
-      toggle_list = Reverse Recurse Video Image Audio Fav
-      if (sort != command)						; new sort
-        {
-        if (command != "Reverse" && !InStr(toggle_list, command))
-          StringReplace, toggles, toggles, Reverse			; remove reverse
-        }
-      else if (sort != "Shuffle")
-        command = Reverse
-      if InStr(toggle_list, command)
-        if !InStr(toggles, command)					; toggle the sort switches
-          toggles = %toggles%%command%					; add switch
-        else StringReplace, toggles, toggles, %command%			; remove switch
-      else sort := command
-      if (StrLen(toggles) < 3)
-        toggles =
-      }
-    if searchTerm
-      Search()								; in case sorting within search
-    }
-
-
-  Search()
-    {
-    value := 0								; remove filt/index scroll variable
-    reload := 3
-    if (longClick || command != "SearchBox")
-      playlist =
-    if !address
-      return
-    address = %address%							; trims whitespace
-    if (command == "SearchBox")
-      if longClick
-        address := StrReplace(address, " ", "+")
-      else address := StrReplace(address, "+", " ")
-    address := RegExReplace(address, "^\w", Format("{:U}", SubStr(address, 1, 1)))	; to fix firefox bug
-    searchTerm = %address%
-    lastSearch = %address%
-    PopUp(searchTerm,0,0,0)
-    if searchTerm							; search text from link or search box
-      {
-      folder := searchTerm
-      GetTabSettings(0)							; load cached tab settings
-      searchPath := searchFolders					; default search paths
-      Loop, Parse, searchPath, `|
-        if InStr(path, A_LoopField)					; ensure not duplicate paths
-          found = true
-      if (path && !found)
-        searchPath = %path%|%searchPath%				; add this folder to search path
-      if !InStr(sortList, command)
-        if (command == "SearchBox")
-          {
-          toggles =
-          listView := 1
-          sort = Length
-          }
-      if (!InStr(sortList, command))
-        filt := 0
+      reload := longClick ? 1 : 3					; copy: same list, move: rebuild (Node)
       }
     }
-
-
 
 
   Join(select)
@@ -745,8 +586,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     Loop, Files, %inca%\cache\temp\*.*, F
       FileDelete, %A_LoopFileFullPath%
     GuiControl, Indexer:, GuiInd
-    CreateList(0)
-    RenderPage(0)
+    NodeRender(folder, 3, index)
     }
 
 
@@ -780,8 +620,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       if (new := Transcode("myMp4", inp, 0, 0))
         Index(new, 1)
     GuiControl, Indexer:, GuiInd
-    CreateList(0)
-    RenderPage(0)
+    NodeRender(folder, 3, index)
     }
 
 
@@ -836,170 +675,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     LoadSettings()
     PopUp(popup,600,0,0)
     reload := 1
-    }
-
-
-  CreateList(silent)							; list of files in path
-    {
-    Critical
-    if !searchPath
-      searchPath := path
-    IfNotExist, %path%
-      if searchTerm
-        path = %searchTerm%\
-      else path = %profile%\Pictures\
-    list =
-    listSize := 0
-    if (InStr(toggles, "Recurse") || searchTerm)
-      recurse = R
-    if playlist
-      {
-      checkPlaylist()
-      folders := [inca "\fav", inca "\music", inca "\cache\temp"]
-      for k, f in folders
-        Loop, Files, %f%\*.m3u
-          {
-          if (searchTerm && InStr(A_LoopFileName, "-history.m3u"))
-            continue
-          if (!searchTerm && A_LoopFileFullPath != playlist)
-            continue
-          if (searchTerm && A_LoopFileFullPath == inca . "\fav\all fav.m3u")
-            continue
-          SplitPath, A_LoopFileFullPath,,,, fold
-          FileRead, str, %A_LoopFileFullPath%
-          Loop, Parse, str, `n, `r
-            if A_LoopField
-              {
-              source := StrSplit(A_Loopfield, "|").1
-              start := StrSplit(A_Loopfield, "|").2
-              if (SubStr(source, 1, 1) != "#")
-                if (!searchTerm || InStr(source, searchTerm))
-                  list .= spool(source, A_Index, start, fold, silent)
-              }
-          }
-      }
-    else Loop, Parse, searchPath, `|
-      {
-      SplitPath, A_LoopField,, fold
-      SplitPath, fold,,,, fold
-      Loop, Files, %A_LoopField%*.*, F%recurse%
-        if A_LoopFileAttrib not contains H,S
-          if (A_LoopFileSize > 0 && listSize < 350000)			; for when files are still downloading
-            list .= spool(A_LoopFileFullPath, A_Index, start, fold, silent)
-      }
-    if !silent
-      PopUp(folder,0,0,0)
-    if (listSize > 250000)
-      PopUp("folder too big",999,0,0)
-    StringTrimRight, list, list, 2					; remove end `r`n
-    if InStr(playlist, "\cache\temp\")
-      sort = Playlist
-    if (InStr(toggles, "Reverse") && sort != "Date" && sort != "Playlist")
-      reverse = R
-    if (!InStr(toggles, "Reverse") && (sort == "Date" || sort == "Playlist"))
-      reverse = R
-    if InStr(playlist, "-history.m3u")
-      reverse =
-    if (sort == "Playlist" && !playlist)
-      sort = Shuffle
-    if (sort == "Type")
-      Sort, list, %reverse% Z						; alpha sort
-    else if (sort != "Shuffle")
-      Sort, list, %reverse% Z N						; numeric sort
-    if (sort == "Shuffle")
-      Sort, list, Random Z
-    if (sort == "Alpha" && playlist)
-      Sort, list, %reverse% Z \						; filename alpha sort
-    FileDelete, %inca%\cache\temp\%folder%.txt
-    FileAppend, %list%, %inca%\cache\temp\%folder%.txt, UTF-8
-    }
-
-
-  Spool(input, count, start, fold, silent)					; sorting and search filters
-    {
-    SplitPath, input,,,ex, filen
-    if (ex == "lnk")
-      FileGetShortcut, %input%, input
-    SplitPath, input,,,ex,filen
-    if (med := DecodeExt(ex))
-      {
-      if (InStr(toggles, "Video") && med != "video")
-        return
-      if (InStr(toggles, "Image") && med != "image")
-        return
-      if (InStr(toggles, "Audio") && med != "audio")
-        return
-      listId := listSize
-      if searchTerm
-        {
-        array := StrSplit(searchTerm,"+")
-        Loop, % array.MaxIndex()
-          if (!InStr(filen, array[A_Index]))
-            return
-        }
-      if (sort == "Type")
-        listId := ex
-      if (sort == "Alpha")
-        {
-        StringGetPos, pos, input, \, R, 1
-        StringMid, 1st_char, input, % pos + 2, 1
-        if (!InStr(toggles, "Reverse") && filt && sort == "Alpha" && 1st_char < Chr(filt+64))
-          return
-        else if (InStr(toggles, "Reverse") && filt && sort == "Alpha" && 1st_char > Chr(filt+63))
-          return
-        }
-      else if (sort == "Date")
-        {
-        FileGetTime, listId, %input%, M
-        sort_date := A_Now
-        sort_date -= listId, days
-        years := floor(sort_date / 365)
-        if (!InStr(toggles, "Reverse") && filt && sort_date/30 < filt)
-          return
-        else if (InStr(toggles, "Reverse") && filt && sort_date/30 > filt)
-          return
-        }
-      else if (sort == "Size")
-        {
-        FileGetSize, listId, %input%, K
-        if (!InStr(toggles, "Reverse") && filt && listId < filt*10000)
-          return
-        else if (InStr(toggles, "Reverse") && filt && listId > filt*10000)
-          return
-        }
-      else if (sort == "Length")
-        {
-        FileReadLine, listId, %inca%\cache\durations\%filen%.txt,1
-        if !listId
-          listId := 0
-        if (!InStr(toggles, "Reverse") && filt && listId/60 < filt)
-          return
-        else if (InStr(toggles, "Reverse") && filt && listId/60 > filt)
-          return
-        }
-      if (InStr(toggles, "Fav") && !InStr(allfav, filen))
-        return
-      listSize += 1
-      if (!Mod(listSize,1000) || (searchTerm && !Mod(listSize,10)))
-        {
-        FileDelete, %inca%\cache\html\out.txt
-        FileAppend, working, %inca%\cache\html\out.txt, UTF-8	; keep server active
-        if !silent
-          PopUp(listSize,0,0,0)
-        }
-      if !playlist
-        {
-        start := 0
-        FileRead, dur, %inca%\cache\durations\%filen%.txt
-        if (dur && med=="video")			; derive 1st thumbnail start time
-          if (dur > 61)
-            start := 20.1 + (4 * (dur - 20)/200)
-          else start := 4 * dur / 200
-        }
-      start := Round(start,3)
-      entry = %listId%/%input%/%med%/%start%/%fold%`r`n
-      return entry
-      }
     }
 
 
@@ -1202,20 +877,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   volTimer:
     SoundSet, volume
     return
-
-
-  Time(in)
-    {
-    year = 2017
-    x := in
-    year += x, seconds
-    FormatTime, in, %year%, H:mm:ss				; show duration in hours:mins format
-    if (x < 3600)
-      FormatTime, in, %year%, mm:ss
-    if (x < 600)
-      FormatTime, in, %year%, m:ss
-    return in
-    }
 
 
   srtTime(in)
@@ -1636,33 +1297,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  checkPlaylist()							; in case src files moved
-    {
-    FileRead, str, %playlist%
-    Loop, Parse, str, `n, `r
-      if A_LoopField
-        {
-        source := StrSplit(A_Loopfield, "|").1
-        start := StrSplit(A_Loopfield, "|").2
-        detectMedia(source)
-        searchSpace := searchFolders . "|" . indexFolders
-        IfNotExist, %source%
-          Loop, Parse, searchSpace, `|
-            IfExist, %A_LoopField%%media%.%ext%
-              {
-              flag := 1
-              y = %A_LoopField%%media%.%ext%
-              str := StrReplace(str, source, y)
-              }
-        }
-    if flag
-      {
-      FileDelete, %playlist%
-      FileAppend, %str%, %playlist%, UTF-8
-      }
-    }
-
-
   Wheel(dir)					; browser zoom
     {
     Critical off
@@ -1674,15 +1308,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         else send, ^{+}
         sleep 200
         }
-    }
-
-
-  Attr(s)								; escape for html attribute
-    {
-    StringReplace, s, s, &, &amp;, All
-    StringReplace, s, s, <, &lt;, All
-    StringReplace, s, s, ", &quot;, All
-    return s
     }
 
 
@@ -1913,416 +1538,65 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  RenderPage(silent)							; construct web page from media list
+  NodePost(input, fldr, open, long := 0)				; POST a message to server.js, return its reply
     {
-    Critical								; stop pause key & timer interrupts
-    if !path
-      return
-    if !index
-      index := 0
-    menu_item =
-    mediaList =
-    str := StrSplit(path,"\")
-    heading := str[str.MaxIndex()-1]					; in case folder has .com in name
-    if searchTerm
-      heading =
-    if playlist
-      SplitPath, playlist,,,,heading
-    if (command != "More")
-      lastIndex := 0
-    type = video							; prime for list parsing
-    if (index > 32)							; last index to scroll to
-      page := index
-    else if (folder == "History")
-      page := 300
-    else page := 32							; media entries per chunk
-    FileRead, list, %inca%\cache\temp\%folder%.txt
-    src := history := inca "\cache\temp\" folder "-history.m3u"
-    if (command == "More")
-      lastIndex := value - 1
-    else if !InStr(path, "\cache\temp\")
-      FileDelete, %src%
-    seek = 0.0
-    if (list && !InStr(folder, "-history") && !InStr(playlist, "History.m3u"))
-      History()
-    Loop, Parse, list, `n, `r						; split big list into smaller web pages
-      if (A_Index > lastIndex && A_Index < lastIndex + page + 1)
+    Loop, 50								; server may still be starting
+      {
+      try
         {
-        item := StrSplit(A_LoopField, "/")				; sort filter \ src \ media type \ ext
-        id := item.1
-        src := item.2
-        type := item.3
-        seek := item.4
-        fold := item.5
-        if (type = "video")
-          Index(src, 0, 0)
-        if (!InStr(path, "\cache\temp\"))
-          FileAppend, %src%|0.0`r`n, %history%, UTF-8
-        mediaList(A_Index, src, seek, fold)				; append mediaList
+        http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
+        http.Open("POST", server . "generate-html", false)
+        http.SetTimeouts(2000, 2000, 60000, 60000)
+        http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
+        http.SetRequestHeader("X-Inca-Folder", UriEncode(fldr))
+        http.SetRequestHeader("X-Inca-Long", long ? "1" : "0")
+        http.SetRequestHeader("X-Inca-Button", "1")
+        if open
+          http.SetRequestHeader("X-Inca-Open", "1")
+        http.Send(input)
+        return http.ResponseText
         }
-    if (command == "More")						; continuous scrolling
-      {
-      FileDelete, %inca%\cache\html\out.txt
-      FileAppend, html|%mediaList%, %inca%\cache\html\out.txt, UTF-8
-      if (lastIndex + page >= listSize || !mediaList)
-        lastIndex := listSize
-      return
+      sleep 100
       }
-    x = %folder%\
-    if (InStr(fol, x) || playlist)
-      showSubs =
-    if InStr(subfolders, x)
-      showSubs = true
-    if (InStr(fol, x) || InStr(subfolders, x))
-      {
-      if (!showSubs) ; || InStr(fol, x))
-        subfolders =
-      newSubs =
-      Loop, Files,%path%*.*, D
-        if A_LoopFileAttrib not contains H,S
-          if !InStr(subfolders, A_LoopFileFullPath "\")
-            newSubs = %newSubs%%A_LoopFileFullPath%\|
-      subfolders := Trim(newSubs . subfolders, "|")
-      }
-    if (playlist || searchTerm)
-      subfolders =
-    if InStr(fol, x)
-      showSubs =
-    title := folder
-    FileRead, ini, %inca%\ini.ini
-    ini := StrReplace(ini, "`r`n", "|")					; java cannot accept cr in strings
-    ini := StrReplace(ini, "'", ">")					; java cannot accept ' in strings
-    max_height := Floor(A_ScreenHeight * 0.34)				; max image height in web page
-    if InStr(toggles, "Fav")							; filter videos, images audio from ribbon
-      type = Fav
-    else if InStr(toggles, "Audio")
-      type = Audio
-    else if InStr(toggles, "Image")
-      type = Image
-    else if InStr(toggles, "Video")
-      type = Video
-    else type = Type
-    lit =								; ribbon icons shown red (see ribbonState in java.js)
-    if searchTerm
-      lit .= "Search "
-    if InStr(toggles, "Recurse")
-      lit .= "Sub "
-    if (!playlist && InStr(fol,folder))
-      lit .= "Fol "
-    else if (playlist && InStr(path,"\music\"))
-      lit .= "Music "
-    else if (playlist && InStr(path,"\fav\"))
-      lit .= "Fav "
-    pl := !playlist ? "" : InStr(path, "\music\") ? "&#x266B;" : "&#10084;"
-    scroll = Fol							; for scroll to 'fol' in top panel
-    if searchTerm
-      {
-      st := searchTerm
-      StringReplace, st, st, #, `%23, All				; html cannot have # or ' passing parameters
-      StringReplace, st, st, `', &apos;, All
-      }
-    else if (silent != 999)						; else stay in main folders
-      {
-      if InStr(path, "\inca\fav\")
-        scroll = Fav
-      if InStr(path, "\inca\music\")
-        scroll = Music
-      if showSubs
-        scroll = Sub
-      }
-    x:=SubStr(searchTerm, 1, 1)
-    stringUpper, x, x
-    if x is alpha
-      if searchTerm							; on load scroll top panel to search letter eg 'M'
-        scroll = my%x%
-
-    pdMusic := Attr(music), pdSub := Attr(subfolders), pdFol := Attr(fol), pdFav := Attr(fav)	; top panel data, built in java.js
-    pdSearch := Attr(search), pdCur := Attr(folder), pdTerm := Attr(searchTerm)
-
-    x = %searchTerm%|
-    if (searchTerm && !InStr(search, x))
-      add = &#xFF0B;
-    if subfolders
-      subs = &#x1F5C1;
-    StringReplace, folder_s, folder, `', &apos, All			; htm cannot pass '
-    if 1*Setting("Mute")
-      mute = yes
-    else mute = no
-    if 1*Setting("WheelDir")
-      wheelDir := 1
-    else wheelDir := -1
-    if (command == "View")
-      keepSelected := selected
-
-header = <!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=%playlist%|path=%path%|searchPath=%searchPath%|searchTerm=%searchTerm%|subfolders=%subfolders%|defPause=%defPause% -->`n<!doctype html>`n<html>`n<head>`n<meta charset="UTF-8">`n<title>Inca - %title%</title>`n<meta name="viewport" content="width=device-width, initial-scale=1">`n<link rel="icon" href="data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAQAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJGI/zqShf87AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI+D/0CLg/61joP+tY2B/0EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6mZn/CpmZ/wqNgv+6lIX/QwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6m5v+EgAAAAAAAAAAm5v+Eo2C/7qUhf9DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6m5v+EgAAAAAAAAAAAAAAAAAAAACbm/4SjYL/upSF/0MAAAAAAAAAAAAAAAAAAAAAAAAAAIuD/0KNgv+6m5v+EgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJub/hKNgv+6koP/QgAAAAAAAAAAAAAAAI6C/yuLgv+7m5v+EgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAm5v+EouC/7uOgv8rAAAAAAAAAACNg/2dlon/JwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACWif8njYP9nQAAAACVjP4djYH9lAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI2B/ZSVjP4dmYz/KIyB/YoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACMgf2KmYz/KKmp/gmOg/+j////AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8BjoP/o6mp/gkAAAAAjIL/ZI2C/o0AAAAAAAAAAAAAAAAAAAAAj4//KY+P/ykAAAAAAAAAAAAAAAAAAAAAjYL+jYyC/2QAAAAAAAAAAAAAAACNgf6Ei4P9pZGF/1SKg/9GjYP/fIuC/q6Lgv6ujYP/fIqD/0aRhf9UjYT+pIuB/oQAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/y6NhP9wjIL+e5CB/1EAAAAAAAAAAJCB/1GMgv57jYT/cJCF/y4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==">`n<link rel="stylesheet" href="%server%%inca%/css.css">`n</head>`n`n
-
-body = <body id='myBody' class='myBody' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">`n`n
-
-  <div id="editor">
-    <div id="ribbon">
-      <span id="edPause" style="position:absolute;left:5px;color:red;transition:0.3s"></span>
-      <div id="media-header" class="dropdown">
-        <div class="header"></div>
-        <div class="dropdown-content"><div>No media</div></div>`n
-      </div>
-      <div id="search-header">
-        <input type="text" id="caption-search-input" placeholder="&#x1F50D;&#xFE0E;" autocomplete="off">
-        <span id="search-match-count"></span>`n
-      </div>
-      <div id='myCancel' onmouseout="this.innerHTML='&#x2715;'" class="dropdown-header">&#8978;</div>`n
-    </div>
-    <div id="viewport" class="caption-viewport"></div>
-  </div>`n`n
-
-<video id='myPic' class='pic' muted onwheel='wheelEvent(event)' onmouseout='thumb.pause()'></video>`n
-
-<div id="myPlayerWrap" class="player-wrap">`n
-<video id="myPlayer" class='player' type="video/mp4" muted onwheel='wheelEvent(event)'></video></div>`n
-
-<div id='mySeek' class='seekbar'><span id='myDur'></span></div>`n
-<span id='mySelected' class='selected'></span>`n
-<div id='myContent' class='mycontent' onwheel='if (mouseDown) wheelEvent(event)'>`n 
-  <div id='myView' class='myview'>`n`n %mediaList%</div></div>`n`n
-
-<div id="myNav" class="context">
-  <div class="trigger">
-    <a id="myInca">...</a>
-    <div id='myAlt' class="menu alt">`n
-      <a id="myCut">cut</a>`n
-      <a id="myCopy">copy</a>`n
-      <a id="myPaste">paste</a>`n
-      <a id="myIndex">index</a>`n
-      <a id='myClone'>new clone &#x2726;</a>`n
-      <a id='myLoudnorm'>fix volume</a>`n
-      <a id="myMp3">mp3</a>`n
-      <a id="myMp4">mp4</a>`n
-      <a id="myJoin">join</a>`n
-      <a id="myJpg">jpg</a>`n
-      <a id="mySrt">srt</a>`n
-    </div>
-  </div>`n
-
-  <div id='myDefault'>
-    <div class="menu editor">`n
-      <a id='myStart'>0 : 00 . 0</a>`n
-      <a id='myBookmark'>Bookmark <span style="font-size:0.64em; vertical-align:0.1em">&#x2764</span></a>`n
-      <a id='myRate'>Speed</a>`n
-      <a id='myVol'>Volume</a>`n
-       <a id='myDelay'>Delay</a>`n
-     <a id="myVoiceHeader" style="color:pink">voice:</a>
-      <div id="voiceSub" class="submenu"></div>
-      <a id='myEmotion'>Emotion</a>`n
-        <div id='emotionSub' class='submenu'>`n
-          <a data-tag='crying'>crying</a>`n
-          <a data-tag='fear'>fear</a>`n
-          <a data-tag='angry'>angry</a>`n
-          <a data-tag='surprised'>surprised</a>`n
-          <a data-tag='whispering'>whispering</a>`n
-          <a data-tag='sarcastic'>sarcastic</a>`n
-          <a data-tag='happy'>happy</a>`n
-          <a data-tag='dramatic'>dramatic</a>`n
-        </div>
-      <a id='mySounds'>Reactions</a>`n
-        <div id='soundsSub' class='submenu'>`n
-          <a data-tag='clear throat'>clear throat</a>`n
-          <a data-tag='sniff'>sniff</a>`n
-          <a data-tag='groan'>groan</a>`n
-          <a data-tag='shush'>shush</a>`n
-          <a data-tag='gasp'>gasp</a>`n
-          <a data-tag='cough'>cough</a>`n
-          <a data-tag='sigh'>sigh</a>`n
-          <a data-tag='chuckle'>chuckle</a>`n
-          <a data-tag='laugh'>laugh</a>`n
-        </div>
-      <a id='myChatterbox'>Chatterbox</a>`n
-      <a id='myKitten'>Kitten</a>`n
- ;     <a id='myQwen'>Qwen</a>`n
-      <a id='myElevenLabs'>Elevenlabs</a>`n
-      <a id='myExport'>Export</a>`n
-    </div>
-    <div class="menu default">`n
-      <a id="mySelect">Select</a>`n
-      <a id="myDelete">Delete</a>`n
-      <a id="myFavorite">Fav</a>`n
-      <a id="myMute">Mute</a>`n
-      <a id="myPause">Pause</a>`n
-      <a id="myPitch">Pitch</a>`n
-      <a id="mySpeed"></a>`n
-      <a id="mySkinny"></a>`n
-      <a id="myFlip">Flip</a>`n
-      <a id="myCue">Cue</a>`n
-      <a id="myCap">Caption</a>`n
-    </div>
-  </div>
-</div>`n`n
-
-<div id='myMenu'>
-  <div id='z1' class='fade'></div><div id='z2' class='fade'></div>`n
-  <div id='myPanel' class='myPanel' data-music="%pdMusic%" data-sub="%pdSub%" data-fol="%pdFol%" data-fav="%pdFav%" data-search="%pdSearch%" data-cur="%pdCur%" data-term="%pdTerm%"><div class='panel'><div class='innerPanel'></div></div>`n`n
-
-<div id='myRibbon1'>`n
-  <a id='myBack' onmousedown='window.history.back()'>&#129028;</a>`n
-  <a id='myMusic' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','music|1')">&#x266B;</a>`n
-  <a id='mySub' onwheel="wheelEvent(event)" onmousedown="inca('Recurse')">%subs%</a>`n
-  <a id='myFol' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','fol|2')">&#x1F4BB;&#xFE0E;</a>`n
-  <a id='myFav' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','fav|1')">&#10084;</a>`n
-  <a id='mySearch' onwheel="wheelEvent(event)" onmousedown="inca('SearchBox','','',myInput.value)">&#x1F50D;&#xFE0E;</a>`n
-  <input id='myInput' class='searchbox' type='search' autocomplete='off' placeholder='%heading%' value='%st%' onclick="if (this.value=='%st%') {this.value='%lastSearch%'; this.select()}" onmouseover="overText=1; this.focus()" onmouseout='overText=0'>
-  <a id='Add' onmousedown="inca('Add','','',myInput.value)">%add%</a>`n
-  <a id='myList'>%listSize%</a>`n
-  </div>`n`n
-
-  <div id='myRibbon2' class='ribbon' style='width: 100`%; background:#ffc0cb06' onwheel="wheelEvent(event)">`n
-  <a id='myWidth' style='padding-left: 2em; width: 2.6em'>|&harr;|</a>
-  <a id='myThumbs' style='width: 2.6em'><svg width="0.9em" height="0.9em" viewBox="0 0 24 24" fill="currentColor" style="pointer-events:none"><path d="M0 0h10v10H0zM14 0h10v10H14zM0 14h10v10H0zM14 14h10v10H14z"/></svg></a>`n 
-  <a id='myPlaylist' onmousedown="inca('Playlist')">%pl%</a>`n
-  <a id='myDate' style='width: 3.5em' onmousedown="inca('Date', filt)">Date</a>`n
-  <a id='myLength' style='width: 5em' onmousedown="inca('Length', filt)">Length</a>`n
-  <a id='mySize' style='width: 3.5em' onmousedown="inca('Size', filt)">Size</a>`n
-  <a id='myType' style='width: 3.5em' onmousedown="inca('Type', filt)">%type%</a>`n
-  <a id='myShuffle' onmousedown="inca('Shuffle')">Shuffle</a>`n
-  <a id='myAlpha' onmousedown="inca('Alpha', filt)">Alpha</a>`n
-  <a style='width: 2.5em'></a>
-  <a id='mySpeed2' style='width: 1em; color: red; translate:-1em 0.1em'></a>
-  <a id='myPause2' style='width: 1em; color: red'></a>
-  <a id='myMute2' style='width: 1em; color: red'></a>
-  <a id='myPitch2' style='width: 1em; color: red'></a>
-  <a id='myHelp'>?</a>`n
-  </div></div></div>`n`n
-  <a style='width: 1.5em'></a></div></div></div>`n`n
-<div id='myMask' class="mask" onwheel="wheelEvent(event)"></div>`n`n
-
-    StringReplace, header, header, \, /, All
-    StringReplace, body, body, \, /, All
-    script = <script src="%server%%inca%/cache/apps/pitch.js"></script>`n
-    script = %script%<script src="%server%%inca%/cache/apps/osk.js"></script>`n
-    script = %script%<script src="%server%%inca%/java.js"></script>`n
-    htm = %header%%body%%script%`n</body>`n</html>`n
-    FileDelete, %inca%\cache\html\%folder%.htm
-    FileAppend, %htm%, %inca%\cache\html\%folder%.htm, UTF-8
-    htm = %server%%inca%\cache\html\%folder%.htm
-    StringReplace, htm, htm, \,/, All
-    if (silent && silent != 999)
-      return
-    FileDelete, %inca%\cache\html\out.txt				; server polling file
-    if (!incaTab || !WinExist("ahk_group Browsers") || command ==  "SearchBox")
-      {
-      run, %htm%							; open new tab
-      sleep 200
-      WinActivate, ahk_group Browsers
-      }
-    else IfWinActive, ahk_group Browsers
-      {
-      if (incaTab == folder)
-        send {F5}
-      else FileAppend, address|%htm%, %inca%\cache\html\out.txt, UTF-8	; trigger node server
-      }
-    sleep 200
-    incaTab := folder
-    Loop, 30								; wait until page loaded
-      {
-      WinGetTitle, title, A
-      If InStr(title, incaTab)
-        break
-      Sleep, 100
-      }
-    lastClick =
     }
 
 
-  mediaList(j, input, start, fold)					; spool sorted media files into web page
+  NodeOpen(input, long := 0)						; Node renders a page, open it in a new tab
     {
-    Critical
-    poster =
-    if (InStr(transcoding, input) || (transcoding && InStr(input, "temp_")))
-      input =								; hide locked files
-    if DetectMedia(input)
-      thumb := src
-    if (searchTerm || InStr(toggles, "Recurse"))
-      fo = <div style='overflow: hidden; text-overflow: ellipsis; width: 8em'>%fold%</div>
-    FileRead, dur, %inca%\cache\durations\%media%.txt
-    durT := Time(dur)
-    if (type == "document" || type == "image" || !dur)
-      dur := 0
-    FileRead, cues, %inca%\cache\cues\%media%.txt
-    favicon = &#8203							; empty space char
-    x = %media%.%ext%
-    if !playlist
-      Loop, Parse, allfav, `n, `r
-        if InStr(A_Loopfield, x)
-          {
-          favicon = &#x2764						; favorite heart symbol
-          start := StrSplit(A_Loopfield,"|").2
-          break
-          }
-    seek := Round(start,1)
-    if (type == "video")
-      IfExist, %inca%\cache\posters\%media% %seek%.jpg			; replace poster with fav poster
-        thumb = %inca%\cache\posters\%media% %seek%.jpg
-      else IfExist, %inca%\cache\posters\%media%.jpg
-        thumb = %inca%\cache\posters\%media%.jpg
-      else thumb = %inca%\cache\icons\no link.png
-    FileGetSize, size, %src%, K
-    if (type == "document")
-      size := Round(size)
-    else if (size < 9900)
-      size := Round(size/1000,1)
-    else size := Round(size/1000)
-    FileGetTime, listId, %src%, M
-    sort_date := A_Now
-    sort_date -= listId, days
-    date = today
-    years := floor(sort_date / 365)
-    if years
-      date = %years% y
-    else if sort_date
-      date = %sort_date% d
-    if (type == "audio" || type == "m3u")
-      thumb = %inca%\cache\icons\music.png
-    if (type == "document" || InStr(media, "-history"))
-      thumb = %inca%\cache\icons\ebook.png
-    if (type == "document" && listView)
-      thumb =
-    preload = 'auto'							; browser to render non indexed media
-    IfExist, %thumb%
+    reply := NodePost(input, incaTab ? incaTab : "Downloads", 1, long)
+    if (SubStr(reply, 1, 8) == "address|")
       {
-      preload = 'none'							; faster page load
-      StringReplace, thumb, thumb, `%, `%25, All			; html cannot have % in filename
-      StringReplace, thumb, thumb, #, `%23, All				; html cannot have # in filename
-      poster = %thumb%
+      run, % SubStr(reply, 9)
+      sleep 200
+      WinActivate, ahk_group Browsers
       }
-    if !start
-      start = 0.000
-    else start := Round(start,3)
-    data =
-    if (ext=="txt")
-      data = %src%
-    else IfExist, %inca%\cache\srt\%media%.srt
-      data = %inca%/cache/srt/%media%.srt
-    IfExist, %inca%\cache\json\%media%.json
-      data = %inca%/cache/json/%media%.json
-    if (data)
-      favicon =  %favicon% &#169					; © copyright symbol
-    IfNotExist, %src%
-      noIndex = <span class='warning'>disk ?</span>
-    src = %src%
-    StringReplace, src, src, `%, `%25, All				; html cannot have % in filename
-    StringReplace, src, src, #, `%23, All				; html cannot have # in filename
-    StringReplace, data, data, `%, `%25, All
-    StringReplace, data, data, #, `%23, All
-    StringReplace, media_s, media, `', &apos;, All
-    if !size
-      size = 0								; cannot have null size in Param()
-    src = "%server%%src%"
-    poster = poster = "%server%%poster%"
-    data = "%server%%data%"
-    favj := FileExist(inca "\cache\json\" media ".json") ? "fj" : ""
-    caption = <pre id="dat%j%" style='display: none' type="text/plain" data=%data%></pre>`n
+    else if InStr(reply, "toast|")
+      PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
+    }
 
-    if listView
-      mediaList = %mediaList%%foldr%<div id='entry%j%' class='entry-row' data-params='%type%,%start%,%dur%,%size%' onmouseenter='if (gesture) sel(%j%)' onmouseover='Param(%j%); thumb%j%.style.opacity=1'`n onmouseout="thumb%j%.style.opacity=0"><div class="thumb-wrap"><video id='thumb%j%' class='thumb2' onwheel='if (zoom > 1) wheelEvent(event)'`n %poster% preload=%preload% muted loop disableRemotePlayback type="video/mp4"></video><video id="vid%j%" style='display: none'`n src=%src% preload='none' type='video/mp4'></video>`n </div><div>%j%</div><div>%size%</div><div>%ext%</div><div>%date%</div><div>%durT%</div><div id='myFavicon%j%' class='favicon %favj%' style='position: relative; text-align: right; translate:1.6em 0.4em'>%favicon%</div><div class='title-cell'><textarea id="title%j%" class='title' style='top:0.1em' autocomplete='off' onmouseenter='Param(%j%)'>`n %media_s%</textarea></div>%fo%</div>`n %caption%<span id='cues%j%' style='display: none'>%cues%</span>`n`n
 
-    else mediaList = %mediaList%<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%,%size%'>`n <span id='myFavicon%j%' onmouseenter='Param(%j%)' class='favicon %favj%'>%favicon%</span>`n <textarea id='title%j%' class='title' style='opacity:0.7' type='text'`n onmouseenter='Param(%j%)'>%media_s%</textarea>`n <div class="thumb-wrap">`n <video id="thumb%j%" class='thumb' onwheel='if (zoom > 1) wheelEvent(event)' onmouseenter="Param(%j%); if (gesture && !playing) sel(%j%)"`n onmouseout="thumb.pause()"`n %poster%`n preload=%preload% loop muted disableRemotePlayback type='video/mp4'></video></div>`n <video id="vid%j%" style='display: none' src=%src% preload='none' type='video/mp4'></video>%noIndex%`n <span id='cues%j%' style='display: none'>%cues%</span></div>`n %caption%`n
+  NodeRender(fldr, rel, idx)						; after a file job: Node rebuilds that tab, refresh it
+    {
+    reply := NodePost("#Rerender#" . rel . "##" . idx, fldr, 0)
+    IfWinActive, ahk_group Browsers
+      if (incaTab == fldr && InStr(reply, "reload|"))
+        send {F5}
+    }
+
+
+  UriEncode(str)							; as encodeURIComponent in java.js
+    {
+    VarSetCapacity(buf, StrPut(str, "UTF-8"), 0)
+    StrPut(str, &buf, "UTF-8")
+    out := ""
+    i := 0
+    while (c := NumGet(buf, i++, "UChar"))
+      {
+      if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c = 45 || c = 46 || c = 95 || c = 126)
+        out .= Chr(c)
+      else out .= "%" . Format("{:02X}", c)
+      }
+    return out
     }
 
 
@@ -2373,7 +1647,6 @@ body = <body id='myBody' class='myBody' data-sort="%sort%" data-toggles="%toggle
     if (select && !InStr(el_id, "Index"))
       Loop, Parse, select, `,						; index selected files
         transcoding .= StrSplit(fileList,"`r`n")[A_LoopField]		; media to lock
-    RenderPage(1)						; lock htm
     transcoding =						; lock off
     Critical Off
     sta := 0
@@ -2453,8 +1726,7 @@ body = <body id='myBody' class='myBody' data-sort="%sort%" data-toggles="%toggle
         index := 1						; prevent blank page when indexing whole folder
       else
         index := StrSplit(select, ",").1
-      CreateList(1)
-      RenderPage(0)						; use 0 so internal F5 + title wait runs cleanly
+      NodeRender(folder, 2, index)					; Node rebuilds the page, then F5
       }
     if (!cue && InStr(el_id, "myMp4"))
       PopUp("original sent to recycle bin",999,0,0)
