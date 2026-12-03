@@ -413,7 +413,9 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         ClipWait, 0.5
         cmd = %inca%\cache\apps\yt-dlp.exe --no-mtime -P "%profile%\Downloads" -f bestvideo+bestaudio "%ClipBoard%"
         if InStr(Clipboard, "https://youtu")
-          Run %COMSPEC% /c %cmd%, , Hide
+          if NodeOn("YtDlp")						; Phase 7b: YtDlp line on = Node runs yt-dlp
+            NodeAsk("yt-dlp", ClipBoard)
+          else Run %COMSPEC% /c %cmd%, , Hide
         ClipBoard := clp
         }
       return
@@ -897,6 +899,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Clipboard =
     LoadSettings()
     AllFav()								; create ..\fav\all fav.m3u
+    if !NodeOn("Housekeep")						; Phase 7b: Housekeep line on = Node does this clean-up when it starts
+    {
     FileDelete, %inca%\cache\temp\*.*
     FileRead, history, %inca%\fav\History.m3u
     FileDelete, %inca%\fav\History.m3u
@@ -919,6 +923,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       if (!InStr(str, x) && t2 > 30)					; only keep for 30 days for non known pages
         FileDelete, %A_LoopFileFullPath%
       }
+    }
     CoordMode, Mouse, Screen
     Gui, background:+lastfound -Caption +ToolWindow -DPIScale
     Gui, background:Color, Black
@@ -1217,7 +1222,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         if async							; Find: FastTimer shows the scan count meanwhile
           {
           limit := A_TickCount + 122000
-          while (http.ReadyState != 4 && A_TickCount < limit)
+          while (!http.WaitForResponse(0) && A_TickCount < limit)	; WinHttp has no ReadyState: 0 = just check, timers keep running
             sleep 50
           }
         reply := http.ResponseText
@@ -1233,6 +1238,92 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   NodeLog(what, ms)						; timing line in cache\apps\node-trace.log (send it if startup is slow)
     {
     FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t""`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
+    }
+
+
+  NodeOn(name)								; Phase 7b: is this line on (no ;) in cache\apps\node-cmds.txt
+    {
+    FileRead, nodeCmds, %inca%\cache\apps\node-cmds.txt
+    return RegExMatch(nodeCmds, "m)^[ \t]*" name "[ \t]*\r?$")
+    }
+
+
+  NodeAsk(route, body)							; Phase 7b: short POST to Node (yt-dlp, AhkLink reply), its reply or ""
+    {
+    try
+      {
+      http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
+      http.Open("POST", nodeUrl . route, false)
+      http.SetProxy(1)
+      http.SetTimeouts(2000, 2000, 5000, 5000)
+      http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
+      http.SetRequestHeader("X-Inca-Local", "1")
+      http.Send(body)
+      return http.ResponseText
+      }
+    return ""
+    }
+
+
+  AhkLink()								; Phase 7b: long poll Node for a message, run it, post back what it wrote
+    {
+    static req, input, id, retry := 0
+    if (input == "" && !IsObject(req))					; start the next poll (Node answers within 20s)
+      {
+      if (A_TickCount < retry)
+        return
+      try
+        {
+        req := ComObjCreate("WinHttp.WinHttpRequest.5.1")
+        req.Open("GET", nodeUrl . "ahk/poll", true)
+        req.SetProxy(1)
+        req.SetTimeouts(2000, 2000, 30000, 30000)
+        req.SetRequestHeader("X-Inca-Local", "1")
+        req.Send()
+        }
+      catch
+        {
+        req := ""
+        retry := A_TickCount + 1000
+        }
+      return
+      }
+    if IsObject(req)
+      {
+      done := 0
+      try
+        done := req.WaitForResponse(0)					; 0 = only check, never block
+      catch
+        done := -2
+      if !done
+        return
+      reply := ""
+      if (done != -2)
+        {
+        try
+          reply := req.ResponseText
+        }
+      req := ""
+      p := InStr(reply, "|")
+      if (done == -2 || !p)
+        {
+        if (done == -2)
+          retry := A_TickCount + 1000					; Node not there: try again in 1s
+        return
+        }
+      id := SubStr(reply, 1, p - 1)
+      input := SubStr(reply, p + 1)
+      }
+    if !incaTab								; as with in.txt: run it once an Inca tab is active
+      return
+    msg := input
+    input := ""
+    FileDelete, %inca%\cache\html\out.txt
+    Messages(msg)
+    out := ""
+    FileRead, out, *P65001 %inca%\cache\html\out.txt
+    FileDelete, %inca%\cache\html\out.txt
+    NodeAsk("ahk/reply?id=" . id, out)
     }
 
 
@@ -1551,6 +1642,13 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         Messages(input)
         }
       }
+    if (A_TickCount > linkCheck)					; Phase 7b: AhkLink line on = messages from Node over http, not in.txt
+      {
+      linkCheck := A_TickCount + 1000
+      ahkLink := NodeOn("AhkLink")
+      }
+    if ahkLink
+      AhkLink()
     Gui, background:+LastFound
     Gui, background:Color, Black
     if incaTab

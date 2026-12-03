@@ -43,6 +43,8 @@ const platform = require('./lib/platform');			// Phase 7: Windows / Linux differ
 const { folderFromHeader } = require('./lib/paths');
 const queue = require('./lib/queue');
 const ffmpegLib = require('./lib/ffmpeg');
+const ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
+const lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
 
 function stamp() {
     const d = new Date();
@@ -165,6 +167,25 @@ function rewriteLocalOrigin(text, req) {
 
 const server = http.createServer(async (req, res) => {
     try {
+        if (req.url === '/ahk/poll' || req.url.startsWith('/ahk/reply?')) {	// Phase 7b: inca.exe only (custom header = no web page)
+            if (req.headers['x-inca-local'] !== '1') { res.writeHead(403); res.end(); return; }
+            host.ahkSeen();
+            if (req.method === 'GET' && req.url === '/ahk/poll') { ahkLink.poll(req, res); return; }
+            if (req.method === 'POST') {
+                let body = '';
+                req.setEncoding('utf8');
+                req.on('data', c => body += c);
+                req.on('end', () => {
+                    const id = new URL(req.url, 'http://127.0.0.1').searchParams.get('id');
+                    const ok = ahkLink.reply(id, body);
+                    trace(ok ? 'ahk-reply' : 'ahk-reply-late', 'link', 0, body);
+                    res.writeHead(200); res.end(ok ? 'ok' : 'late');
+                });
+                return;
+            }
+            res.writeHead(405); res.end(); return;
+        }
+        if (lifecycle.route(req, res, server)) return;			// Phase 7b: /yt-dlp, /quit (switches YtDlp, Quit)
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
             req.setEncoding('utf8');
@@ -338,6 +359,29 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                     return;
                 }
                 const route = (msg && cmdEnabled && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
+                if (ahkLink.active()) {					// Phase 7b: AhkLink - over http to inca.exe, no in.txt / out.txt
+                    const link = await ahkLink.send(body);
+                    if (!link.fallback) {
+                        const ahkOut = String(link.out || '').replace(/^\uFEFF/, '');
+                        if (!ahkOut.trim() || ahkOut.trim() === 'working') {
+                            try { res.end(); } catch (e) {}
+                            trace(route + (link.out === null ? '-link-timeout' : '-link'), cmd, Date.now() - t0, '');
+                            return;
+                        }
+                        if (msg && ahkOut.startsWith('render|')) {
+                            let reply = '';
+                            try { reply = await nav.rerender(msg, ahkOut); } catch (e) { logError('rerender', e); }
+                            sendReply(res, reply || '', true);
+                            trace(route + '-link+render', cmd, Date.now() - t0, reply);
+                            return;
+                        }
+                        res.writeHead(200, { 'Content-Type': 'application/text' });
+                        res.end(ahkOut);
+                        trace(route + '-link', cmd, Date.now() - t0, ahkOut);
+                        return;
+                    }
+                    trace('link-fallback', cmd, Date.now() - t0, 'inca.exe did not pick it up - in.txt');
+                }
                 const startTime = Date.now();
                 await fsPromises.writeFile(inputFilePath, body);
                 let responseSent = false;
@@ -584,6 +628,7 @@ async function serveHtmlFile(res, startTime) {
 server.listen(3000, '127.0.0.1', () => {
     console.log('Server running on http://127.0.0.1:3000');
     trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded');
+    try { const hk = require('./lib/housekeep').run(); if (hk) trace('housekeep', 'start', hk.ms, JSON.stringify(hk)); } catch (e) { logError('housekeep', e); }	// Phase 7b: before node-ready
     try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this before its first request
     host.onListen(nav).catch(e => logError('host', e));		// Phase 7: opens the start page itself only when Host is on and inca.exe is not running
     require('./lib/watch').init();					// Phase 7: folder watcher, follows the Watch line

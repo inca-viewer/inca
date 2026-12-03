@@ -62,3 +62,13 @@ Ffmpeg:mySrt
 ;PathOpen
 ;Watch
 ;Host
+; Phase 7b (all OFF - see README-phase7b.txt). Order: Housekeep, YtDlp, Quit, AhkLink.
+; Housekeep = Node trims History, clears cache\temp and prunes 30-day-old htm when it starts; inca.exe skips its copy
+; YtDlp     = YouTube url grabbed by inca.exe is downloaded by Node (yt-dlp), Watch indexes it
+; Quit      = POST /quit (X-Inca-Local: 1) stops the AI servers, inca.exe and Node
+; AhkLink   = Node and inca.exe talk over http instead of in.txt / out.txt (falls back to the files if inca.exe is old)
+; (Watch now also covers subfolders of the index folders.)
+;Housekeep
+;YtDlp
+;Quit
+;AhkLink
