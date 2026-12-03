@@ -63,7 +63,6 @@
   Global address				; message 3rd value (can be extended eg. ,,,)
   Global skinny					; edited media width
   Global seek
-  Global target					; folder path
   Global reload := 2
   Global browser				; current browser
   Global longClick
@@ -202,16 +201,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     PopUp(".",0,0,0)
     if (command == "addCue")						; update media cues skinny, rate
       addCue()
-    else if (command == "Favorite")					; add media favorite to New.m3u
-      Favorite()
-    else if (command == "Delete")					; delete media
-      Delete()
-    else if (command == "Add" && address)				; add new search term
-      Add()
     else if (command == "Ffmpeg")					; index folder (create thumbsheets)
       SetTimer, Ffmpeg, -10, -2						; run asynchromously
-    else if (command == "Rename")					; rename media
-      Rename()
     else if (command == "Notepad")					; open media cues in notepad
       Notepad()
     else if (command == "Path")
@@ -246,19 +237,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       FileDelete, %inca%\cache\html\out.txt
       FileAppend, cues|%updatedCues%, %inca%\cache\html\out.txt, UTF-8
       }
-    else if (command == "Move")						; move entry within playlist
-      {
-      MoveEntry()
-      reload := 2
-      index := value							; for scrollToIndex() in java
-      }
     else if (command == "History")
       History()
-    else if (command == "Mute")						; set default mute
-      {
-      config := RegExReplace(config, "Mute/[^|]*", "Mute/" . value)
-      IniWrite, %config%, %inca%\ini.ini, Settings, config
-      }
     else if (command == "Thumb")
       Index(src)
     }
@@ -520,26 +500,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  Rename()
-    {
-    if (StrLen(value) < 4)
-      popup = too small
-    if !getMedia(StrSplit(selected, ",").1)
-      popup = no media
-    if !popup
-      {
-      value = %value%
-      if RenameFile(value)
-        popup = Error . . .
-      else popup := Chr(0x2713)
-      }
-    Popup(popup,0,0,0)
-    index := StrSplit(selected, ",").1
-    reload := 2
-    }
-
-
-  Path()								; Node navigates; here only long click (open) and moving selected media
+  Path()								; Node navigates and moves selected media; here only the long click (open)
     {
     IfNotExist, %address%
       {
@@ -553,13 +514,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       return
       }
     reload := 3								; show folder size
-    if selected								; move/copy files
-      {
-      x := StrSplit(selected,",")
-      index := x[x.MaxIndex()-1]					; scroll htm to end of selection
-      MoveFiles()
-      reload := longClick ? 1 : 3					; copy: same list, move: rebuild (Node)
-      }
     }
 
 
@@ -633,82 +587,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  Delete()
-    {
-    if selected
-      {
-      if !playlist
-        {
-        Loop, Parse, selected, `,
-          if getMedia(A_LoopField)
-            {
-            FileRecycle, %src%
-            if ErrorLevel
-              popup = Error %A_Index%
-            else popup = Deleted %A_Index%
-            popup(popup,0,0,0)
-            }
-        }
-      else DeleteEntries()
-      x := StrSplit(selected,",")
-      index := x[x.MaxIndex()-1]
-      reload := 2
-      }
-    return
-    }
-
-
-  Favorite()
-    {
-    if !getMedia(address)
-      return
-    FileAppend, %src%|%value%`r`n, %inca%\fav\new.m3u, UTF-8
-    if (type == "audio" || type == "video")
-      Runwait, %inca%\cache\apps\ffmpeg.exe -ss %value% -i "%src%" -y -vf scale=1280:1280/dar -vframes 1 "%inca%\cache\posters\%media%%A_Space%%value%.jpg",, Hide
-    AllFav()								; update consolidated fav list
-    index := StrSplit(selected, ",").1
-    if !index
-      index := 0
-    }
-
-
-  Add()									; add new search term
-    {
-    popup = Added
-    StringUpper, searchTerm, address, T
-    search = %search%%searchTerm%|
-    StringReplace, search, search, |, `n, All
-    Sort, search, u
-    StringReplace, search, search, `n, |, All
-    IniWrite,%search%,%inca%\ini.ini,Settings,Search
-    LoadSettings()
-    PopUp(popup,600,0,0)
-    reload := 1
-    }
-
-
-  CutCopyPaste()
+  CutCopyPaste()							; text only: Node handles selected media (cut, copy, paste of files)
     {
     if (value == "myCut")
-      {
-      if selected
-        {
-        Clipboard := "#cut#" . folder . "|" . selected
-        reload := 1
-        selected =
-        return
-        }
       send, ^x
-      }
     if (value == "myCopy")
       {
-      if selected
-        {
-        Clipboard := "#copy#" . folder . "|" . selected
-        reload := 1
-        selected =
-        return
-        }
       Clipboard =
       send, ^c
       Clipwait,0.1
@@ -718,23 +602,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       send, ^c
       }
     if (value == "myPaste")
-      if (InStr(ClipBoard, "#copy#") || InStr(ClipBoard, "#cut#"))
-        {
-        if InStr(ClipBoard, "#copy#")
-          longClick = LButton
-        ClipBoard := StrReplace(ClipBoard, "#copy#")
-        ClipBoard := StrReplace(ClipBoard, "#cut#")
-        array := StrSplit(ClipBoard,"|")
-        address := path
-        if playlist
-          address := playlist
-        folder := array.1
-        selected := array.2
-        MoveFiles()
-        folder := incaTab
-        reload := 2
-        }
-    else
       send, ^v
     }
 
@@ -901,230 +768,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  MoveFiles()							; or playlist .m3u entries
-    {
-    if (lastClick != "LButton")
-      return
-    fail =
-    if (playlist && !InStr(address, "\inca\") && !longClick)
-      popup = Use Long Click
-    else Loop, Parse, selected, `,
-      {
-      if A_LoopField is not number
-        continue
-      getMedia(A_LoopField)
-      if longClick
-        popup = Copying %A_Index%
-      else popup = Moving %A_Index%
-      if (!InStr(path, "\inca\") && InStr(address, "\inca\"))
-        popup = Added %A_Index%
-
-      if (InStr(address, "inca\fav") || InStr(address, "inca\music"))
-        {
-        FileRead, plStr, %address%
-        if (InStr(plStr, target) && longClick)			; already exists → full media clone
-          {
-          Loop 9999
-            {
-            newMedia := media " - Copy (" A_Index ")"
-            IfNotExist, %mediaPath%\%newMedia%.%ext%
-              break
-            }
-          FileCopy, %src%, %mediaPath%\%newMedia%.%ext%, 1
-          if ErrorLevel
-            {
-            fail = failed
-            popup = Failed %A_Index%
-            continue
-            }
-          ; copy every asset (same set used for real-file conflicts)
-          FileCopy, %inca%\cache\durations\%media%.txt, %inca%\cache\durations\%newMedia%.txt, 1
-          FileCopy, %inca%\cache\posters\%media%.jpg, %inca%\cache\posters\%newMedia%.jpg, 1
-          FileCopy, %inca%\cache\thumbs\%media%.jpg, %inca%\cache\thumbs\%newMedia%.jpg, 1
-          FileCopy, %inca%\cache\json\%media%.json, %inca%\cache\json\%newMedia%.json, 1
-          FileCopy, %inca%\cache\cues\%media%.txt, %inca%\cache\cues\%newMedia%.txt, 1
-          FileCopy, %inca%\cache\srt\%media%.srt, %inca%\cache\srt\%newMedia%.srt, 1
-          FileCopy, %inca%\cache\posters\%media% %seek%.jpg, %inca%\cache\posters\%newMedia% %seek%.jpg, 1
-          FileCopyDir, %inca%\cache\speech\%media%, %inca%\cache\speech\%newMedia%, 1
-          IfExist, %inca%\cache\json\%newMedia%.json
-            {
-            FileRead, json, %inca%\cache\json\%newMedia%.json
-            json := RegExReplace(json, "i)\Q/cache/speech/" media "\E", "/cache/speech/" newMedia)
-            FileDelete, %inca%\cache\json\%newMedia%.json
-            FileAppend, %json%, %inca%\cache\json\%newMedia%.json, UTF-8
-            }
-          src := mediaPath "\" newMedia "." ext
-          target := src "|" seek
-          media := newMedia
-          popup = Copied as %newMedia%
-          }
-        FileAppend, %target%`r`n, %address%, UTF-8
-        if (src && !InStr(path, "\inca\"))
-          Runwait, %inca%\cache\apps\ffmpeg.exe -i "%src%" -y -vf scale=1280:1280/dar -vframes 1 "%inca%\cache\posters\%media%%A_Space%0.0.jpg",, Hide
-        }
-      else if src						; to folder not playlist
-        {
-        FileGetSize, x, %address%%media%.%ext%
-        FileGetSize, y, %src%
-        z=
-        if (x && !playlist)
-          Loop 9999
-            {
-            z = \%media% - Copy (%A_Index%).%ext%
-            FileGetSize, w, %address%%z%
-            if !w
-              break
-            }
-        if z
-          {
-          SplitPath, z,,,, newMedia
-          FileCopy, %inca%\cache\durations\%media%.txt, %inca%\cache\durations\%newMedia%.txt, 1
-          FileCopy, %inca%\cache\posters\%media%.jpg, %inca%\cache\posters\%newMedia%.jpg, 1
-          FileCopy, %inca%\cache\thumbs\%media%.jpg, %inca%\cache\thumbs\%newMedia%.jpg, 1
-          FileCopy, %inca%\cache\json\%media%.json, %inca%\cache\json\%newMedia%.json, 1
-          FileCopy, %inca%\cache\cues\%media%.txt, %inca%\cache\cues\%newMedia%.txt, 1
-          FileCopy, %inca%\cache\srt\%media%.srt, %inca%\cache\srt\%newMedia%.srt, 1
-          FileCopy, %inca%\cache\posters\%media% %seek%.jpg, %inca%\cache\posters\%newMedia% %seek%.jpg, 1
-          FileCopyDir, %inca%\cache\speech\%media%, %inca%\cache\speech\%newMedia%, 1
-          IfExist, %inca%\cache\json\%newMedia%.json
-            {
-            FileRead, json, %inca%\cache\json\%newMedia%.json
-            json := RegExReplace(json, "i)\Q/cache/speech/" media "\E", "/cache/speech/" newMedia)
-            FileDelete, %inca%\cache\json\%newMedia%.json
-            FileAppend, %json%, %inca%\cache\json\%newMedia%.json, UTF-8
-            }
-          }
-        if (!longClick && x == y)
-          {
-          fail = failed
-          popup = Duplicate %A_Index%
-          continue
-          }
-        Loop, 4
-          {
-          if !longClick
-            FileMove, %src%, %address%%z%
-          else FileCopy, %src%, %address%%z%
-          if !ErrorLevel
-            break
-          sleep 50
-          }
-        if ErrorLevel
-          {
-          fail = failed
-          popup = Failed %A_Index%
-          }
-        }
-      PopUp(popup,0,0,0)
-      }
-    if (popup && !longClick)
-      if (InStr(address, "inca\fav") || InStr(address, "inca\music"))
-        DeleteEntries()
-    if fail
-      PopUp("failed",900,0,0)
-    else if popup
-      PopUp(popup,700,0,0)
-    }
-
-
-  DeleteEntries()							; playlist entries
-    {
-    IfNotExist, %playlist%
-      return
-    FileRead, str, %playlist%
-    FileRecycle, %playlist%
-    Loop, Parse, selected, `,
-      if A_LoopField
-        {
-        getMedia(A_LoopField)
-        x = %target%`r`n
-        str := StrReplace(str, x,,1,1)					; delete entry
-        }
-    FileAppend, %str%, %playlist%, UTF-8
-    AllFav()
-    }
-
-
-  MoveEntry()								; within playlist
-    {
-    if (sort != "Playlist")
-      {
-      toggles =
-      sort = Playlist
-      PopUp("Playlist must be unSorted",900,0,0)
-      return
-      }
-    Loop, Parse, selected, `,
-      if A_LoopField is number
-        {
-        if (A_LoopField == value)
-          continue
-        getMedia(A_LoopField)
-        source = %target%						; entry to move
-        getMedia(value)							; new position
-        FileRead, str, %playlist%
-        FileDelete, %playlist%
-        both = %target%`r`n%source%
-        source = %source%`r`n
-        StringReplace, str, str, %source%				; remove old entry
-        StringReplace, str, str, %target%, %both% ; insert at new position
-        FileAppend, %str%, %playlist%, UTF-8
-        }
-    }
-
-
-  RenameFile(new_name)
-    {
-    IfNotExist, %src%
-      return 1
-    FileMove, %src%, %mediaPath%\%new_name%.%ext%			; FileMove = FileRename
-    if ErrorLevel
-      return 1
-    new_entry := StrReplace(target, media, new_name)
-    folders = %inca%\fav\*.m3u|%inca%\music\*.m3u
-    Loop, Parse, folders, `|						; rename any entries within favorites
-      Loop, Files, %A_LoopField%*.*, FR
-        {
-        FileRead, str, %A_LoopFileFullPath%				; find & replace in .m3u files
-        if !InStr(str, src)
-          continue
-        FileDelete, %A_LoopFileFullPath%
-        array := StrSplit(str,"`n")
-        Loop % array.MaxIndex()
-          {
-          x := StrSplit(array[A_Index], "|").1
-          seek := StrSplit(array[A_Index], "|").2
-          seek := StrReplace(seek, "`r", "")
-          new = %mediaPath%\%new_name%.%ext%|%seek%
-          old = %mediaPath%\%media%.%ext%|%seek%
-          if (src == x)
-            {
-            str := StrReplace(str, old, new)
-            FileMove, %inca%\cache\posters\%media% %seek%.jpg, %inca%\cache\posters\%new_name% %seek%.jpg, 1
-            }
-          }
-        FileAppend, %str%, %A_LoopFileFullPath%, UTF-8
-        }
-    FileMove, %inca%\cache\cues\%media%.txt, %inca%\cache\cues\%new_name%.txt, 1
-    FileMove, %inca%\cache\durations\%media%.txt, %inca%\cache\durations\%new_name%.txt, 1
-    FileMove, %inca%\cache\thumbs\%media%.jpg, %inca%\cache\thumbs\%new_name%.jpg, 1
-    FileMove, %inca%\cache\posters\%media%.jpg, %inca%\cache\posters\%new_name%.jpg, 1
-    FileMove, %inca%\cache\srt\%media%.srt, %inca%\cache\srt\%new_name%.srt, 1
-    FileMove, %inca%\cache\json\%media%.json, %inca%\cache\json\%new_name%.json, 1
-    FileMoveDir, %inca%\cache\speech\%media%, %inca%\cache\speech\%new_name%, 1
-    IfExist, %inca%\cache\json\%new_name%.json
-      IfExist, %inca%\cache\speech\%new_name%
-        {
-        oldStr = /cache/speech/%media%
-        newStr = /cache/speech/%new_name%
-        FileRead, json, %inca%\cache\json\%new_name%.json
-        json := RegExReplace(json, "i)\Q" oldStr "\E", newStr)
-        FileRecycle, %inca%\cache\json\%new_name%.json
-        FileAppend, %json%, %inca%\cache\json\%new_name%.json
-        }
-    }
-
-
   DecodeExt(ex)
     {
     StringLower ex, ex
@@ -1160,7 +803,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     FileReadLine, str, %inca%\cache\temp\%folder%.txt, id
     src := StrSplit(str, "/").2
     seek := Round(StrSplit(str, "/").4,1)
-    target = %src%|%seek%
     if src
       return DetectMedia(src)
     }

@@ -24,6 +24,8 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // render the page in Node (lib/nav.js) and reply address| / reload| / tab| instead of AHK's F5 or new tab.
 // Phase 5 strip: inca.exe has no page builder any more, so these are always on (their node-cmds.txt
 // lines are ignored). inca.exe answers file commands with out.txt "render|<reload>|<index>" and Node renders.
+// Phase 6 strip: Mute, Add, Favorite, Rename, Delete, Move, CutCopyPaste (media) and Path with selected media (MoveFiles)
+// are always Node too (lib/fileops.js). inca.exe only keeps the text cut/copy/paste keystrokes.
 // Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
 
 const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
@@ -33,7 +35,8 @@ const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
 const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
 const nav = require('./lib/nav');				// Phase 5 page rendering
 Object.assign(handlers, nav.handlers);
-Object.assign(handlers, require('./lib/fileops').handlers);	// Phase 6 file operations (each needs its node-cmds.txt line)
+const fileops = require('./lib/fileops');
+Object.assign(handlers, fileops.handlers);			// Phase 6 file operations (always on after the Phase 6 strip)
 const { folderFromHeader } = require('./lib/paths');
 const queue = require('./lib/queue');
 const ffmpegLib = require('./lib/ffmpeg');
@@ -292,6 +295,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
                     || (enabled.has('Sort') && nav.SORTS.includes(cmd))
+                    || fileops.ALWAYS.includes(cmd)				// Phase 6 strip: file operations are always Node
                     || nav.ALWAYS.includes(cmd);				// Phase 5 strip: inca.exe cannot render, nav is always Node
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
