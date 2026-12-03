@@ -33,6 +33,7 @@ const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
 const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
 const nav = require('./lib/nav');				// Phase 5 page rendering
 Object.assign(handlers, nav.handlers);
+Object.assign(handlers, require('./lib/fileops').handlers);	// Phase 6 file operations (each needs its node-cmds.txt line)
 const { folderFromHeader } = require('./lib/paths');
 const queue = require('./lib/queue');
 const ffmpegLib = require('./lib/ffmpeg');

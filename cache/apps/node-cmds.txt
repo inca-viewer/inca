@@ -44,3 +44,16 @@ Ffmpeg:mySrt
 ;Path
 ;Search
 ;SearchBox
+;
+; Phase 6: file operations in Node (inca.exe still has them all as fallback). Remove the ; one
+; line at a time, in this order, and test each. MoveFiles = Path with selected media (move/copy).
+; CutCopyPaste: only cut/copy/paste of selected media; text cut/copy/paste stays in inca.exe.
+; See README-phase6.txt.
+;Mute
+;Add
+;Favorite
+;Rename
+;Delete
+;Move
+;MoveFiles
+;CutCopyPaste

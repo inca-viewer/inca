@@ -1100,7 +1100,7 @@
           else if (type == 'address') {
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
-          else if (type == 'reload') location.reload()					// Node rendered this tab again (inca.exe pressed F5)
+          else if (type == 'reload') { if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
           else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
             if (!window.open(content, '_blank')) window.location.href = content}
           else if (type == 'cues') {
@@ -1183,6 +1183,7 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t) }	// message from a Node file operation
     if (ix && title) {								// eg. after switch thumbs/listview
       entry.classList.add('current')
       title.scrollIntoView({ block: 'center' })}}
