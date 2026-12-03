@@ -79,7 +79,9 @@
   Global start := 0				; default start time
   Global ctime					; last current time
   Global lastIndex := 0				; continuous scrolling
-  Global server := "http://127.0.0.1:3000/"			; Node listens on 127.0.0.1; localhost can try ::1 first (~1s)
+  Global server := "http://localhost:3000/"
+  Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
+  Global nodeList					; list rebuild asked of Node: 2 or 3
   Global transcoding				; media is being transcoded async
 
 
@@ -88,6 +90,7 @@
     initialize()				; sets environment then waits for mouse, key or clipboard events
     Process, Close, node.exe
     sleep 200
+    FileDelete, %inca%\cache\apps\node-ready.txt		; Node writes it once it is listening
 Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     if AiReady()
       Run, cmd.exe /c cd /d "%inca%\cache\apps" && ai\ai-env.bat ai\inca_ai.py serve > "%inca%\cache\temp\chatterbox.log" 2>&1, , Hide
@@ -107,7 +110,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       startPage = #Search###%searchTerm%
     if playlist
       startPage = #Path###%playlist%
-    NodeOpen(startPage)				; opens browser (Node renders)
+    Messages(startPage)				; opens browser
     SetTimer, FastTimer, 49			; every 49mS - process server requests
     SetTimer, SlowTimer, 499, -2		; check on youtube downloads
     return
@@ -213,6 +216,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Notepad()
     else if (command == "Path")
       Path()
+    else if (command == "Search" || command == "SearchBox")		; Node builds the page (RenderPage)
+      reload := 3
     else if (command == "newClone")
       newClone()
     else if (command == "loudNorm")
@@ -336,11 +341,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         continue
       else ProcessMessage()
       }
-    if reload								; Node rebuilds the list/page (2 = list, 3 = list, 1 = page)
-      {
-      FileDelete, %inca%\cache\html\out.txt
-      FileAppend, render|%reload%|%index%, %inca%\cache\html\out.txt, UTF-8
-      }
+    if (reload == 2)
+      CreateList(1)
+    else if (reload == 3)
+      CreateList(0)
+    if reload
+      RenderPage(0)
     longClick =
     if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited")	; these return data
       {
@@ -459,7 +465,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       click =
       reload := 2
       cmd = #SearchBox###%address%
-      NodeOpen(cmd, 1)							; search for files matching text (long click: words joined by +)
+      Messages(cmd)							; search for files matching text
       }
     else IfWinExist, ahk_class OSKMainClass
       return
@@ -546,6 +552,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       send {LButton up}
       return
       }
+    reload := 3								; show folder size
     if selected								; move/copy files
       {
       x := StrSplit(selected,",")
@@ -586,7 +593,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     Loop, Files, %inca%\cache\temp\*.*, F
       FileDelete, %A_LoopFileFullPath%
     GuiControl, Indexer:, GuiInd
-    NodeRender(folder, 3, index)
+    CreateList(0)
+    RenderPage(0)
     }
 
 
@@ -620,7 +628,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       if (new := Transcode("myMp4", inp, 0, 0))
         Index(new, 1)
     GuiControl, Indexer:, GuiInd
-    NodeRender(folder, 3, index)
+    CreateList(0)
+    RenderPage(0)
     }
 
 
@@ -1538,112 +1547,115 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  NodePost(input, fldr, open, long := 0)				; POST a message to server.js, return its reply
+  NodePost(input, fldr, long := 0, async := 0)			; POST to server.js (Node builds the page), return its reply
     {
-    Loop, 50								; server may still be starting
+    t0 := A_TickCount
+    NodeLog("ahk-post", 0)
+    Loop, 1200							; Node may still be booting: wait for its marker (no connect attempts)
+      {
+      IfExist, %inca%\cache\apps\node-ready.txt
+        break
+      sleep 25
+      }
+    NodeLog("node-ready", A_TickCount - t0)
+    Loop, 50
       {
       try
         {
         http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
-        http.Open("POST", server . "generate-html", true)		; async: FastTimer can show scan progress during Find
-        http.SetProxy(1)						; DIRECT - skip WPAD/proxy (first WinHttp is otherwise ~1s)
-        http.SetTimeouts(2000, 2000, 60000, open ? 600000 : 60000)	; 127.0.0.1 refuse is instant; 200ms was aborting the first render
+        http.Open("POST", nodeUrl . "generate-html", async ? true : false)
+        http.SetProxy(1)						; direct, no proxy lookup
+        http.SetTimeouts(2000, 2000, 60000, 120000)
         http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
         http.SetRequestHeader("X-Inca-Folder", UriEncode(fldr))
         http.SetRequestHeader("X-Inca-Long", long ? "1" : "0")
         http.SetRequestHeader("X-Inca-Button", "1")
-        if open
-          http.SetRequestHeader("X-Inca-Open", "1")
+        http.SetRequestHeader("X-Inca-Open", "1")
         http.Send(input)
-        limit := A_TickCount + (open ? 600000 : 60000) + 2000
-        loop
+        if async							; Find: FastTimer shows the scan count meanwhile
           {
-          done := 0
-          try done := http.WaitForResponse(0)
-          if done
-            break
-          if (A_TickCount > limit)
-            break
-          sleep 50
+          limit := A_TickCount + 122000
+          while (http.ReadyState != 4 && A_TickCount < limit)
+            sleep 50
           }
-        if (http.ReadyState == 4)
-          {
-          try st := http.Status
-          reply := http.ResponseText
-          reply := RegExReplace(reply, "^\x{FEFF}+")
-          if (st >= 200 && st < 300)
-            return reply
-          if (SubStr(reply, 1, 8) == "address|" || SubStr(reply, 1, 4) == "tab|" || SubStr(reply, 1, 7) == "reload|" || InStr(reply, "toast|"))
-            return reply
-          }
+        reply := http.ResponseText
+        NodeLog("node-reply", A_TickCount - t0)
+        return RegExReplace(reply, "^\x{FEFF}+")
         }
       sleep 100
       }
+    NodeLog("node-failed", A_TickCount - t0)
     }
 
 
-  NodeOpen(input, long := 0)						; Node renders a page, open it in a new tab
+  NodeLog(what, ms)						; timing line in cache\apps\node-trace.log (send it if startup is slow)
     {
-    arr := StrSplit(input, "#")
-    if (arr[2] = "Search" || arr[2] = "SearchBox")
-      if arr[5]
-        PopUp(arr[5], 0, 0, 0)					; term at once (as Search() did) so Find is not a freeze
-    reply := NodePost(input, incaTab ? incaTab : "Downloads", 1, long)
-    Gui PopUp:Cancel
-    reply := RegExReplace(reply, "^\x{FEFF}+")
-    url :=
-    if (SubStr(reply, 1, 8) == "address|")
-      url := SubStr(reply, 9)
-    else if (SubStr(reply, 1, 4) == "tab|")
-      url := SubStr(reply, 5)
-    else if InStr(reply, "toast|")
+    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t""`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
+    }
+
+
+  CreateList(silent)							; Node builds the media list inside RenderPage
+    {
+    nodeList := silent ? 2 : 3
+    }
+
+
+  RenderPage(silent)							; Node builds the page (<folder>.htm); the open / refresh code below is Keith's original
+    {
+    if !nodeList
+      nodeList := reload ? reload : 1
+    nav := ((command == "Path" || command == "Search" || command == "SearchBox") && !selected)
+    if nav								; new folder / search (start page, Find)
       {
-      PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
+      msg := "#" . command . "#" . value . "#" . selected . "#" . address
+      fld := incaTab ? incaTab : "Downloads"
+      if (command != "Path" && address)
+        PopUp(address, 0, 0, 0)					; show the term at once, as Search() did
+      }
+    else								; same tab again (file ops, Join, Ffmpeg)
+      {
+      msg := "#Rerender#" . nodeList . "##" . index
+      fld := folder ? folder : "Downloads"
+      }
+    nodeList :=
+    reply := NodePost(msg, fld, longClick, nav && command != "Path")
+    if (SubStr(reply, 1, 5) == "open|")
+      folder := SubStr(reply, 6)
+    else
+      {
+      if InStr(reply, "toast|")
+        PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
       return
       }
-    if !url								; reply missing (WinHttp miss): still open the page if Node wrote it
-      {
-      fold := incaTab ? incaTab : "Downloads"
-      if FileExist(inca "\cache\html\" fold ".htm")
-        {
-        url := server . inca . "\cache\html\" . fold . ".htm"
-        StringReplace, url, url, \,/, All
-        }
-      }
-    if !url
+    htm = %server%%inca%\cache\html\%folder%.htm
+    StringReplace, htm, htm, \,/, All
+    if (silent && silent != 999)
       return
-    if (!incaTab || !WinExist("ahk_group Browsers") || arr[2] = "SearchBox")
+    FileDelete, %inca%\cache\html\out.txt				; server polling file
+    if (!incaTab || !WinExist("ahk_group Browsers") || command ==  "SearchBox")
       {
-      run, %url%							; cold start / SearchBox: new tab (as RenderPage did)
+      run, %htm%							; open new tab
       sleep 200
       WinActivate, ahk_group Browsers
       }
     else IfWinActive, ahk_group Browsers
       {
-      if (incaTab && (InStr(url, incaTab . ".htm") || SubStr(reply, 1, 7) == "reload|"))
+      if (incaTab == folder)
         send {F5}
-      else
-        {
-        run, %url%
-        sleep 200
-        }
+      else FileAppend, address|%htm%, %inca%\cache\html\out.txt, UTF-8	; trigger node server
       }
-    else
+    sleep 200
+    incaTab := folder
+    Loop, 30								; wait until page loaded
       {
-      run, %url%
-      sleep 200
-      WinActivate, ahk_group Browsers
+      WinGetTitle, title, A
+      If InStr(title, incaTab)
+        break
+      Sleep, 100
       }
+    lastClick =
     }
 
-
-  NodeRender(fldr, rel, idx)						; after a file job: Node rebuilds that tab, refresh it
-    {
-    reply := NodePost("#Rerender#" . rel . "##" . idx, fldr, 0)
-    IfWinActive, ahk_group Browsers
-      if (incaTab == fldr && InStr(reply, "reload|"))
-        send {F5}
-    }
 
 
   UriEncode(str)							; as encodeURIComponent in java.js
@@ -1788,7 +1800,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         index := 1						; prevent blank page when indexing whole folder
       else
         index := StrSplit(select, ",").1
-      NodeRender(folder, 2, index)					; Node rebuilds the page, then F5
+      CreateList(1)
+      RenderPage(0)						; use 0 so internal F5 + title wait runs cleanly
       }
     if (!cue && InStr(el_id, "myMp4"))
       PopUp("original sent to recycle bin",999,0,0)

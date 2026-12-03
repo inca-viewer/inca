@@ -528,4 +528,6 @@ async function serveHtmlFile(res, startTime) {
 
 server.listen(3000, '127.0.0.1', () => {
     console.log('Server running on http://127.0.0.1:3000');
+    trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded');
+    try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this before its first request
 });
