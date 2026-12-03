@@ -151,6 +151,18 @@ try {
 process.on('uncaughtException', (err) => { logError('uncaughtException', err); });
 process.on('unhandledRejection', (err) => { logError('unhandledRejection', err); });
 
+// Pages and java.js bake in http://localhost:3000 ; the server listens on 127.0.0.1 only, and localhost
+// may resolve to ::1. When the browser used 127.0.0.1 (or any other Host), rewrite so assets and POSTs match.
+function requestOrigin(req) {
+    const raw = String((req && req.headers && req.headers.host) || '').trim();
+    if (!/^[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(raw)) return 'http://127.0.0.1:3000';
+    return 'http://' + raw;
+}
+function rewriteLocalOrigin(text, req) {
+    const origin = requestOrigin(req);
+    return String(text).replace(/http:\/\/localhost:3000/gi, origin);
+}
+
 const server = http.createServer(async (req, res) => {
     try {
         if (req.method === 'POST' && req.url === '/generate-voice') {
@@ -415,13 +427,26 @@ const waitForTempFile = async () => {
         if (/^inca[\\/]/i.test(relativePath)) relativePath = path.join(DRIVE_ROOT, relativePath.slice(5));
 
         if (!relativePath || relativePath === '/' || relativePath.toLowerCase() === 'null') {
+            if (host.hostMode()) {					// Phase 7: GET / in host mode -> last folder/search, else Downloads
+                try {
+                    const st = await host.ensureStart(nav);
+                    if (st && st.path) {
+                        res.writeHead(302, { Location: st.path, 'Cache-Control': 'no-store' });
+                        res.end();
+                        return;
+                    }
+                } catch (e) { logError('GET /', e); }
+            }
             res.writeHead(200, { 'Content-Type': 'text/plain' });
             res.end();
             return;
         }
 
         let filePath;
-        if (process.platform !== 'win32') filePath = platform.staticFile(relativePath);	// Phase 7: Linux paths (/home/...)
+        if (process.platform !== 'win32') {			// Phase 7: restore the leading / that req.url.slice(1) removed, so /home and /workspace resolve
+            const abs = relativePath.startsWith('/') ? relativePath : '/' + relativePath;
+            filePath = platform.staticFile(abs);
+        }
         else {
         let driveLetter = DRIVE_ROOT[0];
         if (/^[a-zA-Z]:/.test(relativePath)) {
@@ -495,6 +520,16 @@ const waitForTempFile = async () => {
         if (ext === '.html' || ext === '.htm') {
             headers['Content-Type'] = 'text/html';
             headers['Content-Disposition'] = 'inline';
+        }
+
+        const rewrite = (ext === '.htm' || ext === '.html' || ext === '.js');	// Phase 7: localhost -> this request's Host
+        if (rewrite) {
+            const body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
+            const buf = Buffer.from(body, 'utf8');
+            headers['Content-Length'] = buf.length;
+            res.writeHead(200, headers);
+            res.end(buf);
+            return;
         }
 
         if (req.headers.range) {
