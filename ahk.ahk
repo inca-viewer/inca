@@ -1547,7 +1547,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
         http.Open("POST", server . "generate-html", true)		; async: FastTimer can show scan progress during Find
         http.SetProxy(1)						; DIRECT - skip WPAD/proxy (first WinHttp is otherwise ~1s)
-        http.SetTimeouts(200, 200, 60000, open ? 600000 : 60000)
+        http.SetTimeouts(2000, 2000, 60000, open ? 600000 : 60000)	; 127.0.0.1 refuse is instant; 200ms was aborting the first render
         http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
         http.SetRequestHeader("X-Inca-Folder", UriEncode(fldr))
         http.SetRequestHeader("X-Inca-Long", long ? "1" : "0")
@@ -1556,10 +1556,26 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
           http.SetRequestHeader("X-Inca-Open", "1")
         http.Send(input)
         limit := A_TickCount + (open ? 600000 : 60000) + 2000
-        while (http.ReadyState != 4 && A_TickCount < limit)
+        loop
+          {
+          done := 0
+          try done := http.WaitForResponse(0)
+          if done
+            break
+          if (A_TickCount > limit)
+            break
           sleep 50
-        if (http.ReadyState == 4 && http.Status >= 200 && http.Status < 300)
-          return http.ResponseText
+          }
+        if (http.ReadyState == 4)
+          {
+          try st := http.Status
+          reply := http.ResponseText
+          reply := RegExReplace(reply, "^\x{FEFF}+")
+          if (st >= 200 && st < 300)
+            return reply
+          if (SubStr(reply, 1, 8) == "address|" || SubStr(reply, 1, 4) == "tab|" || SubStr(reply, 1, 7) == "reload|" || InStr(reply, "toast|"))
+            return reply
+          }
         }
       sleep 100
       }
@@ -1574,14 +1590,50 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         PopUp(arr[5], 0, 0, 0)					; term at once (as Search() did) so Find is not a freeze
     reply := NodePost(input, incaTab ? incaTab : "Downloads", 1, long)
     Gui PopUp:Cancel
+    reply := RegExReplace(reply, "^\x{FEFF}+")
+    url :=
     if (SubStr(reply, 1, 8) == "address|")
+      url := SubStr(reply, 9)
+    else if (SubStr(reply, 1, 4) == "tab|")
+      url := SubStr(reply, 5)
+    else if InStr(reply, "toast|")
       {
-      run, % SubStr(reply, 9)
+      PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
+      return
+      }
+    if !url								; reply missing (WinHttp miss): still open the page if Node wrote it
+      {
+      fold := incaTab ? incaTab : "Downloads"
+      if FileExist(inca "\cache\html\" fold ".htm")
+        {
+        url := server . inca . "\cache\html\" . fold . ".htm"
+        StringReplace, url, url, \,/, All
+        }
+      }
+    if !url
+      return
+    if (!incaTab || !WinExist("ahk_group Browsers") || arr[2] = "SearchBox")
+      {
+      run, %url%							; cold start / SearchBox: new tab (as RenderPage did)
       sleep 200
       WinActivate, ahk_group Browsers
       }
-    else if InStr(reply, "toast|")
-      PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
+    else IfWinActive, ahk_group Browsers
+      {
+      if (incaTab && (InStr(url, incaTab . ".htm") || SubStr(reply, 1, 7) == "reload|"))
+        send {F5}
+      else
+        {
+        run, %url%
+        sleep 200
+        }
+      }
+    else
+      {
+      run, %url%
+      sleep 200
+      WinActivate, ahk_group Browsers
+      }
     }
 
 
