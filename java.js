@@ -1047,20 +1047,43 @@
     for (const n of lit.split(' ')) if (n) document.getElementById('my' + n)?.classList.add('on')}
 
 
-  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer text
+  let toastAt = { x: 24, y: 24 }
+  document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY }, {passive: true})
+
+  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer: black, red, Segoe UI, near the mouse
     let el = document.getElementById('incaToast')
     if (!el) {
       el = Object.assign(document.createElement('div'), {id: 'incaToast'})
-      el.style.cssText = 'position:fixed;z-index:99999;background:#000;color:#e44;font:16px "Segoe UI",sans-serif;padding:.4em .8em;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+      el.style.cssText = 'position:fixed;z-index:99999;background:#000;color:#e44;font:16px "Segoe UI",sans-serif;padding:.4em .8em;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
       document.body.appendChild(el)}
+    if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; return }
     el.textContent = message
-    el.style.left = '50%'
-    el.style.top = 'auto'
-    el.style.bottom = '18%'
-    el.style.transform = 'translateX(-50%)'
+    el.style.whiteSpace = message.length > 48 ? 'normal' : 'nowrap'
+    const x = Math.max(8, Math.min(innerWidth - 8, toastAt.x - 99))
+    const y = Math.max(8, Math.min(innerHeight - 8, toastAt.y - 132))
+    el.style.left = x + 'px'
+    el.style.top = y + 'px'
+    el.style.bottom = 'auto'
+    el.style.transform = 'none'
     el.style.opacity = '1'
+    if (el.offsetWidth && x + el.offsetWidth > innerWidth - 8) el.style.left = Math.max(8, innerWidth - el.offsetWidth - 8) + 'px'
+    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'
     clearTimeout(toast._t)
+    if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
     toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
+
+  function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
+    if (watchPopup._on) return
+    watchPopup._on = 1
+    const poll = () => {
+      fetch(server + 'popup').then(r => r.json()).then(j => {
+        if (!j || j.gen === watchPopup._gen) return
+        watchPopup._gen = j.gen
+        if (j.text) toast(j.text, j.sticky ? 0 : 2000)
+        else toast('')
+      }).catch(() => {})}
+    poll()
+    setInterval(poll, 300)}
 
 
   function inca(command,value,select,address) {						// server messaging to inca.ahk
@@ -1184,6 +1207,7 @@
     lastMedia = index
     Param()									// initialise current media
     const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t) }	// message from a Node file operation
+    watchPopup()
     if (ix && title) {								// eg. after switch thumbs/listview
       entry.classList.add('current')
       title.scrollIntoView({ block: 'center' })}}
@@ -2258,6 +2282,7 @@ function openEditor(text) {
       a.addEventListener('mouseenter', () => dwell = setTimeout(() => a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2)), 260))
       a.addEventListener('mouseleave', () => clearTimeout(dwell))})
   panelLoad(); panelOpen('Fol')
+  watchPopup()
 
   const fit = () => myInput.style.fontSize = Math.max(0.65, Math.min(1, myInput.clientWidth / 12 / (myInput.value || myInput.placeholder).length)) + 'em'
   fit()

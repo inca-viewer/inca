@@ -4,6 +4,8 @@
 
   #NoEnv
   #UseHook, On
+  #InstallKeybdHook				; force both hooks so helper mode can swallow XButton1 / RButton
+  #InstallMouseHook
   #MaxMem, 4095
   SetWinDelay, 0
   SetKeyDelay, 10
@@ -202,7 +204,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
 
   ProcessMessage()							; messages from java/browser html
     {
-    PopUp(".",0,0,0)
     if (command == "Path")
       Path()
     else if (command == "Search" || command == "SearchBox")		; Node builds the page (RenderPage)
@@ -210,7 +211,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     else if (command == "CutCopyPaste")
       {
       CutCopyPaste()
-      PopUp(Chr(0x2713),400,0,0)
       }
     }
 
@@ -304,7 +304,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       FileDelete, %inca%\cache\html\out.txt				; the rest are commands
       FileAppend, done, %inca%\cache\html\out.txt, UTF-8		; so allow server to close
       }
-    Gui PopUp:Cancel
     }
 
 
@@ -379,10 +378,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   Path()								; Node navigates and moves selected media; here only the long click (open)
     {
     IfNotExist, %address%
-      {
-      PopUp("not found",999,0,0)
       return
-      }
     if (longClick && !selected)
       {
       send {LButton up}						; Phase 9: Node PathOpen already opened it
@@ -576,28 +572,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  PopUp(message, time, x, y)
+  PopUp(message, time, x, y)					; Phase 9: user messages are on the page (java.js toast / GET /popup)
     {
-    MouseGetPos, xp, yp
-    yp -= 132
-    xp -= 99
-    if (x || y)
-      xp := A_ScreenWidth * x, yp :=  A_ScreenHeight * y
-    time := Ceil(time / 20)
-    Gui PopUp:Destroy
-    Gui PopUp:+lastfound +AlwaysOnTop -Caption +ToolWindow
-    Gui PopUp:Color, Black
-    Gui PopUp:Font, s16 cRed, Segoe UI
-    Gui PopUp:Add, Text,, %message%
-    Gui PopUp:Show, x%xp% y%yp% NA
-    WinSet, TransColor, 0 255
-    loop %time%
-      {
-      sleep 20
-      mask := 55 + (A_Index * 200/ time)
-      mask2 := 255 - mask
-      WinSet, TransColor, 0 %mask2%
-      }
     }
 
 
@@ -680,16 +656,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     ix := A_screenWidth * Setting("Status Bar")/100
     iy := A_ScreenHeight * 0.95
     WinMove,,,ix,iy
-    Gui, Indexer:+lastfound +AlwaysOnTop -Caption +ToolWindow
-    Gui, Indexer:Color, Black
-    Gui, Indexer:Add, Text, vGuiInd h50 w1200
-    Gui, Indexer:Font, s11 c806a5c, Segoe UI
-    GuiControl, Indexer:Font, GuiInd
-    iy := A_ScreenHeight * 0.966
-    Gui, Indexer:Show, x500 y%iy%, NA
-    WinSet, TransColor, ffffff 0
-    WinSet, TransColor, 0 140
-    WinSet, ExStyle, +0x20
     SoundGet, volume
     }
 
@@ -858,8 +824,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       {
       msg := "#" . command . "#" . value . "#" . selected . "#" . address
       fld := incaTab ? incaTab : "Downloads"
-      if (command != "Path" && address)
-        PopUp(address, 0, 0, 0)					; show the term at once, as Search() did
       }
     else								; same tab again (file ops, Join, Ffmpeg)
       {
@@ -872,8 +836,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       folder := SubStr(reply, 6)
     else
       {
-      if InStr(reply, "toast|")
-        PopUp(SubStr(reply, InStr(reply, "|") + 1), 999, 0, 0)
       return
       }
     htm = %server%%inca%\cache\html\%folder%.htm
@@ -1013,23 +975,20 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     FormatTime, time,, h:mm
     if (time != ctime)
       showTime()
-    scan :=
-    FileRead, scan, *P65001 %inca%\cache\html\scan.txt		; Node scan progress (every 1000 files, or 10 matches)
-    if ErrorLevel
-      scan :=
-    if (scan != lastScan)
-      {
-      lastScan := scan
-      if scan
-        PopUp(scan, 0, 0, 0)					; same black/red popup as CreateList
-      else Gui PopUp:Cancel
-      }
     if (!click || gesture < 0)
       gui, vol: hide
     return
 
   helper:							; Phase 9: Node already listening and has opened the start page
     initialize()
+    if WinExist("ahk_exe chrome.exe")
+      WinActivate, ahk_exe chrome.exe
+    else WinActivate, ahk_group Browsers
+    GetBrowser()					; same as main: after activate, minus Messages / Node / Compile
+    NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
+    WinGetTitle, helperTitle, A
+    WinGet, helperProc, ProcessName, A
+    NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
     SetTimer, FastTimer, 49
     SetTimer, SlowTimer, 499, -2
     return

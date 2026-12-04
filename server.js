@@ -58,7 +58,7 @@ function trace(route, command, ms, result) {			// queue: a stuck/locked node-tra
 bootLine('process-start', 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version + ' argv=' + process.argv.join(' '));
 trace('startup', 'process-start', Math.round(process.uptime() * 1000), 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version);
 
-let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle;
+let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle, popup;
 try {
     handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
     nav = require('./lib/nav');				// Phase 5 page rendering
@@ -70,6 +70,7 @@ try {
     platform = require('./lib/platform');			// Phase 7: Windows / Linux differences
     folderFromHeader = require('./lib/paths').folderFromHeader;
     queue = require('./lib/queue');
+    popup = require('./lib/popup');
     ffmpegLib = require('./lib/ffmpeg');
     ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
     lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
@@ -139,6 +140,8 @@ function startSearchShadow(msg, t0) {
 function sendReply(res, content, fromNode) {			// fromNode: X-Inca-Node so java.js can arm a long-click follow-up
     const h = {};
     if (fromNode) h['X-Inca-Node'] = '1';
+    const reply = String(content || '').replace(/^\uFEFF/, '');
+    if (popup && reply.startsWith('toast|')) popup.set(reply.slice(6), { ms: 2000 });
     if (!content.trim()) {
         res.writeHead(200, h);
         res.end();
@@ -345,6 +348,11 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             const u = new URL(req.url, 'http://127.0.0.1');
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify(queue.status(u.searchParams.get('id'))));
+            return;
+        }
+        if (req.method === 'GET' && (req.url === '/popup' || req.url.startsWith('/popup?'))) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify((popup || require('./lib/popup')).current()));
             return;
         }
 
