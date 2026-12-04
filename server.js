@@ -4,9 +4,6 @@ const fsPromises = require('fs').promises;
 const path = require('path');
 const SCRIPT_DIR = path.dirname(__filename);
 const DRIVE_ROOT = SCRIPT_DIR; 
-const CACHE_DIR = path.join(DRIVE_ROOT, 'cache', 'html');
-const inputFilePath = path.join(CACHE_DIR, 'in.txt');
-const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 
 
 // ====================== Router + trace (Phase 0) ======================
@@ -72,7 +69,7 @@ try {
     queue = require('./lib/queue');
     popup = require('./lib/popup');
     ffmpegLib = require('./lib/ffmpeg');
-    ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
+    ahkLink = require('./lib/ahklink');			// AhkLink - inca.exe over http (no in.txt / out.txt files)
     lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
     require('./lib/launch');					// Phase 9: --launch starts the AutoHotkey helper after listen
     bootLine('modules-loaded', 'uptime=' + Math.round(process.uptime() * 1000) + 'ms');
@@ -394,111 +391,56 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                     }
                     trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to AHK
                 }
-                if (host.standalone()) {					// Phase 7: no inca.exe - never write in.txt, say so at once
+                if (host.standalone()) {					// Phase 7: no inca.exe - say so at once
                     const r = cmd === 'CutCopyPaste' ? 'toast|use Ctrl+X / Ctrl+C / Ctrl+V' : 'toast|' + cmd + ' needs inca.exe';
                     sendReply(res, r, true);
                     trace('standalone', cmd, Date.now() - t0, r);
                     return;
                 }
                 const route = (msg && cmdEnabled && !Object.hasOwn(handlers, cmd)) ? 'ahk(no-handler)' : 'ahk';
-                if (ahkLink.active()) {					// Phase 7b: AhkLink - over http to inca.exe, no in.txt / out.txt
-                    const link = await ahkLink.send(body);
-                    if (!link.fallback) {
-                        const ahkOut = String(link.out || '').replace(/^\uFEFF/, '');
-                        if (!ahkOut.trim() || ahkOut.trim() === 'working') {
-                            try { res.end(); } catch (e) {}
-                            trace(route + (link.out === null ? '-link-timeout' : '-link'), cmd, Date.now() - t0, '');
-                            return;
-                        }
-                        if (msg && ahkOut.startsWith('render|')) {
-                            let reply = '';
-                            try { reply = await nav.rerender(msg, ahkOut); } catch (e) { logError('rerender', e); }
-                            sendReply(res, reply || '', true);
-                            trace(route + '-link+render', cmd, Date.now() - t0, reply);
-                            return;
-                        }
-                        res.writeHead(200, { 'Content-Type': 'application/text' });
-                        res.end(ahkOut);
-                        trace(route + '-link', cmd, Date.now() - t0, ahkOut);
-                        return;
-                    }
-                    trace('link-fallback', cmd, Date.now() - t0, 'inca.exe did not pick it up - in.txt');
+                if (!ahkLink.active()) {					// no inca.exe polling: there is no file fallback any more
+                    const r = 'toast|' + cmd + ' needs inca.exe';
+                    sendReply(res, r, true);
+                    trace(route + '-no-link', cmd, Date.now() - t0, r);
+                    return;
                 }
-                const startTime = Date.now();
-                await fsPromises.writeFile(inputFilePath, body);
-                let responseSent = false;
-                // Search/SearchBox often never write out.txt (F5 / run %htm%). The browser
-                // may abort this request on navigation, so start the shadow poll now and
-                // do not wait for the reply or the 3s timeout.
-                if (enabled.has('shadow') && (cmd === 'SearchBox' || cmd === 'Search')) {
-                    startSearchShadow(msg, t0);
+                const link = await ahkLink.send(body);			// AhkLink: over http to inca.exe, reply comes back in the POST body
+                if (link.fallback) {						// inca.exe never picked it up
+                    const r = 'toast|' + cmd + ' needs inca.exe';
+                    sendReply(res, r, true);
+                    trace(route + '-no-link', cmd, Date.now() - t0, 'inca.exe did not pick it up: ' + r);
+                    return;
                 }
-
-const waitForTempFile = async () => {
-    const pollInterval = 50;
-    let lastMtime = 0;
-    let lastActivity = Date.now();
-    let errLogged = false;
-    while (true) {
-        try {
-            const stats = await fsPromises.stat(tempFilePath);
-            if (stats.mtimeMs > startTime) {
-                if (stats.mtimeMs !== lastMtime) {
-                    lastMtime = stats.mtimeMs;
-                    lastActivity = Date.now(); // reset timeout on change
+                const ahkOut = String(link.out || '').replace(/^\uFEFF/, '');
+                if (!ahkOut.trim() || ahkOut.trim() === 'working') {
+                    try { res.end(); } catch (e) {}
+                    trace(route + (link.out === null ? '-link-timeout' : '-link'), cmd, Date.now() - t0, '');
+                    if (enabled.has('shadow') && (cmd === 'SearchBox' || cmd === 'Search')) startSearchShadow(msg, t0);
+                    return;
                 }
-                const content = await fsPromises.readFile(tempFilePath, 'utf8');
-                if (content.trim() && content.trim() !== 'working') return true;
-            }
-        } catch (err) {
-            if (err.code !== 'ENOENT' && !errLogged) { errLogged = true; logError('out.txt poll', err); }
-        }
-        if (Date.now() - lastActivity > 3000) return false; 
-        await new Promise(resolve => setTimeout(resolve, pollInterval));
-    }
-};
-
-                let tempFileUpdated = false;
-                try {
-                    tempFileUpdated = await waitForTempFile();
-                    if (!tempFileUpdated) {
-                        try { res.end(); } catch (e) {}
-                        trace(route + '-timeout', cmd, Date.now() - t0, '');
-                    } else {
-                        responseSent = true;
-                        let ahkOut = '';
-                        try { ahkOut = (await fsPromises.readFile(tempFilePath, 'utf8')).replace(/^\uFEFF/, ''); } catch (e) {}
-                        if (msg && ahkOut.startsWith('render|')) {		// inca.exe changed files, Node rebuilds the page
-                            let reply = '';
-                            try { reply = await nav.rerender(msg, ahkOut); } catch (e) { logError('rerender', e); }
-                            sendReply(res, reply || '', true);
-                            trace(route + '+render', cmd, Date.now() - t0, reply);
-                            return;
-                        }
-                        const served = await serveHtmlFile(res, startTime);
-                        trace(route, cmd, Date.now() - t0, served);
-                        // Search/SearchBox already started a poll; other cmds shadow after the reply.
-                        if (enabled.has('shadow') && cmd !== 'Search' && cmd !== 'SearchBox') {
-                            const snap = { msg, reply: served, t0, route: 'reply' };
-                            setImmediate(() => {
-                                const shadow = require('./lib/shadow');
-                                shadow.compare(snap).catch(err => {
-                                    shadow.logCompareError('compare', err);
-                                    logError('shadow', err);
-                                });
+                if (msg && ahkOut.startsWith('render|')) {			// inca.exe changed files, Node rebuilds the page
+                    let reply = '';
+                    try { reply = await nav.rerender(msg, ahkOut); } catch (e) { logError('rerender', e); }
+                    sendReply(res, reply || '', true);
+                    trace(route + '-link+render', cmd, Date.now() - t0, reply);
+                    return;
+                }
+                res.writeHead(200, { 'Content-Type': 'application/text' });
+                res.end(ahkOut);
+                trace(route + '-link', cmd, Date.now() - t0, ahkOut);
+                if (enabled.has('shadow')) {
+                    if (cmd === 'Search' || cmd === 'SearchBox') startSearchShadow(msg, t0);
+                    else {
+                        const snap = { msg, reply: ahkOut, t0, route: 'reply' };
+                        setImmediate(() => {
+                            const shadow = require('./lib/shadow');
+                            shadow.compare(snap).catch(err => {
+                                shadow.logCompareError('compare', err);
+                                logError('shadow', err);
                             });
-                        }
+                        });
                     }
-                } catch (err) {
-                    logError('generate-html-reply', err);
-                    if (enabled.has('shadow')) {
-                        try { require('./lib/shadow').logCompareError('generate-html-reply', err); } catch (e) {}
-                    }
-                    try { if (!responseSent) res.end(); } catch (e) {}
                 }
-
-
-// fsPromises.unlink(tempFilePath, '').catch(() => {});		// Clear out.txt once consumed - but stops big html ?
 
               } catch (err) {
                     logError('generate-html', err);
@@ -648,24 +590,6 @@ const waitForTempFile = async () => {
         res.end('File Not Found');
     }
 });
-
-async function serveHtmlFile(res, startTime) {
-    try {
-        const fileContent = await fsPromises.readFile(tempFilePath, 'utf8');
-        if (!fileContent.trim()) {
-            res.writeHead(200);
-            res.end();
-            return '';
-        }
-        res.writeHead(200, { 'Content-Type': 'application/text' });
-        res.end(fileContent);
-        return fileContent;
-    } catch (err) {
-        logError('serveHtmlFile', err);
-        res.end();
-        return '';
-    }
-}
 
 function writeReady(why) {					// inca.exe waits for this file; must be first in the listen callback
     try {

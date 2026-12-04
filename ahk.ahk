@@ -84,6 +84,7 @@
   Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
   Global nodeList					; list rebuild asked of Node: 2 or 3
   Global transcoding				; media is being transcoded async
+  Global ahkOut					; reply to Node for the message Messages() is running (was out.txt)
 
 
   ; Phase 10: this script is only the hook helper. Node (inca.vbs -> server.js --launch)
@@ -296,8 +297,7 @@
     longClick =
     if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited")	; these return data
       {
-      FileDelete, %inca%\cache\html\out.txt				; the rest are commands
-      FileAppend, done, %inca%\cache\html\out.txt, UTF-8		; so allow server to close
+      AhkReply("done")						; the rest are commands, so allow server to close
       }
     }
 
@@ -778,16 +778,20 @@
       id := SubStr(reply, 1, p - 1)
       input := SubStr(reply, p + 1)
       }
-    if !incaTab								; as with in.txt: run it once an Inca tab is active
+    if !incaTab								; run it once an Inca tab is active
       return
     msg := input
     input := ""
-    FileDelete, %inca%\cache\html\out.txt
+    ahkOut := ""
     Messages(msg)
-    out := ""
-    FileRead, out, *P65001 %inca%\cache\html\out.txt
-    FileDelete, %inca%\cache\html\out.txt
-    NodeAsk("ahk/reply?id=" . id, out)
+    NodeAsk("ahk/reply?id=" . id, ahkOut)				; the reply travels in the POST body, no files
+    ahkOut := ""
+    }
+
+
+  AhkReply(text)								; what Messages() answers: replaces the old FileDelete + FileAppend out.txt
+    {
+    ahkOut := text
     }
 
 
@@ -813,7 +817,7 @@
     folder := SubStr(reply, 6)
     htm = %server%%inca%\cache\html\%folder%.htm
     StringReplace, htm, htm, \,/, All
-    FileDelete, %inca%\cache\html\out.txt
+    ahkOut := ""
     if (!incaTab || !WinExist("ahk_group Browsers") || command == "SearchBox")
       {
       run, %htm%
@@ -824,7 +828,7 @@
       {
       if (incaTab == folder)
         send {F5}
-      else FileAppend, address|%htm%, %inca%\cache\html\out.txt, UTF-8
+      else AhkReply("address|" . htm)
       }
     incaTab := folder
     lastClick =
@@ -876,15 +880,6 @@
       IfWinActive, Notepad
         if (wx != 622)
           WinMove, ahk_class Notepad,, 622, -2, %z%, %y%
-      }
-    if incaTab
-      {
-      FileRead, input, *P65001 %inca%\cache\html\in.txt		; utf codepage
-      if input
-        {
-        FileDelete, %inca%\cache\html\in.txt
-        Messages(input)
-        }
       }
     AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
     Gui, background:+LastFound
