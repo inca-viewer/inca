@@ -85,40 +85,35 @@
   Global nodeList					; list rebuild asked of Node: 2 or 3
   Global transcoding				; media is being transcoded async
 
-  ; Phase 9: Node started this script as the input helper (AutoHotkey.exe ahk.ahk helper).
-  ; Skip Compile, the Node launch and the start-page open; Keith's main: block is unchanged.
-  if 1 = helper
-    goto helper
 
-  main:
-    Compile()					; re-compile program
-    initialize()				; sets environment then waits for mouse, key or clipboard events
-    Process, Close, node.exe
-    sleep 200
-    FileDelete, %inca%\cache\apps\node-ready.txt		; Node writes it once it is listening
-Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
-    if AiReady()
-      Run, cmd.exe /c cd /d "%inca%\cache\apps" && ai\ai-env.bat ai\inca_ai.py serve > "%inca%\cache\temp\chatterbox.log" 2>&1, , Hide
-;    IfExist, %inca%\cache\apps\ai\qwen-ready
-;      Run, cmd.exe /c cd /d "%inca%\cache\apps" && ai\ai-env.bat ai\inca_ai.py serve --engine qwen > "%inca%\cache\temp\qwen.log" 2>&1, , Hide
-    IfExist, %inca%\cache\apps\ai\kitten-ready
-      Run, cmd.exe /c cd /d "%inca%\cache\apps" && ai\ai-env.bat ai\inca_ai.py serve --engine kitten > "%inca%\cache\temp\kitten.log" 2>&1, , Hide
-    sleep 94
-    if WinExist("ahk_exe chrome.exe")
-      WinActivate, ahk_exe chrome.exe
-    else WinActivate, ahk_group Browsers
-    path = %profile%\downloads\
-    startPage = #Path###%path%			; default start page
-    if GetBrowser()				; gets incaTab settings
-      startPage = #Path###%path%
-    if searchTerm
-      startPage = #Search###%searchTerm%
-    if playlist
-      startPage = #Path###%playlist%
-    Messages(startPage)				; opens browser
-    SetTimer, FastTimer, 49			; every 49mS - process server requests
-    SetTimer, SlowTimer, 499, -2		; check on youtube downloads
-    return
+  ; Phase 10: this script is only the hook helper. Node (inca.vbs -> server.js --launch)
+  ; already listens and has opened the start page. `inca.exe helper` is still accepted;
+  ; with no argument this is also the helper (no Compile, no Node launch, no start-page open).
+  if 1 = helper
+    helperArg := 1
+
+  initialize()				; overlays, settings, clock, volume
+  if WinExist("ahk_exe chrome.exe")
+    WinActivate, ahk_exe chrome.exe
+  else WinActivate, ahk_group Browsers
+  GetBrowser()					; incaTab detection
+  NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " compiled=" . A_IsCompiled . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
+  WinGetTitle, helperTitle, A
+  WinGet, helperProc, ProcessName, A
+  NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
+  if !A_IsCompiled					; compiled inca.exe / ahk.exe: keep the load-time stacked RButton
+    {
+    Hotkey, RButton, Off, UseErrorLevel
+    offErr := ErrorLevel
+    Hotkey, RButton, HelperRButton, UseErrorLevel
+    downErr := ErrorLevel
+    Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
+    NodeLog("helper-rbutton-bind", 0, "uncompiled rebound offErr=" . offErr . " downErr=" . downErr . " upErr=" . ErrorLevel)
+    }
+  else NodeLog("helper-rbutton-bind", 0, "compiled=" . A_ScriptName . " keeping load-time RButton")
+  SetTimer, FastTimer, 49			; every 49mS - process server requests
+  SetTimer, SlowTimer, 499, -2		; check on youtube downloads
+  return
 
 
 
@@ -206,7 +201,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     {
     if (command == "Path")
       Path()
-    else if (command == "Search" || command == "SearchBox")		; Node builds the page (RenderPage)
+    else if (command == "Search" || command == "SearchBox")		; Node builds the page (ShowPage)
       reload := 3
     else if (command == "CutCopyPaste")
       {
@@ -293,11 +288,11 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       else ProcessMessage()
       }
     if (reload == 2)
-      CreateList(1)
+      nodeList := 2
     else if (reload == 3)
-      CreateList(0)
+      nodeList := 3
     if reload
-      RenderPage(0)
+      ShowPage()
     longClick =
     if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited")	; these return data
       {
@@ -678,15 +673,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     {
     t0 := A_TickCount
     NodeLog("ahk-post", 0)
-    Loop, 1200							; Node may still be booting: wait for its marker (no connect attempts)
-      {
-      IfExist, %inca%\cache\apps\node-ready.txt
-        break
-      sleep 25
-      }
-    IfExist, %inca%\cache\apps\node-ready.txt
-      NodeLog("node-ready", A_TickCount - t0, "ok")
-    else NodeLog("node-ready", A_TickCount - t0, "missing")
     Loop, 50
       {
       try
@@ -720,13 +706,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   NodeLog(what, ms, detail := "")					; timing line in cache\apps\node-trace.log (send it if startup is slow)
     {
     FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t"%detail%"`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
-    }
-
-
-  NodeOn(name)								; Phase 7b: is this line on (no ;) in cache\apps\node-cmds.txt
-    {
-    FileRead, nodeCmds, %inca%\cache\apps\node-cmds.txt
-    return RegExMatch(nodeCmds, "m)^[ \t]*" name "[ \t]*\r?$")
     }
 
 
@@ -809,18 +788,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  CreateList(silent)							; Node builds the media list inside RenderPage
-    {
-    nodeList := silent ? 2 : 3
-    }
-
-
-  RenderPage(silent)							; Node builds the page (<folder>.htm); the open / refresh code below is Keith's original
+  ShowPage()								; POST to Node, then open or refresh the result tab (Find / AhkLink; no title-wait)
     {
     if !nodeList
       nodeList := reload ? reload : 1
     nav := ((command == "Path" || command == "Search" || command == "SearchBox") && !selected)
-    if nav								; new folder / search (start page, Find)
+    if nav								; new folder / search (Find)
       {
       msg := "#" . command . "#" . value . "#" . selected . "#" . address
       fld := incaTab ? incaTab : "Downloads"
@@ -832,20 +805,15 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       }
     nodeList :=
     reply := NodePost(msg, fld, longClick, nav && command != "Path")
-    if (SubStr(reply, 1, 5) == "open|")
-      folder := SubStr(reply, 6)
-    else
-      {
+    if (SubStr(reply, 1, 5) != "open|")
       return
-      }
+    folder := SubStr(reply, 6)
     htm = %server%%inca%\cache\html\%folder%.htm
     StringReplace, htm, htm, \,/, All
-    if (silent && silent != 999)
-      return
-    FileDelete, %inca%\cache\html\out.txt				; server polling file
-    if (!incaTab || !WinExist("ahk_group Browsers") || command ==  "SearchBox")
+    FileDelete, %inca%\cache\html\out.txt
+    if (!incaTab || !WinExist("ahk_group Browsers") || command == "SearchBox")
       {
-      run, %htm%							; open new tab
+      run, %htm%
       sleep 200
       WinActivate, ahk_group Browsers
       }
@@ -853,17 +821,9 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       {
       if (incaTab == folder)
         send {F5}
-      else FileAppend, address|%htm%, %inca%\cache\html\out.txt, UTF-8	; trigger node server
+      else FileAppend, address|%htm%, %inca%\cache\html\out.txt, UTF-8
       }
-    sleep 200
     incaTab := folder
-    Loop, 30								; wait until page loaded
-      {
-      WinGetTitle, title, A
-      If InStr(title, incaTab)
-        break
-      Sleep, 100
-      }
     lastClick =
     }
 
@@ -882,47 +842,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       else out .= "%" . Format("{:02X}", c)
       }
     return out
-    }
-
-
-  Compile()
-    {
-    TmpExe := A_ScriptDir . "\ahk.exe"
-    if (!FileExist(TmpExe) && A_ScriptName == "inca.exe")
-      {
-      runwait, %A_ScriptDir%\cache\apps\Ahk2Exe.exe /in "%A_ScriptDir%\ahk.ahk" /icon "%A_ScriptDir%\cache\icons\inca.ico"
-      Run, %A_ScriptDir%\ahk.exe
-      exitApp
-      }
-    if (A_ScriptName == "ahk.exe")
-      {
-      FileCopy, ahk.exe, inca.exe, 1
-      Run, %A_ScriptDir%\inca.exe
-      exitApp
-      }
-    sleep 44
-    FileDelete, %TmpExe%
-    }
-
-
-
-
-  AiReady()
-    {
-    global inca
-    ai = %inca%\cache\apps\ai
-    IfExist, %ai%\ready
-      return 1
-    IfExist, %ai%\declined
-      return 0
-    MsgBox, 4, Inca voice tools, Captions and voice cloning need a one-time download of about 7 GB (Python, Chatterbox and Parakeet). Everything stays inside the Inca folder.`n`nDownload now?
-    IfMsgBox, No
-      {
-      FileAppend,, %ai%\declined
-      return 0
-      }
-    RunWait, "%ai%\setup.bat" -Yes, %inca%\cache\apps
-    return FileExist(ai "\ready") ? 1 : 0
     }
 
 
@@ -979,30 +898,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       gui, vol: hide
     return
 
-  helper:							; Phase 9: Node already listening and has opened the start page
-    initialize()
-    if WinExist("ahk_exe chrome.exe")
-      WinActivate, ahk_exe chrome.exe
-    else WinActivate, ahk_group Browsers
-    GetBrowser()					; same as main: after activate, minus Messages / Node / Compile
-    NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " compiled=" . A_IsCompiled . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
-    WinGetTitle, helperTitle, A
-    WinGet, helperProc, ProcessName, A
-    NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
-    if !A_IsCompiled					; compiled inca.exe / ahk.exe: keep the load-time stacked RButton (same as main)
-      {
-      Hotkey, RButton, Off, UseErrorLevel
-      offErr := ErrorLevel
-      Hotkey, RButton, HelperRButton, UseErrorLevel
-      downErr := ErrorLevel
-      Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
-      NodeLog("helper-rbutton-bind", 0, "uncompiled rebound offErr=" . offErr . " downErr=" . downErr . " upErr=" . ErrorLevel)
-      }
-    else NodeLog("helper-rbutton-bind", 0, "compiled=" . A_ScriptName . " keeping load-time RButton")
-    SetTimer, FastTimer, 49
-    SetTimer, SlowTimer, 499, -2
-    return
-
   HelperRButton:						; Phase 9 helper: log context, then the same MouseDown as main
     MouseGetPos, helperRx, helperRy
     NodeLog("helper-rbutton", 0, "down hotkey=" . A_ThisHotkey . " incaTab=" . incaTab . " fullscreen=" . fullscreen . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " x=" . helperRx . " y=" . helperRy . " region=" . ((incaTab && (helperRx > A_ScreenWidth - 400 || helperRy > 400 || fullscreen)) ? "F22" : "pass"))
@@ -1012,9 +907,4 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   HelperRButtonUp:
     NodeLog("helper-rbutton", 0, "up swallowed incaTab=" . incaTab . " fullscreen=" . fullscreen)
     return
-
-
-
-
-
 
