@@ -641,6 +641,9 @@
     Gui, background:Color, Black
     Gui, background:Show, x0 y0 w%A_ScreenWidth% h%A_ScreenHeight% NA
     WinSet, Transparent, 0
+    WinSet, Bottom							; keep the black mask behind the browser Node already opened
+    IfWinExist, ahk_group Browsers
+      WinActivate, ahk_group Browsers
     WinSet, ExStyle, +0x20
     gui, vol: +lastfound -Caption +ToolWindow +AlwaysOnTop -DPIScale
     gui, vol: color, ffb6c1
