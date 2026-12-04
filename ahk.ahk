@@ -989,8 +989,21 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     WinGetTitle, helperTitle, A
     WinGet, helperProc, ProcessName, A
     NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
+    Hotkey, RButton, Off					; unstack from ~LButton/~MButton (that ~ must not apply to RButton)
+    Hotkey, RButton, HelperRButton			; same MouseDown as the load-time hotkey; #UseHook already on
+    Hotkey, $RButton up, HelperRButtonUp		; swallow physical up so the browser never gets a context menu
     SetTimer, FastTimer, 49
     SetTimer, SlowTimer, 499, -2
+    return
+
+  HelperRButton:						; Phase 9 helper: log context, then the same MouseDown as main
+    MouseGetPos, helperRx, helperRy
+    NodeLog("helper-rbutton", 0, "down hotkey=" . A_ThisHotkey . " incaTab=" . incaTab . " fullscreen=" . fullscreen . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " x=" . helperRx . " y=" . helperRy . " region=" . ((incaTab && (helperRx > A_ScreenWidth - 400 || helperRy > 400 || fullscreen)) ? "F22" : "pass"))
+    MouseDown()
+    return
+
+  HelperRButtonUp:
+    NodeLog("helper-rbutton", 0, "up swallowed incaTab=" . incaTab . " fullscreen=" . fullscreen)
     return
 
 
