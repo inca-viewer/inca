@@ -629,8 +629,12 @@ async function serveHtmlFile(res, startTime) {
 server.listen(3000, '127.0.0.1', () => {
     console.log('Server running on http://127.0.0.1:3000');
     trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded');
-    try { const hk = require('./lib/housekeep').run(); if (hk) trace('housekeep', 'start', hk.ms, JSON.stringify(hk)); } catch (e) { logError('housekeep', e); }	// Phase 7b: before node-ready
-    try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this before its first request
+    try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this; must be written before any housekeep / watch work
     host.onListen(nav).catch(e => logError('host', e));		// Phase 7: opens the start page itself only when Host is on and inca.exe is not running
-    require('./lib/watch').init();					// Phase 7: folder watcher, follows the Watch line
+    setImmediate(() => {					// housekeep + watch after ready, never delay the first render
+        require('./lib/housekeep').run()
+            .then(hk => { if (hk) trace('housekeep', 'start', hk.ms, JSON.stringify(hk)); })
+            .catch(e => logError('housekeep', e));
+        try { require('./lib/watch').init(); } catch (e) { logError('watch', e); }
+    });
 });
