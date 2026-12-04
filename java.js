@@ -1077,6 +1077,11 @@
     watchPopup._on = 1
     const poll = () => {
       fetch(server + 'popup').then(r => r.json()).then(j => {
+        if (j && j.confirm && j.confirm.id !== watchPopup._conf && document.visibilityState === 'visible') {	// Node asks Yes / No (first-time voice tools download); a hidden tab would auto-dismiss it as No
+          watchPopup._conf = j.confirm.id
+          const yes = window.confirm(j.confirm.text)
+          fetch(server + 'ai/answer?id=' + j.confirm.id + '&yes=' + (yes ? 1 : 0), { method: 'POST', headers: { 'X-Inca-Local': '1' } }).catch(() => {})
+        }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
         if (j.text) toast(j.text, j.sticky ? 0 : 2000)

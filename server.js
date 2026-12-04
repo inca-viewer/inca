@@ -55,7 +55,7 @@ function trace(route, command, ms, result) {			// queue: a stuck/locked node-tra
 bootLine('process-start', 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version + ' argv=' + process.argv.join(' '));
 trace('startup', 'process-start', Math.round(process.uptime() * 1000), 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version);
 
-let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle, popup;
+let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle, popup, osk, ai;
 try {
     handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
     nav = require('./lib/nav');				// Phase 5 page rendering
@@ -70,6 +70,8 @@ try {
     popup = require('./lib/popup');
     ffmpegLib = require('./lib/ffmpeg');
     ahkLink = require('./lib/ahklink');			// AhkLink - inca.exe over http (no in.txt / out.txt files)
+    ai = require('./lib/ai');					// Phase 12: AiReady in Node (first Chatterbox / caption use)
+    osk = require('./lib/osk');					// Phase 12: /osk/* - elevated OSK helper link
     lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
     require('./lib/launch');					// Phase 9: --launch starts the AutoHotkey helper after listen
     bootLine('modules-loaded', 'uptime=' + Math.round(process.uptime() * 1000) + 'ms');
@@ -216,6 +218,8 @@ const server = http.createServer(async (req, res) => {
             }
             res.writeHead(405); res.end(); return;
         }
+        if (ai.route(req, res)) return;				// Phase 12: /ai/answer (in-page Yes / No)
+        if (osk.route(req, res)) return;				// Phase 12: /osk/poll, /osk/ack, /osk/cmd, /osk/status
         if (lifecycle.route(req, res, server)) return;			// Phase 7b: /yt-dlp, /quit (switches YtDlp, Quit)
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
@@ -255,7 +259,15 @@ const server = http.createServer(async (req, res) => {
     uploadForm.append('files', new Blob([fileBuffer], { type: 'audio/mpeg' }), refFilename);
 
     if (!require('fs').existsSync(voicePath)) throw new Error(`voice not found: ${voicePath}`);
-    const ttsRes = await fetch(`http://127.0.0.1:${({ qwen: 8005, kitten: 8006 })[provider] || 8004}/tts`, {
+    if (provider === 'chatterbox') {					// Phase 12: AiReady on demand (install question, then start the server)
+        const a = await ai.ensure('tts');
+        if (!a.ok) {
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: a.message || 'voice server not available' }));
+            return;
+        }
+    }
+    const ttsRes = await fetch(`http://127.0.0.1:${({ qwen: 8005, kitten: 8006 })[provider] || (ai && ai.PORT()) || 8004}/tts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, voice: voicePath })

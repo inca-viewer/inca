@@ -148,7 +148,10 @@
     if (A_TickCount > timer)			; longClick already done ^
       return
     IfWinExist, ahk_class OSKMainClass
-      WinClose, ahk_class OSKMainClass		; close onscreen keyboard
+      {
+      if !OskAsk("close")				; elevated helper (inca-osk.exe) via Node, else close it directly
+        WinClose, ahk_class OSKMainClass		; close onscreen keyboard
+      }
     else if WinActive("ahk_class Notepad")
       Send, {Esc}^s^{F4}
     else if incaTab
@@ -358,15 +361,26 @@
       if (y < A_ScreenHeight/5)
         y+=150
       else y-=600
-      if (!incaTab || yRef < 200)
-        run, osk.exe
-      Loop, 100
+      runIt := (!incaTab || yRef < 200) ? 1 : 0
+      if !OskAsk("open", x, y, runIt)				; elevated helper (inca-osk.exe) via Node, else do it here
         {
-        sleep 5
-        IfWinExist, ahk_class OSKMainClass
-          WinMove, ahk_class OSKMainClass, , %x%, %y%
+        if runIt
+          run, osk.exe
+        Loop, 100
+          {
+          sleep 5
+          IfWinExist, ahk_class OSKMainClass
+            WinMove, ahk_class OSKMainClass, , %x%, %y%
+          }
         }
       }
+    }
+
+
+  OskAsk(cmd, x := 0, y := 0, doRun := 1)				; Phase 12: ask the elevated OSK helper (via Node); 1 = it handled it
+    {
+    r := NodeAsk("osk/cmd?cmd=" . cmd . "&x=" . x . "&y=" . y . "&run=" . doRun, "osk")
+    return (r == "ok" || r == "timeout") ? 1 : 0			; "nohelper" / "" (no helper, no Node): caller does it directly
     }
 
 
