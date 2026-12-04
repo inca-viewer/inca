@@ -199,48 +199,15 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
   ProcessMessage()							; messages from java/browser html
     {
     PopUp(".",0,0,0)
-    if (command == "addCue")						; update media cues skinny, rate
-      addCue()
-    else if (command == "Ffmpeg")					; index folder (create thumbsheets)
-      SetTimer, Ffmpeg, -10, -2						; run asynchromously
-    else if (command == "Notepad")					; open media cues in notepad
-      Notepad()
-    else if (command == "Path")
+    if (command == "Path")
       Path()
     else if (command == "Search" || command == "SearchBox")		; Node builds the page (RenderPage)
       reload := 3
-    else if (command == "newClone")
-      newClone()
-    else if (command == "loudNorm")
-      Loudnorm()
     else if (command == "CutCopyPaste")
       {
       CutCopyPaste()
       PopUp(Chr(0x2713),400,0,0)
       }
-    else if (command == "Export")
-      {
-      FileRecycle, %profile%\Downloads\%media%.txt
-      FileAppend, %value%, %profile%\Downloads\%media%.txt, UTF-8
-      PopUp(Chr(0x2713),600,0,0)
-      }
-    else if (command == "Settings")					; open inca source folder
-      {
-      Run, %inca%\
-      sleep 400
-      Winactivate, ahk_class CabinetWClass
-      }									; open on screen keyboard
-    else if (command == "Goto")						; add go to cue
-      {
-      FileAppend, `r`n%value%, %inca%\cache\cues\%media%.txt, UTF-8
-      FileRead, updatedCues, %inca%\cache\cues\%media%.txt
-      FileDelete, %inca%\cache\html\out.txt
-      FileAppend, cues|%updatedCues%, %inca%\cache\html\out.txt, UTF-8
-      }
-    else if (command == "History")
-      History()
-    else if (command == "Thumb")
-      Index(src)
     }
 
 
@@ -337,70 +304,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  History()
-    {
-    FileRead, history, %inca%\fav\History.m3u
-    start := (command == "History" && value != "") ? value : "0.0"
-    if (folder != "History" && !InStr(history, src) && StrLen(src) > 4)
-      FileAppend, %src%|%start%`r`n, %inca%\fav\History.m3u, UTF-8
-    }
-
-
-  loudNorm()
-    {
-    Critical, Off							; allows RClick to fire
-    Loop, Parse, selected, `,						; index selected files
-      if getMedia(A_LoopField)
-        {
-        if (type == "video" || type == "audio")
-          {
-          GuiControl, Indexer:, GuiInd, %A_Index% - normalising volume - %media%
-          if (type == "video")
-            ex = mp4
-          else ex = mp3
-          if (type == "video")
-            cmd = -af loudnorm=I=-23:TP=-3:LRA=7:linear=true -c:v copy -c:a aac -b:a 128k -ar 48000 -ac 2 -map 0:v:0 -map 0:a:0 -c:s copy -f mp4 -movflags +faststart
-          else cmd = -af "loudnorm=I=-23:TP=-3:LRA=7:linear=true" -c:a libmp3lame -b:a 128k -ar 48000 -ac 2 -map 0 -f mp3
-          RunWait, %inca%\cache\apps\ffmpeg.exe -y -i file:"%src%" %cmd% file:"%inca%\cache\temp\temp.%ex%",,Hide
-          IfExist, %inca%\cache\temp\temp.%ex%
-            {
-            FileGetSize, size, %inca%\cache\temp\temp.%ex%
-            if (size > 1000)
-              {
-              FileGetTime, oldTime, %src%, M
-              FileRecycle, %src%
-              FileMove, %inca%\cache\temp\temp.%ex%, %mediaPath%\%media%.%ex%, 1
-              FileSetTime, %oldTime%, %mediaPath%\%media%.%ex%, M
-              PopUp("normalised",900,0,0)
-              }
-            else FileDelete, %inca%\cache\temp\temp.%ex%
-            }
-          }
-        }
-    GuiControl, Indexer:, GuiInd
-    sleep 200
-    index := StrSplit(selected, ",").1
-    reload := 3
-    }
-
-
-  newClone()
-    {
-    if !address
-      PopUp("no name",999,0,0)
-    else if (type == "video" || type == "audio")
-      {
-      end := Round(value + 20,1)
-      popup = %address% created
-      IfExist, %inca%\cache\voices\%address%.mp3
-        FileRecycle, %inca%\cache\voices\%address%.mp3
-      RunWait, %inca%\cache\apps\ffmpeg.exe -ss %value% -to %end% -i "%src%" -y file:"%inca%\cache\voices\%address%.mp3",,Hide
-      PopUp(popup,999,0,0)
-      }
-    else PopUp("no media",999,0,0)
-    }
-
-
   Find()
     {
     if (!longClick && A_Cursor != "IBeam")
@@ -472,36 +375,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  Notepad()
-    {
-    if (value == "myCue")
-      {
-      IfExist, %inca%\cache\cues\%media%.txt
-        Run, %inca%\cache\cues\%media%.txt
-      else PopUp("no cues...",800,0,0)
-      return
-      }
-    else if (type == "document" || type == "m3u")
-      {
-      if (address && FileExist(inca "\cache\json\" media ".json"))
-        Run, %inca%\cache\json\%media%.json
-      else IfExist, %src%
-        Run, %src%
-      }
-    else IfExist, %inca%\cache\json\%media%.json
-      Run, %inca%\cache\json\%media%.json
-    else IfExist, %inca%\cache\srt\%media%.srt
-      Run, %inca%\cache\srt\%media%.srt
-    loop 50
-      {
-      IfWinActive, Notepad
-        break
-      WinActivate, Notepad
-      sleep 20
-      }
-    }
-
-
   Path()								; Node navigates and moves selected media; here only the long click (open)
     {
     IfNotExist, %address%
@@ -516,76 +389,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       return
       }
     reload := 3								; show folder size
-    }
-
-
-  Join(select)
-    {
-    if !StrSplit(select, ",").2
-      return
-    Popup("Joining Media", 0, 0, 0)
-    str =
-    Loop, Parse, select, `,
-      if getMedia(A_LoopField)
-        {
-        GuiControl, Indexer:, GuiInd, %media%
-        fullPath := inca . "\cache\temp\" . A_Index . "." . ext
-        FileCopy, %src%, %fullPath%, 1
-        escaped := StrReplace(fullPath, "'", "'\'")
-        escaped := StrReplace(escaped, "\", "/")
-        str .= "file '" escaped "'`r`n"
-        }
-    FileDelete, %inca%\cache\temp\temp.txt
-    FileAppend, %str%, %inca%\cache\temp\temp.txt, UTF-8-RAW
-    runwait, %inca%\cache\apps\ffmpeg.exe -f concat -safe 0 -i "%inca%\cache\temp\temp.txt" -c copy -y "%mediaPath%\%media% -join.%ext%",, Hide
-    if ErrorLevel
-      PopUp("failed", 900, 0, 0)
-    else
-      {
-      inp := mediaPath . "\" . media . " -join." . ext
-      if (new := Transcode("myMp4", inp, 0, 0))
-        Index(new, 1)
-      }
-    Loop, Files, %inca%\cache\temp\*.*, F
-      FileDelete, %A_LoopFileFullPath%
-    GuiControl, Indexer:, GuiInd
-    CreateList(0)
-    RenderPage(0)
-    }
-
-
-
-  Join_with_links(select)
-    {
-    if !StrSplit(select, ",").2						; more that one video
-      return
-    Popup("Joining Media",0,0,0)
-    Loop, Parse, select, `,
-      if getMedia(A_LoopField)
-        {
-        SplitPath, src,,,ext
-        GuiControl, Indexer:, GuiInd, %media%
-        Run, cmd /c mklink "%inca%\cache\temp\%A_Index%.lnk" "%src%",, Hide
-        str = %str%file '%inca%\cache\temp\%A_Index%.lnk'`r`n
-        }
-    FileAppend,  %str%, %inca%\cache\temp\temp1.txt, utf-8
-    x = @echo off`r`nset `"temp=(pause & pause & pause)>nul`"`r`ntype `%1|(`%temp`% & findstr `"^`")`r`n
-    FileAppend, %x%, %inca%\cache\temp\temp.bat
-    runwait, %inca%\cache\temp\temp.bat %inca%\cache\temp\temp1.txt > %inca%\cache\temp\temp.txt,,Hide
-    runwait, %inca%\cache\apps\ffmpeg.exe -f concat -safe 0 -i "%inca%\cache\temp\temp.txt" -c copy "%mediaPath%\%media% -join.%ext%",, Hide
-    if ErrorLevel
-      PopUp("failed",900,0,0)
-    inp = %mediaPath%\%media% -join.%ext%
-    FileDelete, %inca%\cache\temp\temp.bat
-    FileDelete, %inca%\cache\temp\temp.txt
-    FileDelete, %inca%\cache\temp\temp1.txt
-    FileDelete, %inca%\cache\temp\*.lnk
-    if !ErrorLevel
-      if (new := Transcode("myMp4", inp, 0, 0))
-        Index(new, 1)
-    GuiControl, Indexer:, GuiInd
-    CreateList(0)
-    RenderPage(0)
     }
 
 
@@ -605,43 +408,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       }
     if (value == "myPaste")
       send, ^v
-    }
-
-
-  addCue()
-    {
-    StringSplit, vals, value, `,					; Split into rate, skinny
-    cue := Format("{:.2f}", address)
-    if (1*vals1+1*vals2 > 4)
-      return
-    cueFile := inca . "\cache\cues\" . media . ".txt"
-    updatedCues := ""
-    FileRead, cues, %cueFile%
-    Loop, Parse, cues, `n, `r
-      if (A_LoopField)
-        {
-        StringSplit, array, A_LoopField, |
-        if ((array2 = "rate" || array2 = "skinny") && array1 = cue)
-          {
-          i := array2 = "rate" ? 1 : array2 = "skinny" ? 2 : 3
-          if (vals%i% = "undefined")
-            updatedCues .= A_LoopField . "`r`n"
-          }
-        else updatedCues .= A_LoopField . "`r`n"
-        }
-    for i, type in ["rate", "skinny"]
-      if 1*vals%i%
-        updatedCues .= cue . "|" . type . "|" . vals%i% . "`r`n"
-    updatedCues := RTrim(updatedCues, "`r`n")
-    Sort, updatedCues, NZ
-    if (updatedCues != cues)
-      {
-      FileDelete, %cueFile%
-      if (updatedCues != "")
-        FileAppend, % RegExReplace(updatedCues, "\r?\n$"), %cueFile%, UTF-8
-      }
-    FileDelete, %inca%\cache\html\out.txt
-    FileAppend, cues|%updatedCues%, %inca%\cache\html\out.txt, UTF-8
     }
 
 
@@ -899,31 +665,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       Clipboard =
     LoadSettings()
     AllFav()								; create ..\fav\all fav.m3u
-    if !NodeOn("Housekeep")						; Phase 7b: Housekeep line on = Node does this clean-up when it starts
-    {
-    FileDelete, %inca%\cache\temp\*.*
-    FileRead, history, %inca%\fav\History.m3u
-    FileDelete, %inca%\fav\History.m3u
-    Loop, Parse, history, `n, `r					; garbage collection
-      count++
-    if (count > 90)
-      count -= 90
-    else count = 0
-    Loop, Parse, history, `n, `r					; keep history below 250 entries
-      if (A_Loopfield && A_Index >= count && FIleExist(StrSplit(A_Loopfield,"|").1))
-        str = %str%%A_Loopfield%`r`n
-    FileAppend, %str%, %inca%\fav\History.m3u, UTF-8			; clean up html cache
-    str = %fol%,%fav%,%music%,%search%					; keep any recognized htm pages
-    Loop, Files, %inca%\cache\html\*.htm, FD				; htm pages hold page settings in 1st comment line
-      {
-      StringTrimRight, x, A_LoopFileName, 4
-      FileGetTime, t1, %A_LoopFileFullPath%, M
-      t2 := A_Now
-      t2 -= t1, days
-      if (!InStr(str, x) && t2 > 30)					; only keep for 30 days for non known pages
-        FileDelete, %A_LoopFileFullPath%
-      }
-    }
     CoordMode, Mouse, Screen
     Gui, background:+lastfound -Caption +ToolWindow -DPIScale
     Gui, background:Color, Black
@@ -964,233 +705,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         else send, ^{+}
         sleep 200
         }
-    }
-
-
-  Index(src, force := 0, doThumb := 1)							; create thumbs, posters & durations cache
-    {
-    if InStr(src, "|")
-      {
-      seek := StrSplit(src, "|").2
-      source := StrSplit(src, "|").1
-      }
-    else source := src
-    SplitPath, source,,fold,ex,filen
-    med := DecodeExt(ex)
-    if (med != "video" && med != "audio")
-      return
-    FileGetSize, size, %source%, K
-    if (med == "video" && size < 100)
-      return
-
-    ; duration — skip if already present
-    durFile := inca "\cache\durations\" filen ".txt"
-    if (!FileExist(durFile) || force)
-      {
-      if (med == "video")
-        cmd = %inca%\cache\apps\ffprobe.exe -v quiet -print_format json -show_streams -select_streams v:0 "%source%"
-      else
-        cmd = %inca%\cache\apps\ffprobe.exe -v quiet -print_format json -show_streams -select_streams a:0 "%source%"
-      RunWait, %ComSpec% /c %cmd% > "%inca%\cache\temp\meta.txt",, Hide
-      if ErrorLevel
-        return
-      FileRead, MetaContent, %inca%\cache\temp\meta.txt
-      if RegExMatch(MetaContent, """duration""\s*:\s*""?([\d\.]+)""?", n)
-        || RegExMatch(MetaContent, """DURATION""\s*:\s*""?([^""]+)""?", n)
-        {
-        durRaw := n1
-        if RegExMatch(durRaw, "(\d+):(\d+):(\d+\.?\d*)", t)
-          dur := (t1*3600) + (t2*60) + t3
-        else
-          dur := durRaw + 0
-        }
-      dur := Round(dur,2)
-      FileDelete, %durFile%
-      FileAppend, %dur%, %durFile%, UTF-8
-      }
-    else
-      FileRead, dur, %durFile%
-
-    if (med == "audio")
-      return
-
-    ; timing values used by both poster and thumbs
-    t := (dur > 61) ? 20 : 0
-    dur -= t
-    r := 40 / dur
-    t += dur / 50
-
-    ; poster — skip if already present
-    if InStr(src, "|")
-      poster := inca "\cache\posters\" filen " " seek ".jpg"
-    else
-      poster := inca "\cache\posters\" filen ".jpg"
-    if (!FileExist(poster) || force)
-      {
-      PopUp("indexing", 0, 0, 0)
-      FileDelete, %inca%\cache\html\out.txt
-      FileAppend, working, %inca%\cache\html\out.txt, UTF-8
-      if InStr(src, "|")
-        Run, %inca%\cache\apps\ffmpeg.exe -ss %seek% -i "%source%" -y -vf scale=1280:1280/dar -vframes 1 "%poster%",, Hide
-      else
-        RunWait, %inca%\cache\apps\ffmpeg.exe -ss %t% -i "%source%" -y -vf scale=480:480/dar -vframes 1 "%poster%",, Hide
-      Gui PopUp:Cancel
-      }
-
-    ; thumbs only when requested
-    if (doThumb)
-      {
-      thumb := 0
-      IfNotExist, %inca%\cache\thumbs\%filen%.jpg
-        thumb := 1
-      if (thumb || force)
-        {
-        if (dur < 300)
-          cmd = %inca%\cache\apps\ffmpeg.exe -ss %t% -i "%source%" -an -filter_complex "setpts=PTS-STARTPTS,fps=%r%:round=up,scale=480:480/dar,tile=6x6" -frames:v 1 -update 1 -y "%inca%\cache\thumbs\%filen%.jpg"
-        else
-          {
-          in := "", fc := "", cat := ""
-          Loop, 36
-            {
-            n := A_Index - 1
-            ts := t + n * dur / 40
-            in .= " -ss " ts " -t 0.05 -i """ source """"
-            fc .= "[" n ":v]scale=480:480/dar,trim=end_frame=1,setpts=PTS-STARTPTS[v" n "];"
-            cat .= "[v" n "]"
-            }
-          cmd := inca "\cache\apps\ffmpeg.exe" in " -an -filter_complex """ fc cat "concat=n=36:v=1:a=0,tile=6x6"" -frames:v 1 -update 1 -y """ inca "\cache\thumbs\" filen ".jpg"""
-          }
-        PopUp("indexing", 0, 0, 0)
-        RunWait, %cmd%,, Hide
-        Gui PopUp:Cancel
-        }
-      }
-    return 1
-    }
-
-
-  Transcode(id, src, start, end)
-    {
-    local cmd, temp, new, type, filen, foldr, ss, to, suffix, orig, index
-    if start
-      ss = -ss %start%
-    if end
-      to = -to %end%
-    if start
-      suffix = @%start%
-    else if end
-      suffix = @%end%
-    else suffix =
-    SplitPath, src, , foldr, type, filen
-    FileGetTime, CreationTime, %src%, C
-    FileGetTime, ModifiedTime, %src%, M
-    if ErrorLevel
-      return
-    if (id == "myMp3")
-      exten = mp3
-    else exten = mp4
-    new = %profile%\Downloads\temp_%filen% %suffix%.%exten%
-    new = %new%									; trims whitespace
-    if (id == "myMp3")
-      RunWait, %inca%\cache\apps\ffmpeg.exe %ss% %to% -i "%src%" -y file:"%new%",,Hide
-    else
-      {
-      if (DecodeExt(type) != "video")
-        return
-      cmd = %inca%\cache\apps\ffprobe.exe -v quiet -print_format json -show_streams -select_streams v:0 "%src%"
-      RunWait, %ComSpec% /c %cmd% > "%inca%\cache\temp\meta.txt",, Hide		; get media meta data
-      if ErrorLevel
-        return
-      FileRead, MetaContent, %inca%\cache\temp\meta.txt
-      if (!join && !start && !end && InStr(MetaContent, "Inca"))		; already transcoded
-        return
-      if RegExMatch(MetaContent, """width"":\s*(\d+)", WidthMatch)
-        Width := WidthMatch1 + 0
-      if RegExMatch(MetaContent, """height"":\s*(\d+)", HeightMatch)
-        Height := HeightMatch1 + 0
-      if RegExMatch(MetaContent, """r_frame_rate"":\s*""(\d+)/(\d+)""", FrameRateMatch)
-        FrameRate := (FrameRateMatch1 + 0) / (FrameRateMatch2 + 0)
-      else if RegExMatch(MetaContent, """r_frame_rate"":\s*""(\d+\.?\d*)""", FrameRateMatch)
-        FrameRate := FrameRateMatch1 + 0
-      else FrameRate := 25
-      if RegExMatch(MetaContent, """bit_rate"":\s*""(\d+)""", BitrateMatch)
-        Bitrate := Ceil(BitrateMatch1 / 1000)
-      else Bitrate := 0
-      if (!Width || !Height || !FrameRate)
-        return
-      AspectRatio := Width / Height
-      if (AspectRatio >= 1)
-        {
-        OutWidth := Width < 1280 ? Width : 1280
-        OutHeight := Round(OutWidth / AspectRatio / 2) * 2
-        }
-      else
-        {
-        OutHeight := Height < 1280 ? Height : 1280
-        OutWidth := Round(OutHeight * AspectRatio / 2) * 2
-        }
-      Resolution := OutWidth ":" OutHeight
-      GOPFrames := Round(FrameRate)					; every second
-
-      MaxBitrate := 6000
-      BufSize := 12000
-      LongSide := OutWidth > OutHeight ? OutWidth : OutHeight
-
-      if (Bitrate > 0)
-        {
-        MaxBitrate := Round(Bitrate * 3 / 2)
-        if (MaxBitrate > 6000)
-          MaxBitrate := 6000
-        BufSize := MaxBitrate * 2
-        }
-      else
-        {
-        if (LongSide <= 720)
-          {
-          MaxBitrate := 2500
-          BufSize := 5000
-          }
-        else
-          {
-          MaxBitrate := 6000
-          BufSize := 12000
-          }
-        }
-
-      ; 1. Try the fast 5090 gpu first
-      cmd = -hwaccel cuda -hwaccel_output_format cuda -y -i file:"%src%" %ss% %to% -vf scale_cuda=%Resolution% -c:v h264_nvenc -profile:v high -pix_fmt yuv420p -preset p4 -rc vbr -b:v %MaxBitrate%k -bufsize %BufSize%k -spatial_aq 1 -temporal_aq 1 -force_key_frames "expr:gte(t,n_forced*2)" -g %GOPFrames% -keyint_min %GOPFrames% -maxrate %MaxBitrate%k -c:a aac -b:a 128k -ar 48000 -ac 2 -map 0:v:0 -map 0:a? -map 0:s? -c:s copy -f mp4 -movflags +faststart+separate_moof -metadata:s:v:0 handler_name=Inca file:"%new%"
-
-      RunWait %COMSPEC% /c %inca%\cache\apps\ffmpeg.exe %cmd%, , Hide
-
-      ; 2. If it failed, fall back to AMF then CPU
-      if ErrorLevel || !FileExist(new)
-        {
-        encoders := "-c:v h264_amf -rc cqp -qp_i 22 -qp_p 24 -pix_fmt yuv420p|-c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p"
-        Loop, Parse, encoders, |
-          {
-          encoder := A_LoopField
-          cmd = -y -i file:"%src%" %ss% %to% %encoder% -vf scale=%Resolution%,setsar=1:1 -force_key_frames "expr:gte(t,n_forced*2)" -sc_threshold 0 -g %GOPFrames% -keyint_min %GOPFrames% -maxrate %MaxBitrate%k -bufsize %BufSize%k -c:a aac -b:a 128k -ar 48000 -ac 2 -map 0:v:0 -map 0:a? -map 0:s? -c:s copy -f mp4 -movflags +faststart+separate_moof -metadata:s:v:0 handler_name=Inca file:"%new%"
-          RunWait %COMSPEC% /c %inca%\cache\apps\ffmpeg.exe %cmd%, , Hide
-          if !ErrorLevel
-            break
-          }
-        }
-
-      if ErrorLevel
-        return
-      }
-    if (!suffix && exten != "mp3")
-      {
-      FileSetTime, %ModifiedTime%, %new%, M
-      FileSetTime, %CreationTime%, %new%, C
-      FileRecycle, %src%
-      }
-    orig = %profile%\Downloads\%filen% %suffix%
-    orig = %orig%							; trims whitespace ahk v1.1
-    orig = %orig%.%exten%
-    FileMove, %new%, %orig%, 1
-    FileAppend, %orig%|0.0`r`n, %inca%\fav\History.m3u, UTF-8
-    return orig
     }
 
 
@@ -1429,135 +943,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
 
 
 
-  Ffmpeg:								; mp3, mp4, indexing - async processing
-    Critical, off						; allow RClick
-    PopUp(Chr(0x2713),600,0,0)
-    GuiControl, Indexer:, GuiInd, processing ...
-    transcoding =
-    select := selected							; preserve selected
-    selected =
-    fldr := folder
-    serverTimout := A_TickCount
-    tim := Round(address, 2)
-    cue := Round(StrSplit(value, "|").1, 2)
-    el_id := StrSplit(value, "|").2
-    skinny := StrSplit(value, "|").3
-    playing := StrSplit(value, "|").4
-    auxSrc := StrSplit(value, "|").5
-    auxStart := StrSplit(value, "|").6
-    auxSrc := StrReplace(auxSrc, server)
-    auxSrc := StrReplace(auxSrc, "/", "\")
-    fileList =
-    FileRead, str, %inca%\cache\temp\%folder%.txt		; list of media in htm
-    Loop, Parse, str, `n, `r
-      fileList .= StrSplit(A_LoopField, "/").2 . "|" . Round(StrSplit(A_LoopField, "/").4,1) . "`r`n"
-    if (select && !InStr(el_id, "Index"))
-      Loop, Parse, select, `,						; index selected files
-        transcoding .= StrSplit(fileList,"`r`n")[A_LoopField]		; media to lock
-    transcoding =						; lock off
-    Critical Off
-    sta := 0
-    end := 0
-    if cue
-      if (tim > cue + 0.1)
-        sta := cue, end := tim
-      else if (tim < cue - 0.1)
-        sta := tim, end := cue
-      else if (tim >= cue)
-        sta := cue
-      else sta := 0, end := cue
-
-    if InStr(el_id, "Join")
-      Join(select)
-    else if (el_id == "myIndex" && !select)				; index whole folder / current list
-      {
-      if (playlist || searchTerm)
-        {
-        Loop, Parse, filelist, `n, `r
-          {
-          GuiControl, Indexer:, GuiInd, %A_Loopfield%
-          Index(A_Loopfield, 0)
-          }
-        }
-      else
-        {
-        Loop, Files, %path%*.*
-          {
-          GuiControl, Indexer:, GuiInd, %A_LoopFileFullPath%
-          Index(A_LoopFileFullPath, 0)
-          }
-        }
-      }
-    else							; selected items (mp3/mp4/join/jpg/srt/index)
-      {
-      Loop, Parse, select, `,
-        {
-        if A_LoopField
-          {
-          entry := StrSplit(fileList, "`r`n")[A_LoopField]
-          source := StrSplit(entry, "|").1
-          SplitPath, source,,,ex
-          if (ex == "txt")
-            {
-            source := auxSrc
-            tim := auxStart
-            }
-          if (playlist && InStr(el_id, "myIndex"))
-            source := entry						; use start time for poster
-          SplitPath, source,,,,med
-          GuiControl, Indexer:, GuiInd, %A_Index% - processing - %med%
-          output = %profile%\Downloads\%med% @%tim%.jpg
-          outputDir := inca . "\cache\srt"
-          if InStr(el_id, "mySrt")
-            ParakeetSrt(source, med)
-          else if InStr(el_id, "myJpg")
-            {
-            if  DetectMedia(source) == "image"
-              cmd = %inca%\cache\apps\ffmpeg.exe -i "%source%" -vf "scale=iw*%skinny%:ih" -y "%output%"
-            else cmd = %inca%\cache\apps\ffmpeg.exe -ss %tim% -i "%source%" -vf "scale=iw*%skinny%:ih" -y "%output%"
-            FileAppend, %output%|0.0`r`n, %inca%\fav\History.m3u, UTF-8
-            }
-          if InStr(el_id, "myIndex")
-            Index(source, 1)
-          if InStr(el_id, "myJpg")
-            runwait, %cmd%,, Hide
-          if (InStr(el_id, "myMp3") || InStr(el_id, "myMp4"))
-            if (new := Transcode(el_id, source, sta, end))
-              Index(new, 1)
-          }
-        }
-      }
-    if (!playing && (InStr(el_id, "mySrt") || fldr == folder))
-      {
-      if (!select)
-        index := 1						; prevent blank page when indexing whole folder
-      else
-        index := StrSplit(select, ",").1
-      CreateList(1)
-      RenderPage(0)						; use 0 so internal F5 + title wait runs cleanly
-      }
-    if (!cue && InStr(el_id, "myMp4"))
-      PopUp("original sent to recycle bin",999,0,0)
-    GuiControl, Indexer:, GuiInd
-    return
-
-
-  ParakeetSrt(source, med)
-    {
-    if !AiReady()
-      return
-    global inca
-    ai = %inca%\cache\apps\ai
-    wav = %inca%\cache\temp\%med%.wav
-    srt = %inca%\cache\srt\%med%.srt
-    log = %inca%\cache\temp\parakeet.log
-    RunWait, %inca%\cache\apps\ffmpeg.exe -y -i "%source%" -ac 1 -ar 16000 -vn "%wav%",, Hide
-    FileDelete, %srt%
-    RunWait, %ComSpec% /c ""%ai%\ai-env.bat" "%ai%\inca_ai.py" srt "%wav%" "%srt%" > "%log%" 2>&1",, Hide
-    FileDelete, %wav%
-    }
-
-
   AiReady()
     {
     global inca
@@ -1579,33 +964,6 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
 
   SlowTimer:								; every half second
     Critical Off
-    GuiControlGet, control, Indexer:, GuiInd
-    if control								; block if ffmpeg busy
-      return
-    FileGetTime, ytdlp, %inca%\cache\apps, M
-    FileGetTime, downloads, %profile%\Downloads, S
-    FileRead, history, %inca%\fav\History.m3u
-    FileRead, nodeCmds, %inca%\cache\apps\node-cmds.txt		; Phase 7: Watch line on = Node watches Downloads instead
-    if !RegExMatch(nodeCmds, "m)^[ \t]*Watch[ \t]*\r?$")
-    if (A_Now - downloads > 3)						; check for voice mp3's
-      Loop, Files, %profile%\Downloads\*.*
-        if (!InStr(history, A_LoopFileName))				; media already added to history
-          {
-          SplitPath, A_LoopFileFullPath, fileWithExt, dir, ext, nameNoExt
-          if (ext == "mp3")
-            {
-            FileAppend, %A_LoopFileFullPath%|0.0`r`n, %inca%\fav\History.m3u, UTF-8
-            index(A_LoopFileFullPath,1)					; get duration
-            }
-          if (A_Now - downloads > 20 && A_Now - downloads < 60)		; finished downloading
-            if (ext == "webm" && 1*Setting("AutoIndex"))
-              {
-              Index(A_LoopFileFullPath, 1)
-              if Transcode("myMp4", A_LoopFileFullPath, 0, 0)
-                PopUp(nameNoExt,999,0.5,0.5)
-              }
-          FileRead, history, %inca%\fav\History.m3u
-          }
     x := Setting("Sleep Timer") * 60000
     if (volume > 0 && A_TimeIdlePhysical > x)
       {

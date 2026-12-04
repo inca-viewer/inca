@@ -49,26 +49,19 @@ Ffmpeg:mySrt
 ; CutCopyPaste (selected media) are always handled by Node now. Nothing to enable here; inca.exe no longer
 ; has them. Only text cut/copy/paste keystrokes (and select-all) are still done by inca.exe.
 ;
-; Phase 8a: these four must be on and tested before you install the strip zip (inca-phase8-strip.zip),
-; which removes the inca.exe fallback. Notepad, Settings, Watch and Housekeep are ON in this file.
-; Titles, PathOpen, Host, YtDlp, Quit and AhkLink stay off (inca.exe still does them; not part of the strip).
+; Phase 8 strip: Notepad, Settings, Watch, Housekeep, History, Goto, addCue, Export,
+; newClone, loudNorm, Thumb and Ffmpeg (index / mp3 / mp4 / jpg / srt / join) are always
+; Node. inca.exe no longer has them. Nothing to enable here.
+; Still optional (remove the ; to turn on; inca.exe still has a fallback):
 ; Titles   = tab title shows the folder name literally (& <)
-; Notepad  = Notepad (cues / json / srt / document) opened by Node
-; Settings = the ... menu "inca" item (open the Inca folder) by Node
 ; PathOpen = long click on a panel folder / playlist opens it in Explorer by Node
-; Watch    = Node watches Downloads + indexFolders (including subfolders) and indexes new media
 ; Host     = when inca.exe is NOT running, `node server.js` opens the start page itself
-; Housekeep= Node trims History, clears cache\temp and prunes 30-day-old htm when it starts
 ; YtDlp    = YouTube url grabbed by inca.exe is downloaded by Node (yt-dlp)
 ; Quit     = POST /quit (X-Inca-Local: 1) stops the AI servers, inca.exe and Node
 ; AhkLink  = Node and inca.exe talk over http instead of in.txt / out.txt
 ;Titles
-Notepad
-Settings
 ;PathOpen
-Watch
 ;Host
-Housekeep
 ;YtDlp
 ;Quit
 ;AhkLink

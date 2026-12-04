@@ -332,9 +332,10 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
                     || (enabled.has('Sort') && nav.SORTS.includes(cmd))
-                    || host.enabled(cmd)					// Phase 7: Notepad / Settings when Node runs without inca.exe
+                    || host.enabled(cmd)					// Phase 7/8: Notepad / Settings (always after the Phase 8 strip)
                     || fileops.ALWAYS.includes(cmd)				// Phase 6 strip: file operations are always Node
-                    || nav.ALWAYS.includes(cmd);				// Phase 5 strip: inca.exe cannot render, nav is always Node
+                    || nav.ALWAYS.includes(cmd)				// Phase 5 strip: inca.exe cannot render, nav is always Node
+                    || (handlers.ALWAYS && handlers.ALWAYS.includes(cmd));	// Phase 8 strip: History, Ffmpeg, ...
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {
