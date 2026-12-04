@@ -1,67 +1,9 @@
-'; Commands listed here are handled by server.js (Node) instead of inca.exe.
-; One command name per line, exactly as java.js sends it (case-sensitive).
-; Lines starting with ; or # are comments. Missing or empty file = nothing enabled.
-; To hand a command back to inca.exe, put ; in front of it again. No restart needed.
+'; cache\apps\node-cmds.txt is optional in Phase 9. Node runs the same if this file is missing.
+; If the file is present, only these two lines still do something (uncomment to turn on):
+;   shadow    = rebuild each page into cache\shadow\ and log a diff (read-only)
+;   voiceNorm = loudnorm /generate-voice (async, does not block other requests)
+; Every command with a Node handler is always on. The AutoHotkey helper (ahk.ahk) only does
+; input hooks. No restart needed after editing this file.
 ;
-; Phase 1 (already on):
-getVoices
-addHistory
-History
-Goto
-addCue
-;
-; Phase 2 (already on):
-Export
-Edited
-Crop
-newClone
-;
-; Phase 3 (already on):
-voiceNorm
-loudNorm
-Thumb
-Ffmpeg:myJpg
-Ffmpeg:myIndex
-Ffmpeg:myMp3
-Ffmpeg:myMp4
-Ffmpeg:myJoin
-Ffmpeg:mySrt
-;
-; Phase 4: uncomment `shadow` to have Node rebuild each page AHK renders into
-; cache\shadow\ and log a compact diff to cache\apps\node-shadow.log.
-; Read-only — AHK still serves the page. No restart needed. See README-phase4.txt.
+;voiceNorm
 ;shadow
-;
-; Phase 5: Node renders the page (list + htm) instead of inca.exe. Remove the ; one line
-; at a time, in this order, and test each. Sort = all ribbon sorts and toggles
-; (Shuffle Alpha Length Date Size Type Reverse Recurse Video Image Audio Fav Playlist).
-; Long clicks, right clicks and moving selected files still go to inca.exe. See README-phase5.txt.
-;View
-;Pause
-;Reload
-;More
-;Sort
-;Path
-;Search
-;SearchBox
-;
-; Phase 6 strip: Mute, Add, Favorite, Rename, Delete, Move, MoveFiles (Path with selected media) and
-; CutCopyPaste (selected media) are always handled by Node now. Nothing to enable here; inca.exe no longer
-; has them. Only text cut/copy/paste keystrokes (and select-all) are still done by inca.exe.
-;
-; Phase 8 strip: Notepad, Settings, Watch, Housekeep, History, Goto, addCue, Export,
-; newClone, loudNorm, Thumb and Ffmpeg (index / mp3 / mp4 / jpg / srt / join) are always
-; Node. inca.exe no longer has them. Nothing to enable here.
-; Still optional (remove the ; to turn on; inca.exe still has a fallback):
-; Titles   = tab title shows the folder name literally (& <)
-; PathOpen = long click on a panel folder / playlist opens it in Explorer by Node
-; Host     = when inca.exe is NOT running, `node server.js` opens the start page itself
-; YtDlp    = YouTube url grabbed by inca.exe is downloaded by Node (yt-dlp)
-; Quit     = POST /quit (X-Inca-Local: 1) stops the AI servers, inca.exe and Node
-; AhkLink  = Node and inca.exe talk over http instead of in.txt / out.txt
-;Titles
-;PathOpen
-;Host
-;YtDlp
-;Quit
-;AhkLink

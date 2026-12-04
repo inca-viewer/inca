@@ -19,14 +19,9 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 // browser command — it only switches /generate-voice's loudnorm off execSync.
 // Phase 4: a `shadow` line rebuilds the list + htm under cache/shadow/ after AHK replies
 // and logs a diff to cache/apps/node-shadow.log. It never overwrites AHK's files.
-// Everything else falls through to inca.exe via in.txt / out.txt exactly as before.
-// Phase 5: Path, Search, SearchBox, View, Reload, More, Pause and the ribbon sorts (one `Sort` line)
-// render the page in Node (lib/nav.js) and reply address| / reload| / tab| instead of AHK's F5 or new tab.
-// Phase 5 strip: inca.exe has no page builder any more, so these are always on (their node-cmds.txt
-// lines are ignored). inca.exe answers file commands with out.txt "render|<reload>|<index>" and Node renders.
-// Phase 6 strip: Mute, Add, Favorite, Rename, Delete, Move, CutCopyPaste (media) and Path with selected media (MoveFiles)
-// are always Node too (lib/fileops.js). inca.exe only keeps the text cut/copy/paste keystrokes.
-// Rollback for any command = delete (or comment out) its line in node-cmds.txt. No restart needed.
+// Phase 9: every command with a Node handler is always on. cache/apps/node-cmds.txt is optional:
+// if it is missing, nothing changes; if it is present, only `shadow` and `voiceNorm` are still read from it.
+// inca.exe / the AutoHotkey helper only keep input hooks and text keystrokes.
 
 const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
 const NODE_CMDS_FILE = path.join(APPS_DIR, 'node-cmds.txt');
@@ -78,6 +73,7 @@ try {
     ffmpegLib = require('./lib/ffmpeg');
     ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
     lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
+    require('./lib/launch');					// Phase 9: --launch starts the AutoHotkey helper after listen
     bootLine('modules-loaded', 'uptime=' + Math.round(process.uptime() * 1000) + 'ms');
     trace('startup', 'modules-loaded', Math.round(process.uptime() * 1000), 'ok');
 } catch (e) {
@@ -369,14 +365,10 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
                 if (req.headers['x-inca-open'] !== undefined) host.ahkSeen();		// only inca.exe's NodePost sends it
                 const cmd = msg ? msg.command : '(unparsed)';
-                const enabled = loadNodeCmds();
+                const enabled = loadNodeCmds();				// optional file: only shadow / voiceNorm still care
                 if (msg) msg.enabled = enabled;
-                const cmdEnabled = enabled.has(cmd) || [...enabled].some(c => c.startsWith(cmd + ':'))
-                    || (enabled.has('Sort') && nav.SORTS.includes(cmd))
-                    || host.enabled(cmd)					// Phase 7/8: Notepad / Settings (always after the Phase 8 strip)
-                    || fileops.ALWAYS.includes(cmd)				// Phase 6 strip: file operations are always Node
-                    || nav.ALWAYS.includes(cmd)				// Phase 5 strip: inca.exe cannot render, nav is always Node
-                    || (handlers.ALWAYS && handlers.ALWAYS.includes(cmd));	// Phase 8 strip: History, Ffmpeg, ...
+                const cmdEnabled = Object.hasOwn(handlers, cmd)
+                    || (nav.SORTS && nav.SORTS.includes(cmd));		// Phase 9: every handler is always on
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {
@@ -745,7 +737,9 @@ function onListening() {
     writeReady('listen-ok pid=' + process.pid);			// BEFORE any node-trace.log I/O or housekeep / watch
     bootLine('listening', 'pid=' + process.pid);
     trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded, ready written');
-    host.onListen(nav).catch(e => logError('host', e));		// Phase 7: opens the start page itself only when Host is on and inca.exe is not running
+    const launch = require('./lib/launch');
+    if (launch.flagLaunch()) launch.afterListen(nav).catch(e => logError('launch', e));	// Phase 9: open/reuse the start page, then start the helper
+    else host.onListen(nav).catch(e => logError('host', e));		// --host still opens the page without the helper (tests)
     setImmediate(() => {					// housekeep + watch after ready, never delay the first render
         trace('housekeep', 'start', Math.round(process.uptime() * 1000), 'deferred');
         require('./lib/housekeep').run()

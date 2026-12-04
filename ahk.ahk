@@ -83,6 +83,10 @@
   Global nodeList					; list rebuild asked of Node: 2 or 3
   Global transcoding				; media is being transcoded async
 
+  ; Phase 9: Node started this script as the input helper (AutoHotkey.exe ahk.ahk helper).
+  ; Skip Compile, the Node launch and the start-page open; Keith's main: block is unchanged.
+  if 1 = helper
+    goto helper
 
   main:
     Compile()					; re-compile program
@@ -314,11 +318,8 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         clp := ClipBoard
         ClipBoard =
         ClipWait, 0.5
-        cmd = %inca%\cache\apps\yt-dlp.exe --no-mtime -P "%profile%\Downloads" -f bestvideo+bestaudio "%ClipBoard%"
         if InStr(Clipboard, "https://youtu")
-          if NodeOn("YtDlp")						; Phase 7b: YtDlp line on = Node runs yt-dlp
-            NodeAsk("yt-dlp", ClipBoard)
-          else Run %COMSPEC% /c %cmd%, , Hide
+          NodeAsk("yt-dlp", ClipBoard)				; Phase 9: always Node
         ClipBoard := clp
         }
       return
@@ -384,8 +385,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       }
     if (longClick && !selected)
       {
-      run, "%address%"							; open source instead eg m3u
-      send {LButton up}
+      send {LButton up}						; Phase 9: Node PathOpen already opened it
       return
       }
     reload := 3								; show folder size
@@ -1002,13 +1002,7 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         Messages(input)
         }
       }
-    if (A_TickCount > linkCheck)					; Phase 7b: AhkLink line on = messages from Node over http, not in.txt
-      {
-      linkCheck := A_TickCount + 1000
-      ahkLink := NodeOn("AhkLink")
-      }
-    if ahkLink
-      AhkLink()
+    AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
     Gui, background:+LastFound
     Gui, background:Color, Black
     if incaTab
@@ -1032,6 +1026,12 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       }
     if (!click || gesture < 0)
       gui, vol: hide
+    return
+
+  helper:							; Phase 9: Node already listening and has opened the start page
+    initialize()
+    SetTimer, FastTimer, 49
+    SetTimer, SlowTimer, 499, -2
     return
 
 
