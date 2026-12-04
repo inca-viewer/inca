@@ -718,7 +718,9 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
         break
       sleep 25
       }
-    NodeLog("node-ready", A_TickCount - t0)
+    IfExist, %inca%\cache\apps\node-ready.txt
+      NodeLog("node-ready", A_TickCount - t0, "ok")
+    else NodeLog("node-ready", A_TickCount - t0, "missing")
     Loop, 50
       {
       try
@@ -749,9 +751,9 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
     }
 
 
-  NodeLog(what, ms)						; timing line in cache\apps\node-trace.log (send it if startup is slow)
+  NodeLog(what, ms, detail := "")					; timing line in cache\apps\node-trace.log (send it if startup is slow)
     {
-    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t""`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
+    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t"%detail%"`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
     }
 
 

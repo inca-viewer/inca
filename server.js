@@ -31,35 +31,70 @@ const tempFilePath  = path.join(CACHE_DIR, 'out.txt');
 const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
 const NODE_CMDS_FILE = path.join(APPS_DIR, 'node-cmds.txt');
 const TRACE_FILE = path.join(APPS_DIR, 'node-trace.log');	// not cache/temp - inca.exe wipes that on start
+const BOOT_FILE = path.join(APPS_DIR, 'node-boot.log');		// written first, never the same file AHK FileAppends
 const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
-const handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
-const nav = require('./lib/nav');				// Phase 5 page rendering
-Object.assign(handlers, nav.handlers);
-const fileops = require('./lib/fileops');
-Object.assign(handlers, fileops.handlers);			// Phase 6 file operations (always on after the Phase 6 strip)
-const host = require('./lib/host');				// Phase 7: standalone host (switch Host), Notepad / Settings / PathOpen
-Object.assign(handlers, host.handlers);
-const platform = require('./lib/platform');			// Phase 7: Windows / Linux differences
-const { folderFromHeader } = require('./lib/paths');
-const queue = require('./lib/queue');
-const ffmpegLib = require('./lib/ffmpeg');
-const ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
-const lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
+const READY_FILE = path.join(APPS_DIR, 'node-ready.txt');
 
 function stamp() {
     const d = new Date();
     return d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0');
 }
-
-function trace(route, command, ms, result) {
+function bootLine(step, detail) {				// sync, own file: must not share node-trace.log with inca.exe
+    try {
+        const text = JSON.stringify(String(detail ?? '').slice(0, 400));
+        fs.appendFileSync(BOOT_FILE, `${stamp()}\tnode\tstartup\t${step}\t${Math.round(process.uptime() * 1000)}ms\t${text}\r\n`);
+    } catch (e) {}
+}
+let traceChain = Promise.resolve();
+function writeTraceLine(route, command, ms, result) {		// may be sync inside the chain; never called on the listen path before ready
     try {
         let size = 0;
         try { size = fs.statSync(TRACE_FILE).size; } catch (e) {}
         if (size > TRACE_MAX_BYTES) fs.renameSync(TRACE_FILE, path.join(APPS_DIR, 'node-trace.old.log'));
         const text = JSON.stringify(String(result ?? '').replace(/^\uFEFF/, '').slice(0, 200));
         fs.appendFileSync(TRACE_FILE, `${stamp()}\t${route}\t${command}\t${ms}ms\t${text}\r\n`);
-    } catch (e) {}							// logging must never break the server
+    } catch (e) {}
 }
+function trace(route, command, ms, result) {			// queue: a stuck/locked node-trace.log must not delay listen or node-ready
+    const r = route, c = command, m = ms, d = result;
+    traceChain = traceChain.then(() => writeTraceLine(r, c, m, d)).catch(() => {});
+}
+
+bootLine('process-start', 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version + ' argv=' + process.argv.join(' '));
+trace('startup', 'process-start', Math.round(process.uptime() * 1000), 'pid=' + process.pid + ' cwd=' + process.cwd() + ' script=' + __filename + ' node=' + process.version);
+
+let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle;
+try {
+    handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
+    nav = require('./lib/nav');				// Phase 5 page rendering
+    Object.assign(handlers, nav.handlers);
+    fileops = require('./lib/fileops');
+    Object.assign(handlers, fileops.handlers);			// Phase 6 file operations (always on after the Phase 6 strip)
+    host = require('./lib/host');				// Phase 7: standalone host (switch Host), Notepad / Settings / PathOpen
+    Object.assign(handlers, host.handlers);
+    platform = require('./lib/platform');			// Phase 7: Windows / Linux differences
+    folderFromHeader = require('./lib/paths').folderFromHeader;
+    queue = require('./lib/queue');
+    ffmpegLib = require('./lib/ffmpeg');
+    ahkLink = require('./lib/ahklink');			// Phase 7b: AhkLink - inca.exe over http (no in.txt / out.txt)
+    lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
+    bootLine('modules-loaded', 'uptime=' + Math.round(process.uptime() * 1000) + 'ms');
+    trace('startup', 'modules-loaded', Math.round(process.uptime() * 1000), 'ok');
+} catch (e) {
+    bootLine('require-failed', (e && (e.stack || e.message)) || String(e));
+    try { writeTraceLine('startup', 'require-failed', Math.round(process.uptime() * 1000), (e && (e.stack || e.message)) || String(e)); } catch (x) {}
+    throw e;
+}
+
+process.on('uncaughtException', err => {
+    bootLine('uncaughtException', (err && (err.stack || err.message)) || String(err));
+    try { writeTraceLine('startup', 'uncaughtException', Math.round(process.uptime() * 1000), (err && (err.stack || err.message)) || String(err)); } catch (e) {}
+    process.exit(1);
+});
+process.on('unhandledRejection', err => {
+    bootLine('unhandledRejection', (err && (err.stack || err.message)) || String(err));
+    try { writeTraceLine('startup', 'unhandledRejection', Math.round(process.uptime() * 1000), (err && (err.stack || err.message)) || String(err)); } catch (e) {}
+});
 
 function logError(where, err) {
     trace('error', where, 0, (err && (err.stack || err.message)) || String(err));
@@ -325,6 +360,12 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
               try {
                 const t0 = Date.now();
                 const msg = parseMessage(body);
+                if (!server._firstRequest) {			// startup pin: first POST, after ready
+                    server._firstRequest = true;
+                    const det = (msg ? msg.command : '(unparsed)') + ' ' + String(body || '').slice(0, 80);
+                    bootLine('first-request', det);
+                    trace('startup', 'first-request', Math.round(process.uptime() * 1000), det);
+                }
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
                 if (req.headers['x-inca-open'] !== undefined) host.ahkSeen();		// only inca.exe's NodePost sends it
                 const cmd = msg ? msg.command : '(unparsed)';
@@ -626,15 +667,112 @@ async function serveHtmlFile(res, startTime) {
     }
 }
 
-server.listen(3000, '127.0.0.1', () => {
+function writeReady(why) {					// inca.exe waits for this file; must be first in the listen callback
+    try {
+        fs.writeFileSync(READY_FILE, String(Date.now()));
+        bootLine('node-ready', why + ' ' + READY_FILE);
+        trace('startup', 'node-ready', Math.round(process.uptime() * 1000), why + ' ' + READY_FILE);
+        return true;
+    } catch (e) {
+        bootLine('node-ready-failed', (e && e.message) + ' ' + READY_FILE);
+        trace('startup', 'node-ready-failed', Math.round(process.uptime() * 1000), (e && (e.stack || e.message)) || String(e));
+        return false;
+    }
+}
+
+function pidsOnPort(port) {					// leftovers on 127.0.0.1:<port> (AHK Process Close only kills the first node.exe)
+    const { spawnSync } = require('child_process');
+    const found = [];
+    const seen = new Set();
+    const add = (pid, name) => { if (pid && pid !== process.pid && !seen.has(pid)) { seen.add(pid); found.push({ pid, name: name || '' }); } };
+    try {
+        if (process.platform === 'win32') {
+            const r = spawnSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+            const re = new RegExp(':' + port + '\\s+\\S+\\s+LISTENING\\s+(\\d+)', 'i');
+            const pids = new Set();
+            for (const line of String(r.stdout || '').split(/\r?\n/)) { const m = re.exec(line); if (m && m[1] !== '0') pids.add(Number(m[1])); }
+            pids.delete(process.pid);
+            for (const pid of pids) {
+                let name = '';
+                try {
+                    const t = spawnSync('tasklist', ['/FI', 'PID eq ' + pid, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+                    name = (/^"([^"]+)"/.exec(String(t.stdout || '').trim()) || [])[1] || '';
+                } catch (e) {}
+                add(pid, name);
+            }
+        } else {
+            let r = spawnSync('ss', ['-ltnpH', 'sport = :' + port], { encoding: 'utf8', timeout: 5000 });
+            for (const m of String(r.stdout || '').matchAll(/pid=(\d+)/g)) {
+                let name = '';
+                try { name = require('path').basename(fs.readlinkSync('/proc/' + m[1] + '/exe')); } catch (e) {}
+                add(Number(m[1]), name);
+            }
+            if (!found.length) {
+                r = spawnSync('lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { encoding: 'utf8', timeout: 5000 });
+                for (const pid of String(r.stdout || '').split(/\s+/).map(Number).filter(Boolean)) {
+                    let name = '';
+                    try { name = require('path').basename(fs.readlinkSync('/proc/' + pid + '/exe')); } catch (e) {}
+                    add(pid, name);
+                }
+            }
+        }
+    } catch (e) { bootLine('port-scan-failed', (e && e.message) || String(e)); }
+    return found;
+}
+
+function isNodeProc(name) { return /^node(\.exe)?$/i.test(String(name || '').trim()); }
+
+function killLeftoverNode(port) {				// only node.exe / node holding our port, never some other program
+    const { spawnSync } = require('child_process');
+    const list = pidsOnPort(port);
+    bootLine('port-holders', 'port=' + port + ' ' + JSON.stringify(list));
+    trace('startup', 'port-holders', Math.round(process.uptime() * 1000), 'port=' + port + ' ' + JSON.stringify(list));
+    let n = 0;
+    for (const p of list) {
+        if (!isNodeProc(p.name) && p.name !== '') continue;
+        try {
+            if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 });
+            else process.kill(p.pid, 'SIGTERM');
+            n++;
+            bootLine('killed-leftover', 'pid=' + p.pid + ' name=' + p.name);
+        } catch (e) { bootLine('kill-failed', 'pid=' + p.pid + ' ' + ((e && e.message) || e)); }
+    }
+    return n;
+}
+
+function onListening() {
     console.log('Server running on http://127.0.0.1:3000');
-    trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded');
-    try { fs.writeFileSync(path.join(APPS_DIR, 'node-ready.txt'), String(Date.now())); } catch (e) {}	// inca.exe waits for this; must be written before any housekeep / watch work
+    writeReady('listen-ok pid=' + process.pid);			// BEFORE any node-trace.log I/O or housekeep / watch
+    bootLine('listening', 'pid=' + process.pid);
+    trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded, ready written');
     host.onListen(nav).catch(e => logError('host', e));		// Phase 7: opens the start page itself only when Host is on and inca.exe is not running
     setImmediate(() => {					// housekeep + watch after ready, never delay the first render
+        trace('housekeep', 'start', Math.round(process.uptime() * 1000), 'deferred');
         require('./lib/housekeep').run()
-            .then(hk => { if (hk) trace('housekeep', 'start', hk.ms, JSON.stringify(hk)); })
+            .then(hk => { if (hk) trace('housekeep', 'end', hk.ms, JSON.stringify(hk)); })
             .catch(e => logError('housekeep', e));
-        try { require('./lib/watch').init(); } catch (e) { logError('watch', e); }
+        try {
+            trace('watch', 'init', Math.round(process.uptime() * 1000), 'deferred');
+            require('./lib/watch').init();
+        } catch (e) { logError('watch', e); }
     });
-});
+}
+
+function startListening(retries) {				// tests rewrite the port in the listen() call below
+    const onErr = err => {
+        const port = err && err.port || 3000;
+        bootLine('listen-error', (err && err.code) + ' ' + (err && err.message) + ' retries=' + retries);
+        trace('startup', 'listen-error', Math.round(process.uptime() * 1000), (err && err.code) + ' ' + (err && err.message) + ' retries=' + retries);
+        if (err && err.code === 'EADDRINUSE' && retries > 0) {
+            killLeftoverNode(port);
+            setTimeout(() => startListening(retries - 1), 250);
+            return;
+        }
+    };
+    server.once('error', onErr);
+    server.listen(3000, '127.0.0.1', () => {
+        server.removeListener('error', onErr);
+        onListening();
+    });
+}
+startListening(3);
