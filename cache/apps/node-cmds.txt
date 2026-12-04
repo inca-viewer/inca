@@ -49,26 +49,26 @@ Ffmpeg:mySrt
 ; CutCopyPaste (selected media) are always handled by Node now. Nothing to enable here; inca.exe no longer
 ; has them. Only text cut/copy/paste keystrokes (and select-all) are still done by inca.exe.
 ;
-; Phase 7: Node as host (all OFF - remove the ; one line at a time, in this order). See README-phase7.txt.
-; Titles   = tab title shows the folder name literally (& <), warns in node-trace.log if GetBrowser would misread it
+; Phase 8a: these four must be on and tested before you install the strip zip (inca-phase8-strip.zip),
+; which removes the inca.exe fallback. Notepad, Settings, Watch and Housekeep are ON in this file.
+; Titles, PathOpen, Host, YtDlp, Quit and AhkLink stay off (inca.exe still does them; not part of the strip).
+; Titles   = tab title shows the folder name literally (& <)
 ; Notepad  = Notepad (cues / json / srt / document) opened by Node
 ; Settings = the ... menu "inca" item (open the Inca folder) by Node
 ; PathOpen = long click on a panel folder / playlist opens it in Explorer by Node
-; Watch    = Node watches Downloads (+ ini indexFolders) and indexes new media; inca.exe stops its Downloads loop
-; Host     = when inca.exe is NOT running, `node server.js` opens the start page itself and does all of the above
+; Watch    = Node watches Downloads + indexFolders (including subfolders) and indexes new media
+; Host     = when inca.exe is NOT running, `node server.js` opens the start page itself
+; Housekeep= Node trims History, clears cache\temp and prunes 30-day-old htm when it starts
+; YtDlp    = YouTube url grabbed by inca.exe is downloaded by Node (yt-dlp)
+; Quit     = POST /quit (X-Inca-Local: 1) stops the AI servers, inca.exe and Node
+; AhkLink  = Node and inca.exe talk over http instead of in.txt / out.txt
 ;Titles
-;Notepad
-;Settings
+Notepad
+Settings
 ;PathOpen
-;Watch
+Watch
 ;Host
-; Phase 7b (all OFF - see README-phase7b.txt). Order: Housekeep, YtDlp, Quit, AhkLink.
-; Housekeep = Node trims History, clears cache\temp and prunes 30-day-old htm when it starts; inca.exe skips its copy
-; YtDlp     = YouTube url grabbed by inca.exe is downloaded by Node (yt-dlp), Watch indexes it
-; Quit      = POST /quit (X-Inca-Local: 1) stops the AI servers, inca.exe and Node
-; AhkLink   = Node and inca.exe talk over http instead of in.txt / out.txt (falls back to the files if inca.exe is old)
-; (Watch now also covers subfolders of the index folders.)
-;Housekeep
+Housekeep
 ;YtDlp
 ;Quit
 ;AhkLink
