@@ -985,13 +985,20 @@ Run, "%inca%\cache\apps\node\node.exe" "%inca%\server.js", %inca%, Hide
       WinActivate, ahk_exe chrome.exe
     else WinActivate, ahk_group Browsers
     GetBrowser()					; same as main: after activate, minus Messages / Node / Compile
-    NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
+    NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " compiled=" . A_IsCompiled . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
     WinGetTitle, helperTitle, A
     WinGet, helperProc, ProcessName, A
     NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
-    Hotkey, RButton, Off					; unstack from ~LButton/~MButton (that ~ must not apply to RButton)
-    Hotkey, RButton, HelperRButton			; same MouseDown as the load-time hotkey; #UseHook already on
-    Hotkey, $RButton up, HelperRButtonUp		; swallow physical up so the browser never gets a context menu
+    if !A_IsCompiled					; compiled inca.exe / ahk.exe: keep the load-time stacked RButton (same as main)
+      {
+      Hotkey, RButton, Off, UseErrorLevel
+      offErr := ErrorLevel
+      Hotkey, RButton, HelperRButton, UseErrorLevel
+      downErr := ErrorLevel
+      Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
+      NodeLog("helper-rbutton-bind", 0, "uncompiled rebound offErr=" . offErr . " downErr=" . downErr . " upErr=" . ErrorLevel)
+      }
+    else NodeLog("helper-rbutton-bind", 0, "compiled=" . A_ScriptName . " keeping load-time RButton")
     SetTimer, FastTimer, 49
     SetTimer, SlowTimer, 499, -2
     return

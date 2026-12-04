@@ -740,7 +740,10 @@ function killLeftoverNode(port) {				// only node.exe / node holding our port, n
     return n;
 }
 
+let listenDone = false;						// EADDRINUSE retry must not run launch / housekeep twice (same pid)
 function onListening() {
+    if (listenDone) return;
+    listenDone = true;
     console.log('Server running on http://127.0.0.1:3000');
     writeReady('listen-ok pid=' + process.pid);			// BEFORE any node-trace.log I/O or housekeep / watch
     bootLine('listening', 'pid=' + process.pid);
@@ -763,6 +766,7 @@ function onListening() {
 function startListening(retries) {				// tests rewrite the port in the listen() call below
     const onErr = err => {
         const port = err && err.port || 3000;
+        server.removeAllListeners('listening');		// drop this attempt's listen callback so it cannot fire after a retry succeeds
         bootLine('listen-error', (err && err.code) + ' ' + (err && err.message) + ' retries=' + retries);
         trace('startup', 'listen-error', Math.round(process.uptime() * 1000), (err && err.code) + ' ' + (err && err.message) + ' retries=' + retries);
         if (err && err.code === 'EADDRINUSE' && retries > 0) {
@@ -771,10 +775,11 @@ function startListening(retries) {				// tests rewrite the port in the listen() 
             return;
         }
     };
-    server.once('error', onErr);
-    server.listen(3000, '127.0.0.1', () => {
+    const onOk = () => {
         server.removeListener('error', onErr);
         onListening();
-    });
+    };
+    server.once('error', onErr);
+    server.listen(3000, '127.0.0.1', onOk);
 }
 startListening(3);
