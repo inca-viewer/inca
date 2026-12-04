@@ -1050,17 +1050,17 @@
   let toastAt = { x: 24, y: 24 }
   document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY }, {passive: true})
 
-  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer: black, red, Segoe UI, near the mouse
+  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer: no background, red, Segoe UI, near the mouse
     let el = document.getElementById('incaToast')
     if (!el) {
       el = Object.assign(document.createElement('div'), {id: 'incaToast'})
-      el.style.cssText = 'position:fixed;z-index:99999;background:#000;color:#e44;font:16px "Segoe UI",sans-serif;padding:.4em .8em;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
+      el.style.cssText = 'position:fixed;z-index:99999;color:#e44;font:16px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
       document.body.appendChild(el)}
     if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; return }
     el.textContent = message
     el.style.whiteSpace = message.length > 48 ? 'normal' : 'nowrap'
-    const x = Math.max(8, Math.min(innerWidth - 8, toastAt.x - 99))
-    const y = Math.max(8, Math.min(innerHeight - 8, toastAt.y - 132))
+    const x = Math.max(8, Math.min(innerWidth - 8, toastAt.x + 16))
+    const y = Math.max(8, Math.min(innerHeight - 8, toastAt.y - 28))
     el.style.left = x + 'px'
     el.style.top = y + 'px'
     el.style.bottom = 'auto'
