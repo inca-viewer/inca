@@ -889,6 +889,12 @@
     AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
     Gui, background:+LastFound
     Gui, background:Color, Black
+    if (incaTab && !fullscreen && WinActive("ahk_group Browsers"))
+      {
+      Gui, background:+LastFound
+      WinSet, Bottom						; mask stays behind the browser
+      }
+    Gui, background:+LastFound
     if incaTab
       WinSet, Transparent, % Setting("Ambiance")
     else WinSet, Transparent, 0
