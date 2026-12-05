@@ -1083,10 +1083,19 @@
     if (toast._saved) { myInput.value = toast._saved.value; myInput.style.color = toast._saved.color; toast._saved = null }
     else { myInput.value = myInput.defaultValue; myInput.style.color = '' }
     try { if (typeof fit === 'function') fit() } catch (e) {}}
-  function toastBoxShow(msg) {							// put a toast in the searchbox (existing styling, red). false = leave it alone
+  function boxVisible() {								// the searchbox is on screen and nothing (editor, player, menu) is drawn over it
+    try {
+      const r = myInput.getBoundingClientRect()
+      if (r.width < 20 || r.height < 5 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false
+      if (getComputedStyle(myInput).visibility == 'hidden') return false
+      return document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2))) === myInput
+    } catch (e) { return false }}
+  function toastBoxShow(msg) {							// put a toast in the searchbox (existing styling, red). false = use the floating toast instead
     if (typeof myInput === 'undefined' || !myInput) return false
     if (navPend) return false							// item 17 owns the box while a folder / playlist is loading
-    if (document.activeElement === myInput && !toast._inBox) return false	// user is typing
+    if (document.activeElement === myInput) return false			// user is typing (or it has focus): never touch it
+    if (typeof editor !== 'undefined' && editor && editor.style.display === 'flex') return false	// caption editor open
+    if (!boxVisible()) return false						// hidden, off screen or covered: floating toast
     if (!toast._inBox) toast._saved = { value: myInput.value, color: myInput.style.color }
     toast._inBox = String(msg)
     myInput.value = msg
@@ -1207,10 +1216,13 @@
           window.navHold = null
           const type = data.substring(0, data.indexOf('|'))
           const content = data.substring(data.indexOf('|') + 1)
-          if (type == 'toast') toast(content)
+          inca._type = type
+          if (type == 'toast') { if (/^NOT saved/.test(content)) savedNote(content, 6000); else toast(content) }
           else if (type == 'job') lastJobId = content
           else if (type == 'clear') { clearSelection(); if (content) toast(content) }	// move / copy changed nothing on this page: keep it, just drop the selection
-          else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
+          else if (type == 'edited') {
+            if (content.split('|').includes('reload')) { sessionStorage.setItem('incaSaved', '1'); location.reload() }	// first save of this media: the page is rebuilt, say 'saved' after it
+            else savedNote('saved')}
           else if (type == 'html') {
             const keep = index
             const before = lastIndex
@@ -1307,6 +1319,7 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
+    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved') }
     const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 1500) }	// message from a Node file operation
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
@@ -1345,7 +1358,7 @@
     editor.style.display = 'flex'
     captions = captions ? captions : 2
     undo = []
-      fetch(src)
+      fetch(src, {cache: 'no-store'})
         .then(response => {return response.text()})
         .then(data => {openEditor(data)})
       .catch(() => {openAtTime = null; openEditor('new caption')})}
@@ -1355,7 +1368,7 @@
     const thisIndex = index
     const src = document.getElementById('dat' + index)?.getAttribute('data');
     if (src.length > 25) {							// not just server name
-      fetch(src)
+      fetch(src, {cache: 'no-store'})
         .then(response => {return response.text()})
         .then(data => {
           if (index !== thisIndex) return
@@ -1563,12 +1576,39 @@
         cue = 0}}}
 
 
+  function savedNote(msg, ms) {							// save confirmation: its own element, never routed through the searchbox, never hidden by other toasts / nav / focus state
+    let el = document.getElementById('incaSaved')
+    if (!el) {
+      el = Object.assign(document.createElement('div'), {id: 'incaSaved'})
+      el.style.cssText = 'position:fixed;z-index:2147483647;left:50%;bottom:12vh;transform:translateX(-50%);padding:6px 18px;border-radius:6px;background:rgba(0,0,0,.75);color:#e44;font:20px "Segoe UI",sans-serif;pointer-events:none;transition:opacity .2s;opacity:0;max-width:80vw'
+      document.body.appendChild(el)}
+    el.textContent = msg
+    el.style.opacity = '1'
+    clearTimeout(savedNote._t)
+    savedNote._t = setTimeout(() => { el.style.opacity = '0' }, ms || 1800)}
+
+  async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
+    for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
+    inca._type = ''
+    await inca('Edited', json, index)
+    if (inca._type == 'edited') return true
+    if (!inca._type) savedNote('NOT saved - no answer from Inca', 6000)			// empty reply / no reply
+    return false}
+
   async function closePlayer() {
     closeOsk()
     const t = myPlayer.currentTime
     const i = playing || lastMedia
+    let savedOk = 0
+    if (editing) {
+      editing = 0
+      const json = makeJSON().replaceAll('#', '𝌇')
+      const ok = await saveEdited(json)
+      if (!ok && !closePlayer._failed) { closePlayer._failed = 1; editing = 1; return }	// stay in the editor so nothing is lost; closing again anyway is allowed
+      if (!ok) { try { localStorage.setItem('incaUnsaved', JSON.stringify({ media: i, json, at: Date.now() })) } catch (e) {} }	// second failure: keep the text somewhere
+      savedOk = ok
+      closePlayer._failed = 0}
     try {
-      if (editing) {editing = 0; let json = makeJSON().replaceAll('#', '𝌇'); await inca('Edited', json, index)}
       if (i && !thumbSheet) await inca('History', t.toFixed(1), i)}
     finally {
       playing = 0
@@ -1583,7 +1623,8 @@
       myPlayerWrap.style.visibility = myPlayer.style.visibility = null
       scaleY = (innerHeight > innerWidth) ? 0.65 : 0.55
       const r = title.getBoundingClientRect();
-      if (r.top < 0 + 40 || r.bottom > innerHeight - 180 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}}
+      if (r.top < 0 + 40 || r.bottom > innerHeight - 180 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}
+    if (savedOk) savedNote('saved')}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
 
 
 
