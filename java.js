@@ -802,7 +802,7 @@
         else if (previewMode == 1) title.value = lastText
         else {title.value = block.innerText.trim(); lastBlock = block.dataset.num }}
       if (cursor && type == 'video' && zoom == 1 && !sheets && thumb.matches(':hover')) {
-        if (!thumb.readyState) {thumb.load(); thumb.currentTime = defStart + 0.04}
+        if (!thumb.readyState) {thumb.load(); thumb.currentTime = dur < 200 && !playlist ? 0 : defStart + 0.04}
         if (thumb.readyState === 4 && thumb.paused && !overTitle) thumb.play()}
       title.style.height = overTitle == 2 || (previewMode && !listView) ? '4em' : ''
       title.style.overflowY = previewMode || overTitle == 2 ? 'auto' : ''
