@@ -727,9 +727,8 @@
     else if (!listView && title.matches(':hover')) overMedia = index
     else if (!overMedia && !playing) type = ''
     else overMedia = 0
-    if (!navPend && !playing) {								// hovered thumb's number beside the list size in the ribbon
-      const shown = overMedia ? overMedia + ' / ' + listSize : String(listSize)
-      if (myList.textContent != shown) myList.textContent = shown}
+    if (!navPend && !playing) {								// hovered thumb's number to the left of the list size; the total stays put
+      setListSize(listSize, overMedia)}
     mySpeed.innerHTML = mySkinny.innerHTML = null
     let currentRate = (overEditor && editingBlock?._voice?.src ? editingBlock?._rate : rate) || 1
     if (type) {
@@ -823,7 +822,7 @@
       myInca.textContent = '...'
       myMask.style.pointerEvents = null
       if (zoom > 1 && overMedia) myMask.style.opacity = 0.9				// strong mask while over a popped thumb
-      else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.225 : 0}	// popped thumbs left out and mouse over none: 25% of it
+      else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.45 : 0}	// popped thumbs left out and mouse over none: 50% of the strong mask
     positionMedia(0)
     playerTimes()
     seekbar() }
@@ -1075,13 +1074,37 @@
   let toastAt = { x: 24, y: 24, moved: 0 }
   document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY; toastAt.moved = 1 }, {passive: true})
 
-  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer: no background, red, Segoe UI, near the mouse
+  function toastBoxClear() {							// restore the searchbox after a toast; no-op if nav or the user has taken it over
+    if (!toast._inBox) return
+    const held = toast._inBox
+    toast._inBox = 0
+    if (typeof myInput === 'undefined' || !myInput) return
+    if (navPend || myInput.value !== held) { toast._saved = null; return }
+    if (toast._saved) { myInput.value = toast._saved.value; myInput.style.color = toast._saved.color; toast._saved = null }
+    else { myInput.value = myInput.defaultValue; myInput.style.color = '' }
+    try { if (typeof fit === 'function') fit() } catch (e) {}}
+  function toastBoxShow(msg) {							// put a toast in the searchbox (existing styling, red). false = leave it alone
+    if (typeof myInput === 'undefined' || !myInput) return false
+    if (navPend) return false							// item 17 owns the box while a folder / playlist is loading
+    if (document.activeElement === myInput && !toast._inBox) return false	// user is typing
+    if (!toast._inBox) toast._saved = { value: myInput.value, color: myInput.style.color }
+    toast._inBox = String(msg)
+    myInput.value = msg
+    myInput.style.color = 'red'
+    try { if (typeof fit === 'function') fit() } catch (e) {}
+    return true}
+
+  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer. In the searchbox, except when myPlayer is showing (then beside the cursor, as before). Easy to revert: drop toastBox* and the useBox branch.
     let el = document.getElementById('incaToast')
     if (!el) {
       el = Object.assign(document.createElement('div'), {id: 'incaToast'})
       el.style.cssText = 'position:fixed;z-index:99999;color:#e44;font:16px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
       document.body.appendChild(el)}
-    if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; return }
+    if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; toastBoxClear(); return }
+    const useBox = !playing && toastBoxShow(message)
+    if (useBox) el.style.opacity = '0'
+    else {
+    toastBoxClear()
     el.textContent = message
     el.style.whiteSpace = message.length > 48 ? 'normal' : 'nowrap'
     if (!toastAt.moved) {								// mouse not seen on this page yet (e.g. just reloaded after a move): bottom centre, never top left
@@ -1096,15 +1119,16 @@
     el.style.transform = 'none'
     el.style.opacity = '1'
     if (el.offsetWidth && x + el.offsetWidth > innerWidth - 8) el.style.left = Math.max(8, innerWidth - el.offsetWidth - 8) + 'px'
-    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'}
+    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'}}
     clearTimeout(toast._t)
     if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
-    toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
+    toast._t = setTimeout(() => { el.style.opacity = '0'; toastBoxClear() }, ms || 800)}
 
   let navPend = 0
   function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox and the list size counts up, both in red
     if (!name || typeof myInput === 'undefined' || !myInput) return
     navPend = 1
+    toast._inBox = 0; toast._saved = null					// navigation owns the box; don't restore a toast over the red name
     myInput.value = name
     myInput.style.color = 'red'
     if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
@@ -1118,12 +1142,26 @@
       return v ? base(v, m[1] != 'subs' && m[1] != 'search') : ''}
     if (/[\\\/]/.test(a)) return base(a, /\.m3u$/i.test(a))
     return ''}
+  function setListSize(n, hover) {							// total stays in a fixed slot; the hover index is prepended to its left (absolute, so the total never shifts)
+    if (typeof myList === 'undefined' || !myList) return
+    let num = document.getElementById('myListN'), idx = document.getElementById('myHover')
+    if (!num) {
+      myList.style.position = 'relative'
+      idx = Object.assign(document.createElement('span'), {id: 'myHover'})
+      idx.style.cssText = 'position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:0.35em;white-space:nowrap;pointer-events:none'
+      num = Object.assign(document.createElement('span'), {id: 'myListN'})
+      num.textContent = myList.textContent
+      myList.textContent = ''
+      myList.append(idx, num)}
+    if (n != null && n !== '') num.textContent = n
+    if (hover !== undefined) idx.textContent = hover ? hover + ' /' : ''}
+
   function navPendingClear() {
     if (!navPend) return
     navPend = 0
     myInput.value = myInput.defaultValue
     myInput.style.color = ''
-    if (typeof myList !== 'undefined' && myList) { myList.style.color = ''; myList.textContent = listSize }}
+    if (typeof myList !== 'undefined' && myList) { myList.style.color = ''; setListSize(listSize, 0) }}
 
   function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
     if (watchPopup._on) return
@@ -1137,7 +1175,7 @@
         }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
-        if (navPend && j.sticky) { if (/^\d+$/.test(j.text) && typeof myList !== 'undefined' && myList) myList.textContent = j.text; return }	// scan count goes into the ribbon list size, not a popup
+        if (navPend && j.sticky) { if (/^\d+$/.test(j.text)) setListSize(j.text, 0); return }	// scan count goes into the ribbon list size, not a popup
         if (j.text) toast(j.text, j.sticky ? 0 : 2000)
         else toast('')
       }).catch(() => {})}
@@ -1300,7 +1338,7 @@
       fetch(src)
         .then(response => {return response.text()})
         .then(data => {openEditor(data)})
-      .catch(() => {openEditor('new caption')})}
+      .catch(() => {openAtTime = null; openEditor('new caption')})}
 
 
   function getPreview() { 							// captions in title el
@@ -1359,7 +1397,10 @@
     else start = defStart
     let x = cue+'|goto|'+start.toFixed(1)
     if (cue) inca('Goto', x, index)						// add goto cue to media
-    else {captions = 2; if (playing) {openAtTime = myPlayer.currentTime; getSrt()} else Play()}}
+    else {captions = 2; if (playing) {
+        const src = document.getElementById('dat' + index)?.getAttribute('data') || ''
+        if (/\/cache\/srt\//i.test(src) || /\.srt(\?|$)/i.test(src)) openAtTime = myPlayer.currentTime	// no srt: open at 0, as before
+        getSrt()} else Play()}}
 
 
   function clearSelection() {
@@ -1574,11 +1615,12 @@ function openEditor(text) {
   overMedia = 0
   if (!lastBlock) lastBlock = parsed?.lastSelectedId || 1
   let first = blocks[lastBlock - 1] || blocks[0];
-  if (openAtTime != null) {								// last caption that starts at or before the playback time (else the first)
+  if (openAtTime != null) {								// last caption that starts at or before the playback time; skipped when there is no srt
     const t = openAtTime; openAtTime = null
-    let pick = blocks[0]
-    for (const b of blocks) if ((+b.dataset.start || 0) <= t + 0.05) pick = b
-    if (pick) { first = pick; lastBlock = +pick.dataset.num || lastBlock }}
+    if (blocks.length && first && first.innerHTML != 'new caption') {
+      let pick = blocks[0]
+      for (const b of blocks) if ((+b.dataset.start || 0) <= t + 0.05) pick = b
+      if (pick) { first = pick; lastBlock = +pick.dataset.num || lastBlock }}}
   if (first.innerHTML == 'new caption') first.dataset.start = defStart
   else if (type == 'image') captions = 1
   activateBlock(first, userPlay)
