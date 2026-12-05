@@ -1125,12 +1125,13 @@
     toast._t = setTimeout(() => { el.style.opacity = '0'; toastBoxClear() }, ms || 800)}
 
   let navPend = 0
-  function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox and the list size counts up, both in red
+  function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox in its normal colour and stays there when the page loads
     if (!name || typeof myInput === 'undefined' || !myInput) return
     navPend = 1
-    toast._inBox = 0; toast._saved = null					// navigation owns the box; don't restore a toast over the red name
+    toast._inBox = 0; toast._saved = null					// navigation owns the box; don't restore a toast over the name
     myInput.value = name
-    myInput.style.color = 'red'
+    myInput.style.color = ''							// normal searchbox colour (toasts stay red)
+    try { sessionStorage.setItem('incaNavName', name) } catch (e) {}
     if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
   function pendingName(command, address) {					// name of the folder / playlist / search a Path or Search click is heading for
     if (command != 'Path' && command != 'Search') return ''
@@ -1158,9 +1159,8 @@
 
   function navPendingClear() {
     if (!navPend) return
-    navPend = 0
-    myInput.value = myInput.defaultValue
-    myInput.style.color = ''
+    navPend = 0							// leave the name in the searchbox (no flicker, no reset)
+    if (!window._incaNavGo) try { sessionStorage.removeItem('incaNavName') } catch (e) {}	// stayed on this page: don't apply the name on a later reload
     if (typeof myList !== 'undefined' && myList) { myList.style.color = ''; setListSize(listSize, 0) }}
 
   function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
@@ -1220,10 +1220,12 @@
             if (lastIndex === before) lastIndex = listSize
             Param(keep)}
           else if (type == 'address') {
+            window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
-          else if (type == 'reload') { if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
+          else if (type == 'reload') { window._incaNavGo = 1; if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
           else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
+            window._incaNavGo = 1
             if (!window.open(content, '_blank')) window.location.href = content}
           else if (type == 'cues') {
             if (cues) cues.innerHTML = content}
@@ -1306,6 +1308,14 @@
     lastMedia = index
     Param()									// initialise current media
     const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 1500) }	// message from a Node file operation
+    try {									// keep the name shown on click if this page is that same folder / playlist
+      const navName = sessionStorage.getItem('incaNavName')
+      if (navName) {
+        sessionStorage.removeItem('incaNavName')
+        const same = !myInput.value || myInput.value === navName || myInput.defaultValue === navName || myInput.placeholder === navName || navName === folder
+        if (same) { myInput.value = navName; myInput.style.color = '' }
+      }
+    } catch (e) {}
     watchPopup()
     if (ix && title) {								// eg. after switch thumbs/listview
       entry.classList.add('current')
