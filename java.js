@@ -67,10 +67,12 @@
   let searchTerm = ''
   let blocks = []
   let lastBlock = 0
+  let openAtTime = null								// Caption from the context menu while playing: open the editor at the caption showing now
   let lastVoice = ''
   let lastText = ''
   let previewMode = 0
   let editingBlock = null
+  let ctxBlock = null								// block under the last right click (context menu target)
   let originalPlayerSrc = ''
   let seekTimer = 0							// hide myPic
   let syncPlay = 0
@@ -295,7 +297,7 @@
     if (longClick == 1 && !gesture && !playing && playlist && selected && overMedia) { inca('Move', overMedia); return }
     if (longClick && !gesture && playing && !captions && !overMedia) myPlayer.currentTime = longClick == 1 ? defStart : 0
     if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) { Ffmpeg(id); cue = 0; return }
-    if (id == 'myBookmark') { block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
+    if (id == 'myBookmark') { if (ctxBlock?.isConnected) block = ctxBlock; block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
     if (id == 'myInca') { inca('Settings'); return }
@@ -327,8 +329,15 @@
 
     if (lastClick == 3) {								// right click
       if (gesture) return
+      ctxBlock = null
       if (overEditor) {
         lastId = editingBlock
+        if (!overBlock) {									// compact captions: the editor ignores the pointer, so look through it
+          const pe = editor.style.pointerEvents
+          editor.style.pointerEvents = 'auto'
+          overBlock = document.elementFromPoint(xPos, yPos)?.closest('.text-block') || 0
+          editor.style.pointerEvents = pe}
+        ctxBlock = overBlock || null							// the block the menu was opened on (Bookmark acts on this one)
         if (longClick && (overBlock || ym > 0.3)) Chatterbox()
         else { populateVoices(); if (overBlock) {
           const b = overBlock, atEnd = b === editingBlock && (b._atEnd || myPlayer.currentTime >= b._end - 0.05)
@@ -559,7 +568,8 @@
       editing = 1; wheel = 0; delay = 12; return}
     if (overEditor && !myNav.style.display && !overMedia) return
     let factor = 1 + (wheelUp ? wheel : -wheel) / 1500
-    if (['myType', 'myAlpha', 'myDate', 'mySize', 'myLength', 'mySearch'].includes(id)) {
+    if (id == 'mySearch') { searchWheel(wheelUp); delay = 90 }				// all pages of a letter, then the next letter
+    else if (['myType', 'myAlpha', 'myDate', 'mySize', 'myLength'].includes(id)) {
       if (wheelUp) filt++
       else if (filt) filt--								// filter
       if ((id == 'myAlpha' || id == 'mySearch') && filt > 26) filt = 26
@@ -717,6 +727,9 @@
     else if (!listView && title.matches(':hover')) overMedia = index
     else if (!overMedia && !playing) type = ''
     else overMedia = 0
+    if (!navPend && !playing) {								// hovered thumb's number beside the list size in the ribbon
+      const shown = overMedia ? overMedia + ' / ' + listSize : String(listSize)
+      if (myList.textContent != shown) myList.textContent = shown}
     mySpeed.innerHTML = mySkinny.innerHTML = null
     let currentRate = (overEditor && editingBlock?._voice?.src ? editingBlock?._rate : rate) || 1
     if (type) {
@@ -809,8 +822,8 @@
       title.style.width = listView ? '100%' : ''
       myInca.textContent = '...'
       myMask.style.pointerEvents = null
-      if (zoom > 1 && overMedia) myMask.style.opacity = 0.9
-      else myMask.style.opacity = 0}
+      if (zoom > 1 && overMedia) myMask.style.opacity = 0.9				// strong mask while over a popped thumb
+      else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.225 : 0}	// popped thumbs left out and mouse over none: 25% of it
     positionMedia(0)
     playerTimes()
     seekbar() }
@@ -1018,6 +1031,18 @@
     const ch = pnlSec.length == 1 && !primed && pnlSec
     mySearch.classList.toggle('letter', !!ch); mySearch.innerHTML = ch || '&#x1F50D;&#xFE0E;'}
 
+  function searchWheel(up) {								// wheel over the search letter: step through the letter's pages first
+    const sec = String.fromCharCode(filt + 65)
+    const pages = Math.ceil((pnl[sec]?.length || 0) / PANEL)
+    if (pnlSec == sec && pages > 1 && (up ? pnlPg + 1 < pages : pnlPg > 0)) { pnlPg += up ? 1 : -1; panelDraw(); return }
+    if (up) filt++
+    else if (filt) filt--
+    else return
+    if (filt > 26) filt = 26
+    filter('mySearch')
+    const s2 = String.fromCharCode(filt + 65)
+    if (!up && pnlSec == s2) { pnlPg = Math.max(0, Math.ceil((pnl[s2]?.length || 0) / PANEL) - 1); panelDraw() }}	// going back lands on the previous letter's last page
+
   function panelStep(d) {								// next or previous page, stops at section end
     const n = pnlPg + d
     if (n >= 0 && n * PANEL < (pnl[pnlSec] || []).length) { pnlPg = n; panelDraw() }}
@@ -1047,8 +1072,8 @@
     for (const n of lit.split(' ')) if (n) document.getElementById('my' + n)?.classList.add('on')}
 
 
-  let toastAt = { x: 24, y: 24 }
-  document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY }, {passive: true})
+  let toastAt = { x: 24, y: 24, moved: 0 }
+  document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY; toastAt.moved = 1 }, {passive: true})
 
   function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer: no background, red, Segoe UI, near the mouse
     let el = document.getElementById('incaToast')
@@ -1059,6 +1084,10 @@
     if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; return }
     el.textContent = message
     el.style.whiteSpace = message.length > 48 ? 'normal' : 'nowrap'
+    if (!toastAt.moved) {								// mouse not seen on this page yet (e.g. just reloaded after a move): bottom centre, never top left
+      el.style.left = '50%'; el.style.top = 'auto'; el.style.bottom = '12vh'; el.style.transform = 'translateX(-50%)'
+      el.style.opacity = '1'}
+    else {
     const x = Math.max(8, Math.min(innerWidth - 8, toastAt.x + 16))
     const y = Math.max(8, Math.min(innerHeight - 8, toastAt.y - 28))
     el.style.left = x + 'px'
@@ -1067,7 +1096,7 @@
     el.style.transform = 'none'
     el.style.opacity = '1'
     if (el.offsetWidth && x + el.offsetWidth > innerWidth - 8) el.style.left = Math.max(8, innerWidth - el.offsetWidth - 8) + 'px'
-    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'
+    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'}
     clearTimeout(toast._t)
     if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
     toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
@@ -1079,6 +1108,16 @@
     myInput.value = name
     myInput.style.color = 'red'
     if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
+  function pendingName(command, address) {					// name of the folder / playlist / search a Path or Search click is heading for
+    if (command != 'Path' && command != 'Search') return ''
+    const a = String(address || '')
+    const m = a.match(/^(music|fol|fav|subs|search)\|(\d+)$/)
+    const base = (v, ext) => { v = String(v || '').replace(/[\\\/]+$/, '').split(/[\\\/]/).pop(); return ext ? v.replace(/\.[^.]*$/, '') : v }
+    if (m) {
+      const d = myPanel.dataset, v = (d[m[1] == 'subs' ? 'sub' : m[1]] || '').split('|')[m[2] - 1]
+      return v ? base(v, m[1] != 'subs' && m[1] != 'search') : ''}
+    if (/[\\\/]/.test(a)) return base(a, /\.m3u$/i.test(a))
+    return ''}
   function navPendingClear() {
     if (!navPend) return
     navPend = 0
@@ -1110,6 +1149,7 @@
     if (incaBusy) return
     incaBusy = true
     more = 1
+    if (!selected) navPending(pendingName(command, address))
     try {
         if (select) {select += ','} else select = ''
         if (selected) select = selected
@@ -1131,6 +1171,7 @@
           const content = data.substring(data.indexOf('|') + 1)
           if (type == 'toast') toast(content)
           else if (type == 'job') lastJobId = content
+          else if (type == 'clear') { clearSelection(); if (content) toast(content) }	// move / copy changed nothing on this page: keep it, just drop the selection
           else if (type == 'edited') { toast('saved'); if (content.split('|').includes('reload')) location.reload() }
           else if (type == 'html') {
             const keep = index
@@ -1226,7 +1267,7 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t) }	// message from a Node file operation
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 1500) }	// message from a Node file operation
     watchPopup()
     if (ix && title) {								// eg. after switch thumbs/listview
       entry.classList.add('current')
@@ -1252,7 +1293,7 @@
     lastBlock = scroll
     const src = document.getElementById('dat' + index)?.getAttribute('data');
     if (editor.style.display === 'flex') editor.style.opacity = 1		// resume visible after Play()
-    if (!src || editor.style.display === 'flex') return
+    if (!src || editor.style.display === 'flex') { openAtTime = null; return }
     editor.style.display = 'flex'
     captions = captions ? captions : 2
     undo = []
@@ -1318,8 +1359,12 @@
     else start = defStart
     let x = cue+'|goto|'+start.toFixed(1)
     if (cue) inca('Goto', x, index)						// add goto cue to media
-    else {captions = 2; if (playing) {getSrt()} else Play()}}
+    else {captions = 2; if (playing) {openAtTime = myPlayer.currentTime; getSrt()} else Play()}}
 
+
+  function clearSelection() {
+    for (const x of String(selected).split(',')) { const el = x && document.getElementById('title' + x); if (el) el.style.outline = null }
+    selected = ''}
 
   function sel(i) {								// highlight selected media in html
     if (!i || !mouseDown || overTitle || (gesture && mouseDown == 3)) return
@@ -1529,6 +1574,11 @@ function openEditor(text) {
   overMedia = 0
   if (!lastBlock) lastBlock = parsed?.lastSelectedId || 1
   let first = blocks[lastBlock - 1] || blocks[0];
+  if (openAtTime != null) {								// last caption that starts at or before the playback time (else the first)
+    const t = openAtTime; openAtTime = null
+    let pick = blocks[0]
+    for (const b of blocks) if ((+b.dataset.start || 0) <= t + 0.05) pick = b
+    if (pick) { first = pick; lastBlock = +pick.dataset.num || lastBlock }}
   if (first.innerHTML == 'new caption') first.dataset.start = defStart
   else if (type == 'image') captions = 1
   activateBlock(first, userPlay)
@@ -2313,4 +2363,4 @@ function openEditor(text) {
 
   myPanel.addEventListener('mousedown', e => {						// top panel entry click
     const c = e.target.closest('c')
-    if (c) { if (!incaBusy && (c.dataset.c == 'Path' || c.dataset.c == 'Search')) navPending(c.textContent); inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k) }})
+    if (c) { inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k) }})
