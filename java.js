@@ -1072,6 +1072,20 @@
     if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
     toast._t = setTimeout(() => { el.style.opacity = '0' }, ms || 800)}
 
+  let navPend = 0
+  function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox and the list size counts up, both in red
+    if (!name || typeof myInput === 'undefined' || !myInput) return
+    navPend = 1
+    myInput.value = name
+    myInput.style.color = 'red'
+    if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
+  function navPendingClear() {
+    if (!navPend) return
+    navPend = 0
+    myInput.value = myInput.defaultValue
+    myInput.style.color = ''
+    if (typeof myList !== 'undefined' && myList) { myList.style.color = ''; myList.textContent = listSize }}
+
   function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
     if (watchPopup._on) return
     watchPopup._on = 1
@@ -1084,6 +1098,7 @@
         }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
+        if (navPend && j.sticky) { if (/^\d+$/.test(j.text) && typeof myList !== 'undefined' && myList) myList.textContent = j.text; return }	// scan count goes into the ribbon list size, not a popup
         if (j.text) toast(j.text, j.sticky ? 0 : 2000)
         else toast('')
       }).catch(() => {})}
@@ -1148,7 +1163,7 @@
             if (watch && mouseDown == 1) { window.navHold = () => { if (!longSent) apply(data) }; return }
             return apply(data)})
           .catch(err => { return null })
-          .finally(() => { incaBusy = false })}
+          .finally(() => { incaBusy = false; navPendingClear() })}
         finally {}}
 
 
@@ -1352,7 +1367,9 @@
             if (j.toast) toast(j.toast)
             else if (j.state === 'error') toast(j.error || 'failed')
             else { const el = document.getElementById('incaToast'); if (el) { clearTimeout(toast._t); el.style.opacity = '0' } }
-            if (reloadTo) inca('Reload', reloadTo, select)
+            if (reloadTo) {								// the job changed files: re-list (Ffmpeg: address 'force' = real rescan, even when shuffled); retry if another request is still in flight
+              const again = () => { if (incaBusy) setTimeout(again, 150); else inca('Reload', reloadTo, select, command == 'Ffmpeg' ? 'force' : '') }
+              again()}
           })
           .catch(() => setTimeout(poll, 800))
       }
@@ -2296,4 +2313,4 @@ function openEditor(text) {
 
   myPanel.addEventListener('mousedown', e => {						// top panel entry click
     const c = e.target.closest('c')
-    if (c) inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k)})
+    if (c) { if (!incaBusy && (c.dataset.c == 'Path' || c.dataset.c == 'Search')) navPending(c.textContent); inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k) }})

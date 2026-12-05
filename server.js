@@ -139,7 +139,11 @@ function startSearchShadow(msg, t0) {
 function sendReply(res, content, fromNode) {			// fromNode: X-Inca-Node so java.js can arm a long-click follow-up
     const h = {};
     if (fromNode) h['X-Inca-Node'] = '1';
-    const reply = String(content || '').replace(/^\uFEFF/, '');
+    let reply = String(content || '').replace(/^\uFEFF/, '');
+    if (reply.startsWith('toast|page out of date')) {		// never shown to the user (Keith); logged for diagnosis
+        try { trace('stale-page', '', 0, reply); } catch (e) {}
+        content = reply = '';
+    }
     if (popup && reply.startsWith('toast|')) popup.set(reply.slice(6), { ms: 2000 });
     if (!content.trim()) {
         res.writeHead(200, h);
