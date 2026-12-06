@@ -1126,7 +1126,7 @@
   countNote.finish = () => {								// page about to reload: carry the total; do not toast (or start a 1s fade) on this dying page — reload must not wait for the fade
     watchPopup._fast = 0
     const n = countNote._n
-    if (n >= 2) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
+    try { if (n >= 2) sessionStorage.setItem('incaCount', n); else sessionStorage.setItem('incaShowSize', '1') } catch (e) {}	// no live count yet (fast folder): the new page shows its own list size
     countNote._t0 = 0; clearTimeout(countNote._w)}
 
   function toastHide(el) {							// 1 s fade-out, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
@@ -1694,10 +1694,11 @@
       const saved = sessionStorage.getItem('incaSaved')
       let c = sessionStorage.getItem('incaCount')
       const t = sessionStorage.getItem('incaToast')
-      if (!c && !saved && !t && sessionStorage.getItem('incaNavName') && typeof myList !== 'undefined' && myList) {	// folder / playlist click: the load was too quick for a live count, so show the new list size
+      const want = sessionStorage.getItem('incaShowSize'); sessionStorage.removeItem('incaShowSize')
+      if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {	// folder / playlist click: the load was too quick for a live count, so show the new list size
         const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
         if (n >= 2) { sessionStorage.setItem('incaCount', n); c = String(n) } }
-      if (!saved && !c && !t) return
+      if (!saved && !c && !t && !sessionStorage.getItem('incaShowSize')) return
       showCarriedToast._done = 1
       if (saved) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 1500) }
       if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 1500) }
