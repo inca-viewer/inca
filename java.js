@@ -1113,7 +1113,7 @@
     if (!(n >= 2)) return
     countNote._n = n
     if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
-      toastHold(n, 4000); return }
+      toastHold(n, 2000); return }
     const wait = 200 - (Date.now() - countNote._t0)
     const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
     clearTimeout(countNote._w)
@@ -1141,23 +1141,26 @@
     clearTimeout(toast._t); clearTimeout(toast._c)
     if (el) { el.style.transition = 'none'; el.style.opacity = '0'; el.textContent = '' }}
 
-  function afterPageVisible(fn) {						// body pageIn is 0.8s: a residual hold must not start until the page is actually visible
+  function afterPageVisible(fn) {						// wait only while pageIn is still running — never add a 900ms tail once the page is already visible
     let done = 0
     const go = () => { if (done) return; done = 1; requestAnimationFrame(() => requestAnimationFrame(fn)) }
-    const name = (document.body && getComputedStyle(document.body).animationName) || ''
-    if (name && name !== 'none') {
-      document.body.addEventListener('animationend', go, { once: true })
-      setTimeout(go, 900) }							// just after the 0.8s pageIn, in case animationend already fired
+    const body = document.body
+    const running = (body && typeof body.getAnimations === 'function')
+      ? body.getAnimations().filter(a => a.playState === 'running' || a.playState === 'pending')
+      : []
+    if (running.length) {
+      Promise.all(running.map(a => a.finished.catch(() => {}))).then(go)
+      setTimeout(go, 1000) }							// safety only; go() is a no-op once the hold has started
     else go()}
 
-  function toastHold(message, ms) {						// residual / saved: full-opacity time starts after the page appears, then the 1s fade-out
+  function toastHold(message, ms) {						// residual / saved: 2s full opacity after the page is visible, then the 1s fade-out (3s total until gone)
     toast(message, 0)								// paint now; stay until the hold clock starts
     toast._carry = 1
     const el = document.getElementById('incaToast')
     afterPageVisible(() => {
       if (!toast._carry) return
       clearTimeout(toast._t)
-      toast._t = setTimeout(() => { toast._carry = 0; toastHide(el) }, ms || 4000)})}
+      toast._t = setTimeout(() => { toast._carry = 0; toastHide(el) }, ms || 2000)})}
 
   function goReload(msg, saved) {						// cancel the old popup, then reload; the new page shows only the residual stashed here
     popCancel()
@@ -1406,9 +1409,9 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 4000) }
-    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 4000) } } catch (e) {}
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 4000) }	// residual: 4 s full opacity after the page appears, then the 1 s fade-out
+    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 2000) }
+    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 2000) } } catch (e) {}
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 2000) }	// residual: 2 s full opacity after the page appears, then the 1 s fade-out (3 s total)
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
       if (navName) {
@@ -1664,7 +1667,7 @@
         cue = 0}}}
 
 
-  function savedNote(msg, ms) { toastHold(msg, ms || 4000) }						// save confirmation: 4 s full opacity after the page is visible, then the 1 s fade-out
+  function savedNote(msg, ms) { toastHold(msg, ms || 2000) }						// save confirmation: 2 s full opacity after the page is visible, then the 1 s fade-out (3 s total)
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
