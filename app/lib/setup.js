@@ -45,7 +45,7 @@ function folder(raw) {						// typed path -> 'D:\Media' (no trailing \), or null
     return null;
 }
 
-// fields: main, extra (one path per line), sb, amb, osk, wheel, auto (checkbox present = on), skip. -> { ok } | { errors }
+// fields: main, extra (one path per line), terms (one per line), sb, amb, osk, wheel, auto (checkbox present = on), skip. -> { ok } | { errors }
 function apply(f) {
     const fo = require('./fileops');
     if (!fo.iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
@@ -69,6 +69,7 @@ function apply(f) {
     } else if (fresh) Object.assign(vals, DEF);
     const w = (k, v) => fo.iniWrite('Settings', k, v);
     w('config', mergeConfig(s.config, vals));
+    if (list) { const t = []; for (const x of String(f.terms || '').split(/\r?\n/)) { const y = x.replace(/\|/g, '').trim(); if (y && !t.some(z => z.toLowerCase() === y.toLowerCase())) t.push(y); } w('Search', t.join('|')); }
     if (list) { const v = list.map(x => x + '\\').join('|'); w('searchFolders', v); w('indexFolders', v); }
     else if (fresh) { w('searchFolders', ''); w('indexFolders', ''); }
     if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, '');	// AHK IniRead gives "ERROR" for a missing key
@@ -92,6 +93,7 @@ function page(v, errors) {
         + row('main', 'Main media folder', 'Used for search and for indexing (thumbnails, durations). Type the full path, e.g. D:\\Media', `<input type="text" name="main" value="${esc(v.main)}" placeholder="D:\\Media" autofocus>`)
         + row('extra', 'More folders (optional)', 'One path per line.', `<textarea name="extra" rows="3">${esc(v.extra)}</textarea>`)
         + (v.differs ? `<p class="note">Note: your index folders are different (${esc(v.index)}). Saving sets search and index to the folders above.</p>` : '')
+        + row('terms', 'Search terms (optional)', 'Words you search for often, one per line. They show in the search list.', `<textarea name="terms" rows="4">${esc(v.terms)}</textarea>`)
         + '<h2>2. Options</h2>'
         + row('sb', 'Status Bar', 'Where the clock and volume sit across the screen, as a percent from the left (0-100).', `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`)
         + row('amb', 'Ambiance', 'Darkens the desktop around the browser and tucks the window to the top. 0 = off, 255 = black.', `<input type="number" name="amb" min="0" max="999" value="${esc(v.vals.Ambiance)}">`)
@@ -106,9 +108,9 @@ function page(v, errors) {
 function view(fields) {
     const s = R.loadSettings(), vals = current(s), first = !has(SETTINGS) || /(^|\|)firstRun\/1(\||$)/i.test(s.config || '');
     const parts = String(s.searchFolders || '').split('|').filter(Boolean).map(x => x.replace(/\\+$/, ''));
-    const v = { vals, first, main: parts[0] || '', extra: parts.slice(1).join('\n'), index: s.indexFolders || '',
+    const v = { vals, first, main: parts[0] || '', extra: parts.slice(1).join('\n'), index: s.indexFolders || '', terms: String(s.search || '').split('|').filter(Boolean).join('\n'),
         differs: !!s.indexFolders && s.indexFolders !== s.searchFolders };
-    if (fields) { Object.assign(v, { main: fields.main || '', extra: fields.extra || '' });
+    if (fields) { Object.assign(v, { main: fields.main || '', extra: fields.extra || '', terms: fields.terms || '' });
         vals['Status Bar'] = fields.sb ?? vals['Status Bar']; vals.Ambiance = fields.amb ?? vals.Ambiance;
         for (const [k, n] of [['osk', 'osk'], ['WheelDir', 'wheel'], ['AutoIndex', 'auto']]) vals[k] = fields[n] ? '1' : '0'; }
     return v;
