@@ -1089,7 +1089,7 @@
       t.id = 'incaToast'
       t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis'
       box.append(t)
-      (document.documentElement || document.body).appendChild(box)			// not on body: body stays opacity 0 until onload (images), which hid the residual for ~1.5s or left it on the old page
+      ;(document.documentElement || document.body).appendChild(box)			// not on body: body stays opacity 0 until onload (images), which hid the residual for ~1.5s or left it on the old page
       if (typeof mySelected !== 'undefined' && mySelected) box.prepend(mySelected)}		// the selected count lives in the same place
     popPlace(box)
     return box}
