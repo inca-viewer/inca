@@ -681,7 +681,8 @@
     CoordMode, Mouse, Screen
     Gui, background:+lastfound -Caption +ToolWindow -DPIScale
     Gui, background:Color, Black
-    Gui, background:Show, x0 y0 w%A_ScreenWidth% h%A_ScreenHeight% NA
+    h := A_ScreenHeight - 1						; not exactly screen-sized: Windows treats an exact full-screen window as a fullscreen app and locks the taskbar on first launch
+    Gui, background:Show, x0 y0 w%A_ScreenWidth% h%h% NA
     WinSet, Transparent, 0
     WinSet, ExStyle, +0x20
     WinSet, Bottom							; keep the black mask behind the browser Node already opened
@@ -894,14 +895,6 @@
     }
 
 
-  TaskbarTop:								; first launch only: taskbar stays blocked until focus leaves the browser and comes back (Keith: click desktop, then browser), so do that once
-    IfWinExist, ahk_group Browsers
-      {
-      WinActivate, ahk_class Progman					; the desktop
-      Sleep, 120
-      WinActivate, ahk_group Browsers
-      }
-    return
 
 
   SlowTimer:								; every half second
@@ -940,7 +933,6 @@
       {
       maskFixed := 1
       WinActivate, ahk_group Browsers			; startup: browser opened by Node is not foreground yet
-      SetTimer, TaskbarTop, -1200			; the oversized browser makes Explorer drop the taskbar from topmost: put it back
       }
     if (incaTab && !fullscreen)
       {
