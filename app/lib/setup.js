@@ -78,7 +78,7 @@ function apply(f) {
 const STYLE = 'body{background:#0b0b0b;color:#826858;font:16px "Segoe UI",system-ui,sans-serif;margin:0;display:flex;justify-content:center}'
     + 'main{max-width:660px;padding:2em 1.2em 4em}h1{color:pink;font-weight:600;margin:.2em 0}h2{color:pink;font-size:1.05em;margin:1.8em 0 .4em}'
     + 'p,label small{color:#826858;font-size:.9em}input[type=text],input[type=number],textarea{background:#161616;border:1px solid #2b2824;color:#d8c8c0;'
-    + 'padding:.6em;width:100%;box-sizing:border-box;font:inherit;border-radius:4px}input[type=number]{width:6em}'
+    + 'padding:.35em .5em;width:100%;box-sizing:border-box;font:inherit;border-radius:4px;display:block;margin:.3em 0}input[type=number]{width:5em!important;max-width:5em}input[type=checkbox]{width:auto;margin:.3em .4em .3em 0}'
     + '.row{margin:.9em 0}.row label{display:block;color:#b8a090}.err{color:#e55;margin:.3em 0}.note{color:#b8a090}'
     + 'button{background:#1c1c1c;color:pink;border:1px solid #3a2f30;padding:.6em 1.4em;font:inherit;border-radius:4px;cursor:pointer;margin-right:.6em}button:hover{background:#2a1f21}';
 
