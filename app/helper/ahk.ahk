@@ -326,7 +326,11 @@
         ClipBoard =
         ClipWait, 0.5
         if InStr(Clipboard, "https://youtu")
-          NodeAsk("yt-dlp", ClipBoard)				; Phase 9: always Node
+          {
+          yt := NodeAsk("yt-dlp", ClipBoard)				; Phase 9: always Node
+          if InStr(yt, "toast|")
+            PopUp(SubStr(yt, InStr(yt, "|") + 1), 1500, 0, 0)		; downloading / failed (over any tab)
+          }
         ClipBoard := clp
         }
       return
@@ -360,6 +364,7 @@
       value :=
       selected :=
       reload := 3
+      PopUp(address, 1500, 0, 0)					; show the term at once (works over any tab; page toast cannot)
       ShowPage()							; highlight-search still goes through ShowPage (ported later)
       }
     else IfWinExist, ahk_class OSKMainClass
@@ -383,6 +388,30 @@
         }
       }
     }
+
+
+  PopUp(message, time, x, y)					; helper-only: search term / yt-dlp over any tab (page toasts stay in java.js)
+    {
+    MouseGetPos, xp, yp
+    yp -= 132
+    xp -= 99
+    if (x || y)
+      xp := A_ScreenWidth * x, yp :=  A_ScreenHeight * y
+    Gui PopUp:Destroy
+    Gui PopUp:+lastfound +AlwaysOnTop -Caption +ToolWindow
+    Gui PopUp:Color, Black
+    Gui PopUp:Font, s16 cRed, Segoe UI
+    Gui PopUp:Add, Text,, %message%
+    Gui PopUp:Show, x%xp% y%yp% NA
+    WinSet, TransColor, 0 255
+    if (time <= 0)
+      time := 1500
+    SetTimer, PopUpHide, % -time
+    }
+
+  PopUpHide:
+    Gui PopUp:Cancel
+    return
 
 
   CutCopyPaste()							; text only: Node handles selected media (cut, copy, paste of files)

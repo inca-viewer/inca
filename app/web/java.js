@@ -2469,19 +2469,13 @@ function openEditor(text) {
     inp.style.left = xPos+'px'
     inp.style.top  = yPos+'px'
     document.body.appendChild(inp)
-    placeCloneOsk(inp)								// in-page OSK ready under the input at once
-    oskSend('open', screenBelow(inp), d => {					// Windows osk.exe, if Setting("osk"): move it below the input
-      if (!document.getElementById('myVoiceInput')) return
-      if (/^osk\|(on|already)/.test(d)) {
-        if (/^osk\|on/.test(d)) newClone._opened = 1
-        closeOsk()								// only one keyboard
-        newClone._madeOsk = 0
-        const r = inp.getBoundingClientRect(), band = Math.min(420, Math.max(260, innerHeight * 0.38))
-        if (r.bottom > innerHeight - band) inp.style.top = Math.max(8, innerHeight - band - r.height) + 'px'
-        inp.focus(); inp.select()}})
+    placeCloneOsk(inp)								// in-page Inca OSK only (Windows osk.exe steals focus and dismisses it)
+    oskSend('close')								// close leftover osk.exe so it cannot steal focus
+    newClone._opened = 0
     inp.onblur = () => setTimeout(() => {
       if (inp._done || document.activeElement === inp) return
-      if (document.getElementById('osk')?.contains(document.activeElement) || document.getElementById('osk')?.contains(document.elementFromPoint(xPos, yPos))) return
+      const kb = document.getElementById('osk')
+      if (kb && (kb.contains(document.activeElement) || kb.matches(':hover'))) return
       closeCloneInput(inp)}, 200)
     inp.onkeydown = e => { 
       if (e.key == 'F24' || e.key == 'Escape') { e.preventDefault(); closeCloneInput(inp); return }
