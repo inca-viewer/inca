@@ -23,49 +23,25 @@
   #MaxHotkeysPerInterval 999			; allow fast spinning wheel
   SetWorkingDir, %A_ScriptDir%\..\..		; inca root (this script / inca.exe lives in inca\app\helper)
 
-  Global profile				; base user folder
-  Global sortList				; eg. by date, size, alpha
-  Global toggles				; eg. reverse
   Global config					; program settings
-  Global fol					; folder list
-  Global fav					; favorite playlists
-  Global music					; music playlists
-  Global search					; list of search words
-  Global searchFolders				; default search locations
-  Global indexFolders				; default search locations
-  Global searchPath				; current search paths
   Global inca					; inca root folder
   Global incaData				; inca\data (user data, logs)
-  Global selected :=""				; selected files from web page
-  Global searchTerm				; eg. all files with 'japan' in name
-  Global subfolders
-  Global folder					; current folder name, no path
-  Global path					; current folder path
   Global incaTab				; browser tab title/folder only when tab open and active
   Global volume
-  Global sort					; eg by date, dur, shuffle, size, alpha, ext...
-  Global filt := 0				; secondary search filter eg. date, duration, Alpha letter
   Global click					; mouse click type
   Global lastClick
   Global gesture
   Global timer					; click down timer
-  Global listView := 0				; list or thumb view
-  Global playlist				; playlist - full path
   Global xRef					; current mouse position
   Global yRef
   Global command				; java message commands to this program
   Global value					; message 1st value (selected is 2nd value)
   Global address				; message 3rd value (can be extended eg. ,,,)
-  Global reload := 2
-  Global browser				; current browser
   Global longClick
   Global fullscreen
-  Global index = 0				; scroll to index
-  Global defPause = 0				; default pause
   Global ctime					; last current time
   Global server := "http://localhost:3000/"
   Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
-  Global nodeList					; list rebuild asked of Node: 2 or 3
   Global ahkOut					; reply to Node for the message Messages() is running (was out.txt)
 
 
@@ -179,15 +155,6 @@
     }
 
 
-  ProcessMessage()							; messages from java/browser html
-    {
-    if (command == "CutCopyPaste")
-      CutCopyPaste()
-    else if (command == "Osk")
-      OskCmd()
-    }
-
-
   GetBrowser()
     {
     incaTab := ""
@@ -200,78 +167,23 @@
       title := RegExReplace(title, "[\s\-\x{2013}\x{2014}]+$", "")
       if RegExMatch(title, "^Inca - \s*(.+)$", m)
         incaTab := Trim(m1)
-      if (folder != incaTab && incaTab != "")
-        {
-        subfolders := ""
-        folder := incaTab
-        GetTabSettings(1)
-        }
       }
     return incaTab
     }
 
 
-  Messages(input)							; check for messages from browser
+  Messages(input)							; AhkLink from Node: "#command#value#selected#address" - only CutCopyPaste (text) and Osk are left here
     {
-    selected =
-    command =
-    value =
-    address =
-    reload =
-    ptr := 1
-    index := 0
-    serverTimout := A_TickCount
-    if incaTab								; Node rendered this tab (filt in header) - reload its settings
-      {
-      FileReadLine, line, %incaData%\html\%incaTab%.htm, 1
-      if InStr(line, "|filt=")
-        {
-        folder := incaTab
-        subfolders := ""
-        GetTabSettings(1)
-        }
-      }
-    array := StrSplit(input,"#")
-; tooltip %input%, 100							; for debug
-    Loop % array.MaxIndex()/4
-      {
-      command := array[ptr+=1]
-      value := array[ptr+=1]
-      StringReplace, value, value, % Chr(0x1D307), #, All		; re insert # char
-      selected := array[ptr+=1]
-      address := array[ptr+=1]
-      if (command=="Path" || command=="Search" || InStr(sortList, command))	; get top menu panel path
-        {
-        x := StrSplit(address,"|").2					; ptr from html top panel entry
-        y := StrSplit(address,"|").1
-        if (x && y == "subs")
-          address := StrSplit(subfolders,"|")[x]			; uses ptr to get folder address
-        else if (x && y == "fol")
-          address := StrSplit(fol,"|")[x]
-        else if (x && y == "fav")
-          address := StrSplit(fav,"|")[x]
-        else if (x && y == "music")
-          address := StrSplit(music,"|")[x]
-        else if (x && y == "search")
-          address := StrSplit(search,"|")[x]
-        if (lastClick == "RButton")					; RClick click over panel
-          return
-        }
-      if !command
-        continue
-      else ProcessMessage()
-      }
-    if (reload == 2)
-      nodeList := 2
-    else if (reload == 3)
-      nodeList := 3
-    if reload
-      ShowPage()
-    longClick =
-    if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited" && command != "Osk")	; these return data
-      {
-      AhkReply("done")						; the rest are commands, so allow server to close
-      }
+    array := StrSplit(input, "#")
+    command := array[2]
+    value := array[3]
+    address := array[5]
+    if (command == "CutCopyPaste")
+      CutCopyPaste()
+    else if (command == "Osk")
+      OskCmd()
+    if (command != "Osk")
+      AhkReply("done")						; OskCmd answers for itself
     }
 
 
@@ -360,12 +272,8 @@
       if (command == "cancelFind" || StrLen(address) < 3)
         return
       click =
-      command := "SearchBox"
-      value :=
-      selected :=
-      reload := 3
       PopUp(address, 1500, 0, 0)					; show the term at once (works over any tab; page toast cannot)
-      ShowPage()							; highlight-search still goes through ShowPage (ported later)
+      SearchNode(address)
       }
     else IfWinExist, ahk_class OSKMainClass
       return
@@ -414,6 +322,20 @@
     return
 
 
+  SearchNode(term)							; highlight-search: same POST as the page's search box (#SearchBox), then open the result tab
+    {
+    reply := NodePost("#SearchBox###" . term, incaTab ? incaTab : "Downloads", 1, 1)
+    if (SubStr(reply, 1, 5) != "open|")
+      return
+    tab := SubStr(reply, 6)
+    htm = %server%%inca%\cache\html\%tab%.htm
+    StringReplace, htm, htm, \,/, All
+    run, %htm%
+    sleep 200
+    WinActivate, ahk_group Browsers
+    }
+
+
   CutCopyPaste()							; text only: Node handles selected media (cut, copy, paste of files)
     {
     if (value == "myCut")
@@ -430,69 +352,6 @@
       }
     if (value == "myPaste")
       send, ^v
-    }
-
-
-  GetTabSettings(all)							; from line 1 of .htm cache file
-    {
-    listView  := 0
-    filt      := 0
-    toggles   :=
-    defPause  := 0
-    sort      := "Shuffle"
-    if (command == "SearchBox")
-      sort := "Length"
-    if playlist
-      sort := "Playlist"
-    FileReadLine, line, %incaData%\html\%folder%.htm, 1
-    if (line && InStr(line, "<!--"))
-      {
-      line := RegExReplace(line, "^<!--\s*|\s*-->$", "")
-      Loop, Parse, line, |
-        {
-        if RegExMatch(A_LoopField, "^\s*(\w+)=(.*)$", m)
-          {
-          key := m1
-          val := m2
-          lastKey := key
-          if (key = "sort")
-            sort := val
-          else if (key = "toggles")
-            toggles := val
-          else if (key = "listView")
-            listView := val
-          else if (key = "defPause")
-            defPause := val
-          else if (key = "filt")					; only Node pages have filt
-            filt := val
-          else if (all)
-            {
-            if (key = "path" || key = "playlist" || key = "searchPath" || key = "subfolders")
-              val := StrReplace(val, "/", "\")
-            if (key = "playlist")
-              playlist := val
-            else if (key = "path")
-              path := val
-            else if (key = "searchPath")
-              searchPath := val
-            else if (key = "searchTerm")
-              {
-              searchTerm := val
-              if searchTerm
-                folder := searchTerm
-              }
-            else if (key = "subfolders")
-              subfolders := val
-            }
-          }
-        else if (all && lastKey = "searchPath")				; path list has | in it
-          searchPath .= "|" . StrReplace(A_LoopField, "/", "\")
-        else if (all && lastKey = "subfolders")
-          subfolders .= "|" . StrReplace(A_LoopField, "/", "\")
-        }
-      }
-    else if RegExMatch(path, "i)music|books|audio|text|pdf")
-      listView := 1
     }
 
 
@@ -565,25 +424,12 @@
     {
     Global
     SplitPath, A_ScriptDir,, appDir					; inca\app\helper -> inca\app
-    SplitPath, appDir,, inca						; -> inca root (fav, music, inca.vbs)
-    incaData := inca . "\data"						; user data (was cache\), logs
-    EnvGet, profile, UserProfile
-    sortList = Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist
+    SplitPath, appDir,, inca						; -> inca root
+    incaData := inca . "\data"						; logs
     iniFile = %inca%\settings.ini
     IfNotExist, %iniFile%
       iniFile = %inca%\ini.ini
     IniRead,config,%iniFile%,Settings,config
-    IniRead,searchFolders,%iniFile%,Settings,searchFolders
-    IniRead,indexFolders,%iniFile%,Settings,indexFolders
-    IniRead,fol,%iniFile%,Settings,Fol
-    IniRead,search,%iniFile%,Settings,Search
-    IniRead,fav,%iniFile%,Settings,Fav
-    IniRead,music,%iniFile%,Settings,Music
-    StringReplace, fav, fav, |, |%inca%\, All
-    fav = %inca%\%fav%
-    StringReplace, music, music, |, |%inca%\, All
-    music = %inca%\%music%
-    fol = %profile%\Pictures\|%profile%\Downloads\|%fol%
     }
 
 
@@ -757,46 +603,6 @@
   AhkReply(text)								; what Messages() answers: replaces the old FileDelete + FileAppend out.txt
     {
     ahkOut := text
-    }
-
-
-  ShowPage()								; POST to Node, then open or refresh the result tab (Find / AhkLink; no title-wait)
-    {
-    if !nodeList
-      nodeList := reload ? reload : 1
-    nav := ((command == "Path" || command == "Search" || command == "SearchBox") && !selected)
-    if nav								; new folder / search (Find)
-      {
-      msg := "#" . command . "#" . value . "#" . selected . "#" . address
-      fld := incaTab ? incaTab : "Downloads"
-      }
-    else								; same tab again (file ops, Join, Ffmpeg)
-      {
-      msg := "#Rerender#" . nodeList . "##" . index
-      fld := folder ? folder : "Downloads"
-      }
-    nodeList :=
-    reply := NodePost(msg, fld, longClick, nav && command != "Path")
-    if (SubStr(reply, 1, 5) != "open|")
-      return
-    folder := SubStr(reply, 6)
-    htm = %server%%inca%\cache\html\%folder%.htm
-    StringReplace, htm, htm, \,/, All
-    ahkOut := ""
-    if (!incaTab || !WinExist("ahk_group Browsers") || command == "SearchBox")
-      {
-      run, %htm%
-      sleep 200
-      WinActivate, ahk_group Browsers
-      }
-    else IfWinActive, ahk_group Browsers
-      {
-      if (incaTab == folder)
-        send {F5}
-      else AhkReply("address|" . htm)
-      }
-    incaTab := folder
-    lastClick =
     }
 
 
