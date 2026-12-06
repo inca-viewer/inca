@@ -238,7 +238,8 @@
     if (crop && cropSend()) { longClick = gesture = mouseDown = 0; return }
     if (!longClick) clickEvent(e)
     if (window.navHold) { window.navHold(); window.navHold = null }		// apply a short Path/Search that returned while still held
-    longClick = wheel = gesture = mouseDown = 0}
+    longClick = wheel = gesture = mouseDown = 0
+    reloadIfHeld()}
 
 
   function keyDown(e) {									// keyboard events
@@ -1105,7 +1106,7 @@
     if (!(n >= 2)) return
     countNote._n = n
     if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
-      toast(n, 800); return }
+      toast(n, 2000); return }
     const wait = 200 - (Date.now() - countNote._t0)
     const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
     clearTimeout(countNote._w)
@@ -1114,14 +1115,13 @@
   countNote.start = () => {								// a list is being rebuilt: poll /popup quickly, hold the first paint
     countNote._t0 = Date.now(); countNote._n = 0; countNote._shown = 0
     clearTimeout(countNote._w); watchPopup._fast = 1}
-  countNote.finish = () => {								// page about to reload: if we never painted a running count, carry the real total to the next page
+  countNote.finish = () => {								// page about to reload: carry the total; do not toast (or start a 1s fade) on this dying page — reload must not wait for the fade
     watchPopup._fast = 0
-    const n = countNote._n; const shown = countNote._shown
-    if (n >= 2 && !shown) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
-    if (n >= 2) countNote(n, 1)
+    const n = countNote._n
+    if (n >= 2) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
     countNote._t0 = 0; clearTimeout(countNote._w)}
 
-  function toastHide(el) {							// 1 s fade-out; text stays until the fade has finished so a reload or a short timer cannot snap it away
+  function toastHide(el) {							// 1 s fade-out; the text is cleared after 1 s (the reload path does not wait for this)
     el.style.transition = 'opacity 1s'
     el.style.opacity = '0'
     clearTimeout(toast._c)
@@ -1203,14 +1203,38 @@
     poll()}
 
 
+  function litFilter(command) {						// optimistic ribbon state, so Shuffle / sort / type / toggles react on the click, not after the reload
+    if (typeof myRibbon2 === 'undefined' || !myRibbon2) return
+    const el = document.getElementById(command == 'Recurse' ? 'mySub' : 'my' + command)
+    if (/^(Shuffle|Alpha|Length|Date|Size|Type|Playlist)$/.test(command)) {
+      for (const a of myRibbon2.querySelectorAll('a.sorted')) a.classList.remove('sorted')
+      if (el) el.classList.add('sorted')}
+    else if (/^(Reverse|Recurse|Video|Image|Audio|Fav)$/.test(command) && el) el.classList.toggle('on')}
+
+  function reloadShouldHold() {						// only when a media is actually open or being opened — not because a filter's onmousedown is still down
+    if (playing || editing || (typeof editor !== 'undefined' && editor && editor.style.display === 'flex')) return true
+    return !!(mouseDown && clickMedia)}					// mousedown on a thumb (opening it), not on the ribbon
+
+  function holdReload(content) {
+    window._incaReloadLater = content || 1
+    clearTimeout(holdReload._t)
+    holdReload._t = setTimeout(() => reloadIfHeld(), 1500)}		// fallback if nothing opened
+
+  function reloadIfHeld() {
+    if (!window._incaReloadLater || reloadShouldHold()) return
+    const m = window._incaReloadLater; window._incaReloadLater = 0
+    clearTimeout(holdReload._t)
+    window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload()}
+
   function inca(command,value,select,address) {						// server messaging to inca.ahk
     if (incaBusy) return
     incaBusy = true
     more = 1
     if (!selected) navPending(pendingName(command, address))
     if (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
-        || (command == 'Reload' && (address === 'force' || value == 2 || value == 3)))
+        || (command == 'Reload' && (address === 'force' || value == 2 || value == 3))) {
       countNote.start()							// poll fast; don't flash 0 — the count appears once it is meaningful, or after 200 ms
+      litFilter(command)}							// paint the filter at once so a click is never a dead wait before the page reloads
     try {
         if (select) {select += ','} else select = ''
         if (selected) select = selected
@@ -1252,10 +1276,7 @@
             else window.location.href = content}
           else if (type == 'reload') {
             countNote.finish()
-            if (playing || editing || mouseDown || (editor && editor.style.display === 'flex')) {
-              window._incaReloadLater = content || 1
-              setTimeout(() => { if (window._incaReloadLater && !playing && !editing && !mouseDown && editor.style.display !== 'flex') { const m = window._incaReloadLater; window._incaReloadLater = 0; window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload() } }, 1500)
-              return content }	// a background re-list (window came back to Downloads) answers while a media is opening / open: never reload under the editor, do it after it closes
+            if (reloadShouldHold()) { holdReload(content); return content }	// a background re-list while a media is opening / open: never reload under the editor
             window._incaNavGo = 1; if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
           else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
             window._incaNavGo = 1
@@ -1340,9 +1361,9 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved') }
-    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 800) } } catch (e) {}
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 1500) }	// message from a Node file operation
+    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 2000) }
+    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 2000) } } catch (e) {}
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 2000) }	// message from a Node file operation: 2 s hold, then the 1 s fade-out
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
       if (navName) {

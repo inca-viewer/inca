@@ -560,6 +560,21 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             'Cache-Control': 'no-cache, no-store',
             'Content-Disposition': 'inline'
         };
+        // java.js / css.css: allow revalidation (ETag) so a sort reload can reuse them the way a folder Path navigation does.
+        // The .htm stays no-store so the new list is always fetched. no-store on the scripts made every Shuffle/Date
+        // location.reload() re-download ~150 KB, a fixed lag even for a 2-item folder; Path felt instant because it
+        // is address| (new URL, scripts often already in memory) not location.reload().
+        if (ext === '.js' || ext === '.css') {
+            const origin = ext === '.js' ? requestOrigin(req) : '';
+            const etag = '"' + Math.round(stats.mtimeMs) + '-' + stats.size + (origin ? '-' + origin : '') + '"';
+            headers['Cache-Control'] = 'private, max-age=0, must-revalidate';
+            headers['ETag'] = etag;
+            if (req.headers['if-none-match'] === etag) {
+                res.writeHead(304, headers);
+                res.end();
+                return;
+            }
+        }
 
         if (ext === '.html' || ext === '.htm') {
             headers['Content-Type'] = 'text/html';
