@@ -1104,6 +1104,8 @@
     msg = String(msg ?? '')
     const clip = s => s.length <= 16 ? s : s.slice(0, 15) + '…'
     if (/^NOT saved|^page out of date/.test(msg)) return msg
+    const m = msg.match(/^((?:\d+(?: of \d+)? - )?[a-z][a-z ]*? - )(.+)$/)	// "3 of 9 - indexing - " then the name; a title with its own " - " is still clipped
+    if (m) return m[1] + clip(m[2])
     const i = msg.lastIndexOf(' - ')
     if (i >= 0) return msg.slice(0, i + 3) + clip(msg.slice(i + 3))
     if (/[\\/]/.test(msg) || /\.[a-z0-9]{2,4}$/i.test(msg)) return clip(msg.replace(/^.*[\\/]/, ''))
