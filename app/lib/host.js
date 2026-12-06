@@ -85,6 +85,12 @@ async function startPage(nav) {
 }
 
 async function openStart(nav) {
+    if (require('./setup').needsSetup()) {				// first run (no settings.ini) or firstRun/1: the setup page comes first
+        const url = 'http://127.0.0.1:3000/setup';
+        log('setup-page', url);
+        if (!noBrowser) platform.openUrl(url);
+        return url;
+    }
     const st = await ensureStart(nav);
     if (!st) return null;
     const url = startUrl(st.folder, 'http://127.0.0.1:3000');	// listen address: localhost may be IPv6 (::1) and miss the server

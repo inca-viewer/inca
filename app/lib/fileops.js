@@ -375,15 +375,8 @@ let chain = Promise.resolve();
 function serial(fn) { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; }
 
 const handlers = {
-    // ProcessMessage L257: config Mute/<value>, IniWrite. No reply text, no reload.
-    async Mute(msg) {
-        if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
-        return serial(async () => {
-            const config = R.loadSettings().config;
-            iniWrite('Settings', 'config', String(config).replace(/Mute\/[^|]*/g, () => 'Mute/' + msg.value));
-            return 'done';
-        });
-    },
+    // Mute is remembered by the page (localStorage incaMute), not settings.ini. Kept so a page that is still open does not get a toast.
+    async Mute() { return 'done'; },
 
     // Add() L675: title-case the term, add to Search list (sorted, unique), page again (reload 1)
     async Add(msg) {
@@ -507,4 +500,4 @@ const handlers = {
 
 const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste'];	// Phase 6 strip: on regardless of node-cmds.txt
 
-module.exports = { handlers, ALWAYS, pathSelected, allFav, iniWrite, moveFiles, _clipboard: clipboard, LONG_WAIT };
+module.exports = { handlers, ALWAYS, pathSelected, allFav, iniWrite, iniWritable, moveFiles, _clipboard: clipboard, LONG_WAIT };

@@ -309,9 +309,10 @@
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
     if (id == 'myInca') { inca('Settings'); return }
+    if (id == 'mySetup') { window.open(server + 'setup'); return }
     if (id == 'myFavorite') { addFavorite(); return }
     if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
-    if (id == 'myMute' || id == 'myMute2' || id == 'edPause') { defMute ^= 1; inca('Mute', defMute); myVoice.muted = myPlayer.muted = defMute; return }
+    if (id == 'myMute' || id == 'myMute2' || id == 'edPause') { defMute ^= 1; localStorage.setItem('incaMute', defMute); myVoice.muted = myPlayer.muted = defMute; return }
     if (id == 'myPause' || id == 'myPause2') { defPause ^= 1; inca('Pause',defPause); syncPlay ^= 1; return }
     if (id == 'myPitch' || id == 'myPitch2') { setPitch(pitch ^= 1); return }
     if (id == 'mySpeed' || id == 'mySpeed2') { updateCue('rate',1); return }
@@ -1411,7 +1412,7 @@
 
   function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {		// import globals from inca.exe
     folder = fo; filt = fi; wheelDir = wd; defPause = pa; listView = lv; selected = se; playlist = pl; listSize = ls
-    defMute = (mu == 'yes') ? 1 : 0
+    defMute = +localStorage.getItem('incaMute') || 0				// remembered here (was settings.ini)
     settings = JSON.parse(localStorage.getItem(folder) || '{}')
     settings.pageWidth = localStorage.getItem('pageWidth') || '720'
     settings.pageWidth = (isNaN(settings.pageWidth) || settings.pageWidth > innerWidth) ? '720' : settings.pageWidth

@@ -223,6 +223,7 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(405); res.end(); return;
         }
         if (ai.route(req, res)) return;				// Phase 12: /ai/answer (in-page Yes / No)
+        if (require('./lib/setup').route(req, res, nav)) return;	// Batch 8: /setup (first run + settings)
         if (lifecycle.route(req, res, server)) return;			// Phase 7b: /yt-dlp, /quit (switches YtDlp, Quit)
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
