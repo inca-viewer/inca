@@ -1,5 +1,6 @@
 
 
+  const VIEW_MIN = 8, VIEW_MAX = 300, WIDTH_MIN = 100, ZOOM_MAX = 8		// wheel-driven sizes stop here (clamped, never counted past)
   let wheel = 0								// wheel count
   let wheelDir = 0		 					// wheel direction
   let index = 1								// thumb index (e.g. thumb14)
@@ -592,7 +593,7 @@
       if (wheelUp) {skinny -= 0.01} else skinny += 0.01
       updateCue('skinny',skinny); delay = 80}
     else if (id.includes('thumb') && overMedia && mouseDown && zoom > 1) {		// zoom thumb
-      if (wheelUp) zoom *= factor
+      if (wheelUp) zoom = Math.min(ZOOM_MAX, zoom * factor)				// clamped, so reversing at the top end answers at once
       else if (zoom > 1.04) zoom *= factor
       else {zoom = 1; delay = 100; closePic(); delay = 4444; return}
       thumb.style.pop = zoom
@@ -601,25 +602,25 @@
       delay = 8}
     else if (id == 'myThumbs' || (!playing && mouseDown)) { 				// zoom all thumbs
       let z = wheel/1500
-      let view = settings.view
-      if (view < 300 && wheelUp) view *= 1+z
-      else if (!wheelUp) view /= 1+z
-      if (view < 8) view = 8
-      settings.view = String(view)
-      const anchor = zoomAnchor()
-      setThumbSize()
-      localStorage.setItem(folder, JSON.stringify(settings))
-      Param(); thumb.load()
-      thumb.parentElement.style.opacity = thumb.style.opacity = 1
-      zoomKeep(anchor)
+      const was = +settings.view || VIEW_MIN
+      const view = Math.max(VIEW_MIN, Math.min(VIEW_MAX, wheelUp ? was * (1+z) : was / (1+z)))	// the stored size never leaves min..max, so no dead zone at either end
+      if (view != was) {
+        settings.view = String(view)
+        const anchor = zoomAnchor()
+        setThumbSize()
+        localStorage.setItem(folder, JSON.stringify(settings))
+        Param(); thumb.load()
+        thumb.parentElement.style.opacity = thumb.style.opacity = 1
+        zoomKeep(anchor)}
       delay = 9}
     else if (id == 'myWidth' && !playing) {						// page width
-      let x = 1*myView.style.width.slice(0,-2); let z = wheel/2000
-      if (wheelUp) x *= 1+z
-      else if (!wheelUp && x / 1+z > 100) x /= 1+z
-      if (x > innerWidth-20) x = innerWidth - 20
-      myView.style.width = x.toFixed(2)+'px'
-      localStorage.setItem('pageWidth', String(x))
+      const was = myView.offsetWidth || parseFloat(myView.style.width) || 720		// the width on screen (min-content keeps it from going under the thumbs), so the count never runs past what is visible
+      let x = Math.max(WIDTH_MIN, Math.min(innerWidth - 20, wheelUp ? was * (1+wheel/2000) : was / (1+wheel/2000)))
+      if (Math.abs(x - was) > 0.01) {
+        myView.style.width = x.toFixed(2)+'px'
+        x = Math.max(x, myView.offsetWidth)						// stopped by min-content: store what is shown, not the smaller request
+        myView.style.width = x.toFixed(2)+'px'
+        localStorage.setItem('pageWidth', String(x))}
       delay = 8}
     else if (id == 'mySelect' && !captions) {
       mouseDown = longClick = lastClick = 0
@@ -1418,7 +1419,7 @@
     settings = JSON.parse(localStorage.getItem(folder) || '{}')
     settings.pageWidth = localStorage.getItem('pageWidth') || '720'
     settings.pageWidth = (isNaN(settings.pageWidth) || settings.pageWidth > innerWidth) ? '720' : settings.pageWidth
-    settings.view = (isNaN(settings.view) || settings.view < 6 || settings.view > 300) ? '10' : settings.view
+    settings.view = isNaN(settings.view) || settings.view === '' || settings.view == null ? '10' : String(Math.max(VIEW_MIN, Math.min(VIEW_MAX, +settings.view)))
     settings.defRate = (isNaN(settings.defRate) || settings.defRate < 0.2 || settings.defRate > 5) ? '1' : settings.defRate
     settings.pitch = settings.pitch == 1 ? 1 : 0
     myView.style.width = parseFloat(settings.pageWidth) + 'px'
