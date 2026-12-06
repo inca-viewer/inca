@@ -1904,7 +1904,7 @@ function openEditor(text) {
       voices = list
       box.replaceChildren(...list.map(v => {
         const w = Object.assign(document.createElement('div'), {className: 'voice-face-wrap', innerHTML: '<img class="voice-face" draggable="false"><div class="voice-face-name"></div>'})
-        w.dataset.voice = v; w.firstChild.src = `/inca/cache/voices/${encodeURIComponent(v)}.jpg`; w.lastChild.textContent = v
+        w.dataset.voice = v; w.firstChild.onerror = function () { this.onerror = null; this.src = '/inca/cache/voices/default.jpg' }; w.firstChild.src = `/inca/cache/voices/${encodeURIComponent(v)}.jpg`; w.lastChild.textContent = v
         return w}))}
     box.style.setProperty('--fz', faceZoom)
     box.style.display = list.length && editor.offsetWidth && captions ? 'flex' : 'none'}
