@@ -618,16 +618,13 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 
 ::placeholder { color: pink }
 
-.selected {					/* red popup following cursor */
-  display: block; 
-  position: absolute;
+.selected {					/* selected count: lives in the fixed popup place (#incaPop, under the bottom ribbon) */
+  display: block;
+  position: static;
   pointer-events: none;
-  top: -100px;
   color: red;
-  height: 2em;
-  z-index: 5014;
   transition: font-size 0.5s;
-  font-size: 1.4em}
+  font-size: 1.2em}
 
 .seekbar {					/* video progress bar */
   position: absolute;

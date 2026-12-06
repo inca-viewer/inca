@@ -347,7 +347,7 @@
       else myNav.classList.remove('editor-mode')
       if (overMedia && type == 'video') {
         toast('indexing', 60000)
-        Promise.resolve(inca('Thumb', '', index)).then(() => { const el = document.getElementById('incaToast'); if (el) { clearTimeout(toast._t); el.style.opacity = '0' } })}
+        Promise.resolve(inca('Thumb', '', index)).then(() => { toast('') })}
       if (!longClick && !myNav.style.display) {
         myNav.style.display = 'block'; myNav.style.left = xPos-90+'px'; myNav.style.top = yPos-32+'px'; delay = 200; return}
       if (longClick) return}
@@ -508,8 +508,6 @@
     if (!myNav.style.display) overEditor = !overMedia && captions && id != 'myMask' ? 1 : 0
     if (innerHeight == outerHeight) {xPos = e.screenX; yPos = e.screenY}
     else {xPos = e.clientX; yPos = e.clientY}
-    mySelected.style.left = xPos + 30 +'px'
-    mySelected.style.top = yPos + 20 +'px'
     let x = Math.abs(xPos-xRef)
     let y = Math.abs(yPos-yRef)
     cursor = overMedia ? 12 : 4
@@ -1071,75 +1069,44 @@
     for (const n of lit.split(' ')) if (n) document.getElementById('my' + n)?.classList.add('on')}
 
 
-  let toastAt = { x: 24, y: 24, moved: 0 }
-  document.addEventListener('mousemove', e => { toastAt.x = e.clientX; toastAt.y = e.clientY; toastAt.moved = 1 }, {passive: true})
+  // ONE popup place for everything: fixed, centred, just under the bottom ribbon (#myRibbon2), above the mask, also while playing.
+  // It holds the selected count (#mySelected) and the toast message (#incaToast). Nothing follows the cursor.
+  function popBox() {
+    let box = document.getElementById('incaPop')
+    if (!box) {
+      box = document.createElement('div')
+      box.id = 'incaPop'
+      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;gap:0.9em;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:16px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
+      const t = document.createElement('span')
+      t.id = 'incaToast'
+      t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis'
+      box.append(t)
+      document.body.appendChild(box)
+      if (typeof mySelected !== 'undefined' && mySelected) box.prepend(mySelected)}		// the selected count lives in the same place
+    popPlace(box)
+    return box}
 
-  function toastBoxClear() {							// restore the searchbox after a toast; no-op if nav or the user has taken it over
-    if (!toast._inBox) return
-    const held = toast._inBox
-    toast._inBox = 0
-    if (typeof myInput === 'undefined' || !myInput) return
-    if (navPend || myInput.value !== held) { toast._saved = null; return }
-    if (toast._saved) { myInput.value = toast._saved.value; myInput.style.color = toast._saved.color; toast._saved = null }
-    else { myInput.value = myInput.defaultValue; myInput.style.color = '' }
-    try { if (typeof fit === 'function') fit() } catch (e) {}}
-  function boxVisible() {								// the searchbox is on screen and nothing (editor, player, menu) is drawn over it
-    try {
-      const r = myInput.getBoundingClientRect()
-      if (r.width < 20 || r.height < 5 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false
-      if (getComputedStyle(myInput).visibility == 'hidden') return false
-      return document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2))) === myInput
-    } catch (e) { return false }}
-  function toastBoxShow(msg) {							// put a toast in the searchbox (existing styling, red). false = use the floating toast instead
-    if (typeof myInput === 'undefined' || !myInput) return false
-    if (navPend) return false							// item 17 owns the box while a folder / playlist is loading
-    if (document.activeElement === myInput) return false			// user is typing (or it has focus): never touch it
-    if (typeof editor !== 'undefined' && editor && editor.style.display === 'flex') return false	// caption editor open
-    if (!boxVisible()) return false						// hidden, off screen or covered: floating toast
-    if (!toast._inBox) toast._saved = { value: myInput.value, color: myInput.style.color }
-    toast._inBox = String(msg)
-    myInput.value = msg
-    myInput.style.color = 'red'
-    try { if (typeof fit === 'function') fit() } catch (e) {}
-    return true}
+  function popPlace(box) {								// just under the bottom ribbon, kept on screen
+    const r = (typeof myRibbon2 !== 'undefined' && myRibbon2) ? myRibbon2.getBoundingClientRect() : null
+    const top = r && r.height ? r.bottom + 4 : innerHeight - 30
+    box.style.top = Math.max(4, Math.min(innerHeight - 30, top)) + 'px'}
 
-  function toast(message, ms) {							// in-page stand-in for AHK PopUp / Indexer. In the searchbox, except when myPlayer is showing (then beside the cursor, as before). Easy to revert: drop toastBox* and the useBox branch.
-    let el = document.getElementById('incaToast')
-    if (!el) {
-      el = Object.assign(document.createElement('div'), {id: 'incaToast'})
-      el.style.cssText = 'position:fixed;z-index:99999;color:#e44;font:16px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;opacity:0;transition:opacity .2s;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'
-      document.body.appendChild(el)}
-    if (message == null || message === '') { clearTimeout(toast._t); el.style.opacity = '0'; toastBoxClear(); return }
-    const useBox = !playing && toastBoxShow(message)
-    if (useBox) el.style.opacity = '0'
-    else {
-    toastBoxClear()
+  function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors
+    const box = popBox(), el = document.getElementById('incaToast')
+    clearTimeout(toast._t); clearTimeout(toast._c)
+    if (message == null || message === '') { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250); return }
+    popPlace(box)
     el.textContent = message
-    el.style.whiteSpace = message.length > 48 ? 'normal' : 'nowrap'
-    if (!toastAt.moved) {								// mouse not seen on this page yet (e.g. just reloaded after a move): bottom centre, never top left
-      el.style.left = '50%'; el.style.top = 'auto'; el.style.bottom = '12vh'; el.style.transform = 'translateX(-50%)'
-      el.style.opacity = '1'}
-    else {
-    const x = Math.max(8, Math.min(innerWidth - 8, toastAt.x + 16))
-    const y = Math.max(8, Math.min(innerHeight - 8, toastAt.y - 28))
-    el.style.left = x + 'px'
-    el.style.top = y + 'px'
-    el.style.bottom = 'auto'
-    el.style.transform = 'none'
     el.style.opacity = '1'
-    if (el.offsetWidth && x + el.offsetWidth > innerWidth - 8) el.style.left = Math.max(8, innerWidth - el.offsetWidth - 8) + 'px'
-    if (el.offsetHeight && y + el.offsetHeight > innerHeight - 8) el.style.top = Math.max(8, innerHeight - el.offsetHeight - 8) + 'px'}}
-    clearTimeout(toast._t)
     if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
-    toast._t = setTimeout(() => { el.style.opacity = '0'; toastBoxClear() }, ms || 800)}
+    toast._t = setTimeout(() => { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250) }, ms || 800)}
 
   let navPend = 0
   function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox in its normal colour and stays there when the page loads
     if (!name || typeof myInput === 'undefined' || !myInput) return
     navPend = 1
-    toast._inBox = 0; toast._saved = null					// navigation owns the box; don't restore a toast over the name
     myInput.value = name
-    myInput.style.color = ''							// normal searchbox colour (toasts stay red)
+    myInput.style.color = ''							// normal searchbox colour
     try { sessionStorage.setItem('incaNavName', name) } catch (e) {}
     if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
   function pendingName(command, address) {					// name of the folder / playlist / search a Path or Search click is heading for
@@ -1158,13 +1125,17 @@
     if (!num) {
       myList.style.position = 'relative'
       idx = Object.assign(document.createElement('span'), {id: 'myHover'})
-      idx.style.cssText = 'position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:0.35em;white-space:nowrap;pointer-events:none'
+      idx.style.cssText = 'position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:0.35em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.2s'
       num = Object.assign(document.createElement('span'), {id: 'myListN'})
       num.textContent = myList.textContent
       myList.textContent = ''
       myList.append(idx, num)}
     if (n != null && n !== '') num.textContent = n
-    if (hover !== undefined) idx.textContent = hover ? hover + ' /' : ''}
+    if (hover !== undefined && hover !== setListSize._h) {				// 'n -' before the total, fading in and out over 0.2 s
+      setListSize._h = hover
+      clearTimeout(setListSize._t)
+      if (hover) { idx.textContent = hover + ' -'; idx.style.opacity = '1' }
+      else { idx.style.opacity = '0'; setListSize._t = setTimeout(() => { if (idx.style.opacity == '0') idx.textContent = '' }, 250) }}}
 
   function navPendingClear() {
     if (!navPend) return
@@ -1175,8 +1146,10 @@
   function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
     if (watchPopup._on) return
     watchPopup._on = 1
+    let fast = 0
     const poll = () => {
       fetch(server + 'popup').then(r => r.json()).then(j => {
+        fast = j && j.sticky ? 1 : 0							// a scan / search is counting: ask again quickly so the count runs like a score
         if (j && j.confirm && j.confirm.id !== watchPopup._conf && document.visibilityState === 'visible') {	// Node asks Yes / No (first-time voice tools download); a hidden tab would auto-dismiss it as No
           watchPopup._conf = j.confirm.id
           const yes = window.confirm(j.confirm.text)
@@ -1187,9 +1160,8 @@
         if (navPend && j.sticky) { if (/^\d+$/.test(j.text)) setListSize(j.text, 0); return }	// scan count goes into the ribbon list size, not a popup
         if (j.text) toast(j.text, j.sticky ? 0 : 2000)
         else toast('')
-      }).catch(() => {})}
-    poll()
-    setInterval(poll, 300)}
+      }).catch(() => {}).finally(() => setTimeout(poll, fast ? 90 : 300))}
+    poll()}
 
 
   function inca(command,value,select,address) {						// server messaging to inca.ahk
@@ -1235,7 +1207,12 @@
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
-          else if (type == 'reload') { window._incaNavGo = 1; if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
+          else if (type == 'reload') {
+            if (playing || editing || mouseDown || (editor && editor.style.display === 'flex')) {
+              window._incaReloadLater = content || 1
+              setTimeout(() => { if (window._incaReloadLater && !playing && !editing && !mouseDown && editor.style.display !== 'flex') { const m = window._incaReloadLater; window._incaReloadLater = 0; window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload() } }, 1500)
+              return content }	// a background re-list (window came back to Downloads) answers while a media is opening / open: never reload under the editor, do it after it closes
+            window._incaNavGo = 1; if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
           else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
             window._incaNavGo = 1
             if (!window.open(content, '_blank')) window.location.href = content}
@@ -1475,7 +1452,7 @@
               setTimeout(poll, 400); return }
             if (j.toast) toast(j.toast)
             else if (j.state === 'error') toast(j.error || 'failed')
-            else { const el = document.getElementById('incaToast'); if (el) { clearTimeout(toast._t); el.style.opacity = '0' } }
+            else { toast('') }
             if (reloadTo) {								// the job changed files: re-list (Ffmpeg: address 'force' = real rescan, even when shuffled); retry if another request is still in flight
               const again = () => { if (incaBusy) setTimeout(again, 150); else inca('Reload', reloadTo, select, command == 'Ffmpeg' ? 'force' : '') }
               again()}
@@ -1576,16 +1553,7 @@
         cue = 0}}}
 
 
-  function savedNote(msg, ms) {							// save confirmation: its own element, never routed through the searchbox, never hidden by other toasts / nav / focus state
-    let el = document.getElementById('incaSaved')
-    if (!el) {
-      el = Object.assign(document.createElement('div'), {id: 'incaSaved'})
-      el.style.cssText = 'position:fixed;z-index:2147483647;left:50%;bottom:12vh;transform:translateX(-50%);padding:6px 18px;border-radius:6px;background:rgba(0,0,0,.75);color:#e44;font:20px "Segoe UI",sans-serif;pointer-events:none;transition:opacity .2s;opacity:0;max-width:80vw'
-      document.body.appendChild(el)}
-    el.textContent = msg
-    el.style.opacity = '1'
-    clearTimeout(savedNote._t)
-    savedNote._t = setTimeout(() => { el.style.opacity = '0' }, ms || 1800)}
+  function savedNote(msg, ms) { toast(msg, ms || 1800) }						// save confirmation: the one popup place
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
@@ -1624,7 +1592,10 @@
       scaleY = (innerHeight > innerWidth) ? 0.65 : 0.55
       const r = title.getBoundingClientRect();
       if (r.top < 0 + 40 || r.bottom > innerHeight - 180 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}
-    if (savedOk) savedNote('saved')}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
+    if (savedOk) savedNote('saved')
+    if (window._incaReloadLater && !playing) {								// the page reload that was held back while the player / editor was open
+      const m = window._incaReloadLater; window._incaReloadLater = 0
+      setTimeout(() => { if (!playing && !editing) { window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload() } }, 400)}}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
 
 
 
