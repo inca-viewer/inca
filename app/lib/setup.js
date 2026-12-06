@@ -107,9 +107,13 @@ function page(v, errors) {
 
 function view(fields) {
     const s = R.loadSettings(), vals = current(s), first = !has(SETTINGS) || /(^|\|)firstRun\/1(\||$)/i.test(s.config || '');
-    const parts = String(s.searchFolders || '').split('|').filter(Boolean).map(x => x.replace(/\\+$/, ''));
+    const parts = [];							// every folder from both lines, search first, so saving never drops one
+    for (const x of (String(s.searchFolders || '') + '|' + String(s.indexFolders || '')).split('|')) {
+        const y = x.trim().replace(/\\+$/, '');
+        if (y && !parts.some(z => z.toLowerCase() === y.toLowerCase())) parts.push(y);
+    }
     const v = { vals, first, main: parts[0] || '', extra: parts.slice(1).join('\n'), index: s.indexFolders || '', terms: String(s.search || '').split('|').filter(Boolean).join('\n'),
-        differs: !!s.indexFolders && s.indexFolders !== s.searchFolders };
+        differs: false };
     if (fields) { Object.assign(v, { main: fields.main || '', extra: fields.extra || '', terms: fields.terms || '' });
         vals['Status Bar'] = fields.sb ?? vals['Status Bar']; vals.Ambiance = fields.amb ?? vals.Ambiance;
         for (const [k, n] of [['osk', 'osk'], ['WheelDir', 'wheel'], ['AutoIndex', 'auto']]) vals[k] = fields[n] ? '1' : '0'; }
