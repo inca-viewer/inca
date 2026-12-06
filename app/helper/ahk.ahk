@@ -19,9 +19,10 @@
   GroupAdd, Browsers, ahk_exe nightly.exe
 
   #WinActivateForce				; stops taskbar flashing up
-  #SingleInstance force				; one program instance only
+  #SingleInstance Off				; a second inca.exe is handled below (mutex): it only opens the browser, never a second Node
   #MaxHotkeysPerInterval 999			; allow fast spinning wheel
-  SetWorkingDir, %A_ScriptDir%\..\..		; inca root (this script / inca.exe lives in inca\app\helper)
+  inca := IncaRoot()				; inca.exe lives in the inca root (next to settings.ini); app\helper\ahk.ahk run uncompiled also works
+  SetWorkingDir, %inca%
 
   Global config					; program settings
   Global inca					; inca root folder
@@ -43,13 +44,27 @@
   Global server := "http://localhost:3000/"
   Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
   Global ahkOut					; reply to Node for the message Messages() is running (was out.txt)
+  Global nodePid := 0				; the Node this inca.exe started (0 = it was already running)
 
 
-  ; Phase 10: this script is only the hook helper. Node (inca.vbs -> server.js --launch)
-  ; already listens and has opened the start page. `inca.exe helper` is still accepted;
-  ; with no argument this is also the helper (no Compile, no Node launch, no start-page open).
+  ; inca.exe is the one launcher. Double-click it: it starts Node hidden (when nothing answers on port 3000), Node opens the
+  ; browser, and this program is the input helper (mouse hooks, gestures, wheel, tray). A second inca.exe only opens the browser.
+  ; `inca.exe helper` (old Node --launch path) is still accepted: it never starts Node.
   if 1 = helper
     helperArg := 1
+  DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\IncaLauncher", "Ptr")
+  if (!helperArg && A_LastError = 183)		; ERROR_ALREADY_EXISTS: Inca is already running
+    {
+    OpenInca()
+    ExitApp
+    }
+  if !helperArg
+    {
+    if NodeUp()
+      OpenInca()				; Node already running (not ours): just show Inca
+    else StartNode()
+    }
+  TrayMenu()
 
   initialize()				; overlays, settings, clock, volume
   if WinExist("ahk_exe chrome.exe")
@@ -76,8 +91,23 @@
 
 
   ^Esc up::
-    Process, Close, node.exe
+    Gosub, ExitInca
+    return
+
+  TrayOpen:
+    OpenInca()
+    return
+
+  TraySettings:
+    Run, %server%setup
+    return
+
+  ExitInca:					; Ctrl+Esc and the tray Exit: stop Node, then this program
+    if nodePid
+      Process, Close, %nodePid%			; the Node this program started
+    else Process, Close, node.exe		; started elsewhere (old inca.vbs / --launch): as Ctrl+Esc always did
     ExitApp
+    return
 
   RButton::
   ~LButton::					; click events
@@ -420,11 +450,77 @@
     }
 
 
+  IncaRoot()								; inca.exe in the root, or ahk.ahk in inca\app\helper
+    {
+    if FileExist(A_ScriptDir . "\app\server.js")
+      return A_ScriptDir
+    SplitPath, A_ScriptDir,, appDir
+    SplitPath, appDir,, root
+    return root
+    }
+
+
+  NodeUp()								; does anything answer on port 3000? (any http reply, an unknown path is fine)
+    {
+    try
+      {
+      http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
+      http.Open("GET", nodeUrl . "ping", false)
+      http.SetProxy(1)
+      http.SetTimeouts(500, 500, 1000, 2000)
+      http.Send()
+      return true
+      }
+    return false
+    }
+
+
+  StartNode()								; same as inca.vbs: app\tools\node\node.exe, else node from PATH; hidden, from the inca root
+    {
+    Global
+    node = %inca%\app\tools\node\node.exe
+    if FileExist(node)
+      cmd = "%node%" "%inca%\app\server.js" --launch --no-helper
+    else cmd = node "%inca%\app\server.js" --launch --no-helper	; --no-helper: this program is the helper
+    Run, %cmd%, %inca%, Hide UseErrorLevel, nodePid
+    if ErrorLevel
+      {
+      nodePid := 0
+      MsgBox, 16, Inca, Could not start Node.`n`nPut node.exe in app\tools\node or install Node.js, then start inca.exe again.
+      ExitApp
+      }
+    }
+
+
+  OpenInca()								; show an open Inca tab, else open the start page in the default browser
+    {
+    Global
+    SetTitleMatchMode, 2
+    if WinExist("Inca - ahk_group Browsers")
+      WinActivate
+    else Run, %server%
+    }
+
+
+  TrayMenu()
+    {
+    Menu, Tray, NoStandard
+    Menu, Tray, Add, Open Inca, TrayOpen
+    Menu, Tray, Add, Settings, TraySettings
+    Menu, Tray, Add
+    Menu, Tray, Add, Exit, ExitInca
+    Menu, Tray, Default, Open Inca
+    Menu, Tray, Tip, Inca
+    icon := IncaRoot() . "\data\icons\inca.ico"
+    if FileExist(icon)
+      Menu, Tray, Icon, %icon%
+    }
+
+
   LoadSettings()
     {
     Global
-    SplitPath, A_ScriptDir,, appDir					; inca\app\helper -> inca\app
-    SplitPath, appDir,, inca						; -> inca root
+    inca := IncaRoot()
     incaData := inca . "\data"						; logs
     iniFile = %inca%\settings.ini
     IfNotExist, %iniFile%

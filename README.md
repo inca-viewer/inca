@@ -80,7 +80,7 @@ Use it to:
 - Does not change Windows or browser settings
 - Source is plain files you can open and edit in Notepad
 - Use AI to explain, add or change features
-- `inca.exe` self-compiles instantly
+- run `app\helper\compile.cmd` to rebuild `inca.exe` after changing `ahk.ahk`
 
 
 ---
@@ -104,11 +104,11 @@ Use it to:
 
 ## Getting started
 
-1. Run `inca.vbs` from the Inca folder. No install
+1. Double-click `inca.exe` in the Inca folder. No install (build it once with `app\helper\compile.cmd`)
 2. The browser opens on your **Pictures** folder. Bookmark that tab
 3. Play, file, caption, or remix from there
 
-**Exit:** taskbar, or `Ctrl + Esc`<br>
+**Exit:** tray icon > Exit, or `Ctrl + Esc`<br>
 **Remove:** delete the Inca folder
 
 Want to tweak behavior?<br>

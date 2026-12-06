@@ -30,8 +30,8 @@ function ahk2exe() {							// same path Compile() uses
     return path.join(TOOLS, 'Ahk2Exe.exe');
 }
 
-function compiledCandidates() {					// compile.cmd writes app\helper\inca.exe
-    return [path.join(HELPER, 'inca.exe'), path.join(HELPER, 'ahk.exe')];
+function compiledCandidates() {					// compile.cmd writes inca.exe in the Inca root; app\helper\inca.exe is the old place
+    return [path.join(INCA, 'inca.exe'), path.join(HELPER, 'inca.exe'), path.join(HELPER, 'ahk.exe')];
 }
 
 function isCompiledHelper(exe) {
@@ -218,7 +218,7 @@ async function startHelper() {
     return { ok: true, why: 'started', exe, pid: r.pid, compiled, args, how: r.how };
 }
 
-async function afterListen(nav) {					// inca.cmd / inca.vbs pass --launch; bare `node server.js` stays a server
+async function afterListen(nav) {					// inca.exe starts Node with --launch --no-helper (it is the helper itself); bare `node server.js` stays a server
     if (!flagLaunch) return null;
     if (launchDone) { log('launch-skip', 'already'); return { skipped: true }; }
     launchDone = true;

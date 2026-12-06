@@ -2,11 +2,11 @@
 const fs = require('fs');
 const path = require('path');
 
-// Layout (batch 6):  inca\inca.vbs  inca\fav  inca\music
+// Layout (batch 6):  inca\inca.exe  inca\fav  inca\music
 //                    inca\app\server.js  app\lib  app\web  app\helper  app\tools (node, ffmpeg, yt-dlp, Ahk2Exe, ai, python ...)
 //                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\settings.ini (with fav, music)
 const APP = path.dirname(__dirname);				// inca\app (holds server.js and lib)
-const INCA = path.dirname(APP);					// Inca root: inca.vbs, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
+const INCA = path.dirname(APP);					// Inca root: inca.exe, settings.ini, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
 const WEB = path.join(APP, 'web');				// java.js, css.css, osk.js, pitch.js
 const HELPER = path.join(APP, 'helper');			// ahk.ahk, compile.cmd, inca.exe
 const TOOLS = path.join(APP, 'tools');				// third-party programs (was cache\apps)
