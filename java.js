@@ -1113,7 +1113,7 @@
     if (!(n >= 2)) return
     countNote._n = n
     if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
-      toastHold(n, 1500); return }
+      toastHold(n, 800); return }
     const wait = 200 - (Date.now() - countNote._t0)
     const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
     clearTimeout(countNote._w)
@@ -1166,7 +1166,7 @@
     console.log('incaPop', event, t + 'ms', extra || '')}
 
   function toastHold(message, ms) {						// residual / saved: 2.5s from first paint of this toast, then 1s fade (gone at 3.5s). Not from load/pageIn. Never re-arm.
-    const hold = ms || 1500
+    const hold = ms || 800
     let from = 0
     try {
       const at = sessionStorage.getItem('incaHoldAt')
@@ -1697,16 +1697,16 @@
       const want = sessionStorage.getItem('incaShowSize'); sessionStorage.removeItem('incaShowSize')
       if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {	// folder / playlist click: the load was too quick for a live count, so show the new list size
         const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
-        if (n >= 2) { sessionStorage.setItem('incaCount', n); c = String(n) } }
+        if (n >= 0) { sessionStorage.setItem('incaCount', n); c = String(n) } }
       if (!saved && !c && !t && !sessionStorage.getItem('incaShowSize')) return
       showCarriedToast._done = 1
-      if (saved) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 1500) }
-      if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 1500) }
-      if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 1500) }	// 2.5s from first paint (minus time already shown on the old page during reload)
+      if (saved) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 800) }
+      if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 800) }
+      if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 800) }	// 2.5s from first paint (minus time already shown on the old page during reload)
       popDbg('carried paint', { saved: saved || '', c: c || '', t: t || '' })
     } catch (e) {} }
 
-  function savedNote(msg, ms) { toastHold(msg, ms || 1500) }						// save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
+  function savedNote(msg, ms) { toastHold(msg, ms || 800) }						// save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
