@@ -310,7 +310,7 @@
     if (id == 'myBookmark') { if (ctxBlock?.isConnected) block = ctxBlock; block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
-    if (id == 'myInca') { window.open(server + 'setup'); return }				// the small gear: settings page in a new tab
+    if (id == 'myInca') { location.href = server + 'setup'; return }				// same tab: setup has a back button
     if (id == 'myFavorite') { addFavorite(); return }
     if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
     if (id == 'myMute' || id == 'myMute2' || id == 'edPause') { defMute ^= 1; localStorage.setItem('incaMute', defMute); myVoice.muted = myPlayer.muted = defMute; return }

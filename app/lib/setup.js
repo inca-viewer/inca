@@ -80,11 +80,11 @@ function apply(f) {
 }
 
 const STYLE = `
-html, body.myBody.setup {height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto;	/* setup is a normal scrolling page, not the fixed thumbs viewport */
-  scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent}
+html, body.myBody.setup {height: 100%; overflow: hidden}		/* panel + one button row are fixed; the panel scrolls */
 body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form */
-#setup {position: relative; width: min(52em, 94vw); margin: 0.7em auto 6.2em; box-sizing: border-box;
-  padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05}
+#setup {position: fixed; left: 50%; transform: translateX(-50%); width: min(52em, 94vw); box-sizing: border-box;
+  padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05;
+  overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent}
 #setup h1 {margin: 0 0 .1em; font-size: 1.1em; font-weight: bold; color: pink; letter-spacing: .04em}
 #setup .lead {margin: 0 0 .35em; font-size: .88em; color: #826858b0}
 #setup h2 {margin: .7em 0 .3em; font-size: .7em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
@@ -115,17 +115,21 @@ body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form
 #setup a.reset {margin-left: .3em; font-size: .75em; color: #82685880; cursor: pointer}
 #setup a.reset:hover {color: pink}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
-#setupMenu {position: fixed; left: 0; right: 0; bottom: 0; height: 5.8em; pointer-events: none;
-  background: linear-gradient(transparent, var(--bg) 2.2em)}
-#setupMenu #myRibbon1 a, #setupMenu #myRibbon2 a {cursor: pointer; pointer-events: auto}
-#setupMenu .myPanel {padding-bottom: 0; bottom: 2.5em}
-#setupMenu #z1, #setupMenu #z2 {display: none}
+#setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
+  display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: #826858}
+#setupBar a {color: inherit; text-decoration: none; cursor: pointer; padding: .28em .75em; border-radius: .5em; white-space: nowrap; transition: .2s}
+#setupBar a:hover {color: pink}
+#setupBar #myBack {padding-left: 0; font-size: 1.15em}
+#setupBar .lbl {color: pink; padding: 0 .35em}
+#setupBar .sp {flex: 1}
+#setupBar #cancel {color: #826858b0}
+#setupBar #save {color: pink}
 `;
 
 const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)};
-const num = (el, k) => { const n = Math.round(Number(el.value)); return Number.isFinite(n) && el.value !== '' ? Math.max(L[k][0], Math.min(L[k][1], n)) : D[k]; };
+const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {
   const hue = num($('hue'), 'BgHue'), tint = num($('tint'), 'BgTint'), size = num($('fs'), 'FontSize');
   const v = themeVars(hue, tint, size);
@@ -138,12 +142,33 @@ function paint() {
 function step(id, k, d) { const el = $(id); let n = num(el, k) + d; n = k == 'BgHue' ? (n + 360) % 360 : Math.max(L[k][0], Math.min(L[k][1], n)); el.value = n; paint(); }
 $('hueBox').addEventListener('wheel', e => { e.preventDefault(); step('hue', 'BgHue', e.deltaY < 0 ? 5 : -5); }, { passive: false });
 $('tintBox').addEventListener('wheel', e => { e.preventDefault(); step('tint', 'BgTint', e.deltaY < 0 ? 1 : -1); }, { passive: false });
-$('fs').addEventListener('wheel', e => { if (document.activeElement !== e.target) return; e.preventDefault(); step('fs', 'FontSize', e.deltaY < 0 ? 1 : -1); }, { passive: false });
-$('fs').addEventListener('input', paint);
+$('fs').addEventListener('wheel', e => { e.preventDefault(); $('setup').scrollTop += e.deltaY; }, { passive: false });
+const applyFs = () => { $('fs').value = num($('fs'), 'FontSize'); paint(); };
+$('fs').addEventListener('change', applyFs);
+$('fs').addEventListener('blur', applyFs);
 $('reset').addEventListener('click', () => { $('hue').value = D.BgHue; $('tint').value = D.BgTint; $('fs').value = D.FontSize; paint(); });
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
-$('save').addEventListener('mousedown', () => go(0)); $('cancel').addEventListener('mousedown', () => go(1));
+function here() {
+  try {
+    const u = new URL($('return').value || document.referrer || '', location.href);
+    if (u.origin !== location.origin) return '';
+    if (u.pathname === '/setup' || u.pathname.startsWith('/setup/')) return '';
+    return u.href;
+  } catch (e) { return ''; }
+}
+function goBack() { const u = here(); if (u) location.href = u; else if (history.length > 1) history.back(); else location.href = '/'; }
+function placeSetup() {
+  const r = $('setupBar'), p = $('setup'); if (!r || !p) return;
+  const top = r.getBoundingClientRect().top, gap = 20;
+  p.style.bottom = (innerHeight - top + gap) + 'px';
+  p.style.maxHeight = Math.max(80, top - gap - 8) + 'px';
+}
+$('return').value = here();
+$('save').addEventListener('mousedown', () => go(0));
+$('cancel').addEventListener('mousedown', e => { if (!$('f').dataset.first) { e.preventDefault(); goBack(); return; } go(1); });
+$('myBack').addEventListener('mousedown', e => { e.preventDefault(); goBack(); });
 $('f').addEventListener('keydown', e => { if (e.key == 'Enter' && e.target.tagName != 'TEXTAREA') { e.preventDefault(); go(0); } });
+placeSetup(); addEventListener('resize', placeSetup);
 paint();
 `;
 
@@ -157,7 +182,7 @@ function page(v, errors) {
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">'
         + '<link rel="stylesheet" href="' + css + '"><style>' + STYLE + '</style></head>'
         + '<body id="myBody" class="myBody setup" onload="myBody.style.opacity=1">'
-        + '<form id="f" method="post" action="/setup" autocomplete="off"><input type="hidden" name="skip" id="skip" value="1" disabled>'
+        + '<form id="f" method="post" action="/setup" autocomplete="off"' + (first ? ' data-first="1"' : '') + '><input type="hidden" name="skip" id="skip" value="1" disabled><input type="hidden" name="return" id="return" value="">'
         + '<div id="setup"><h1>Inca settings</h1><p class="lead">' + (first ? 'Welcome. Tell Inca where your media is. Everything else can wait, and can be changed here any time.' : 'Change what you like, then Save. Other lines in settings.ini are left alone.') + '</p>'
         + (errors || []).map(e => '<div class="err">' + esc(e) + '</div>').join('')
         + '<h2>Folders</h2><div class="cols">'
@@ -165,7 +190,7 @@ function page(v, errors) {
         + area('fol', 'Favorite folders', 'Optional. Opened often, one per line.', 2, v.fol)
         + area('terms', 'Search terms', 'Optional. Searched often, one per line.', 2, v.terms) + '</div>'
         + '<h2>Look and options</h2><div id="grid">'
-        + cell('Font size', `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" value="${esc(v.vals.FontSize)}">`, 'Whole page text. 16 is normal.')
+        + cell('Font size', `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`, 'Whole page text. 16 is normal.')
         + cell('Background', `<span class="sw" id="hueBox" title="wheel: colour"><b id="hueSw"></b><em id="hueN" style="font-style:normal"></em></span><span class="sw" id="tintBox" title="wheel: strength"><b id="tintSw"></b><em id="tintN" style="font-style:normal"></em></span><a class="reset" id="reset">reset</a>`
             + `<input type="hidden" id="hue" name="hue" value="${esc(v.vals.BgHue)}"><input type="hidden" id="tint" name="tint" value="${esc(v.vals.BgTint)}">`, 'Wheel over the colour, then over the strength.')
         + cell('Status bar', `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`, 'Clock and volume position, % from left.')
@@ -175,9 +200,8 @@ function page(v, errors) {
         + tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.')
         + '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>'
         + '</form>'
-        + "<div id='setupMenu'><div id='z1' class='fade'></div><div id='z2' class='fade'></div><div class='myPanel' style='bottom:3.2em'>"
-        + "<div id='myRibbon1'><a id='myBack' href='/' title='back to Inca'>&#129028;</a><a style='width:18rem;font-size:.9em;color:pink;text-align:left'>Settings</a></div>"
-        + "<div id='myRibbon2' class='ribbon' style='width:100%;background:#ffc0cb06'><a id='save' style='width:6em;color:pink'>" + (first ? 'Start' : 'Save') + "</a><a id='cancel' style='width:8em'>" + (first ? 'Skip (defaults)' : 'Cancel') + "</a></div></div></div>"
+        + '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>'
+        + '<a id="cancel">' + (first ? 'Skip (defaults)' : 'Cancel') + '</a><a id="save">' + (first ? 'Start' : 'Save') + '</a></div>'
         + '<script>' + SCRIPT + '</script></body></html>';
 }
 
@@ -201,6 +225,16 @@ function view(fields) {
 const local = req => /^(localhost|127\.0\.0\.1)$/i.test(String(req.headers.host || '').replace(/:\d+$/, ''))
     && (!req.headers.origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.origin));	// no cross-site writes
 
+function safeReturn(u, req) {					// same host only, never /setup (no open redirect)
+    try {
+        const host = String(req.headers.host || 'localhost');
+        const x = new URL(String(u || ''), 'http://' + host);
+        if (x.host !== host) return '';
+        if (/^\/setup(\/|\?|$)/.test(x.pathname)) return '';
+        return x.pathname + x.search + x.hash;
+    } catch (e) { return ''; }
+}
+
 // -> true when /setup was answered here
 function route(req, res, nav) {
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
@@ -215,6 +249,8 @@ function route(req, res, nav) {
         const f = Object.fromEntries(new URLSearchParams(body));
         const r = apply(f);
         if (!r.ok) { send(400, page(view(f), r.errors)); return; }
+        const back = safeReturn(f.return, req);
+        if (back) { send(303, '', { Location: back }); return; }
         let st = null;
         try { st = await require('./host').ensureStart(nav); } catch (e) {}
         if (st) send(303, '', { Location: st.path });

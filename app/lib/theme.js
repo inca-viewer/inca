@@ -1,5 +1,5 @@
 // Page theme: one background colour (hue + strength over black) and one root font size, from the config line of settings.ini.
-//   BgHue/0-359  BgTint/0-24 (percent of the colour over black, so it always stays dark)  FontSize/10-32 (px; 16 = the browser's normal size)
+//   BgHue/0-359  BgTint/0-24 (percent of the colour over black, so it always stays dark)  FontSize/10-32 (px, one decimal; 16 is normal)
 // Defaults reproduce the original look exactly (--bg #0a0804). Every dark panel colour in css.css is --bg plus a fixed step,
 // so the whole page follows one setting. css.css is served with this :root block appended (server.js), so every page picks it up on reload.
 const DEF = { FontSize: 16, BgHue: 40, BgTint: 4 };
@@ -23,7 +23,7 @@ function themeVars(hue, tint, size) {
     out['--' + k] = '#' + bg.map((c, n) => hx(c + d[n])).join('');
   }
   out['--bg-c'] += 'f0'; out['--bg-h'] += 'ff';
-  out['--fs'] = (size / 16 * 100) + '%';
+  out['--fs'] = size + 'px';
   return out;
 }
 `;
@@ -35,9 +35,10 @@ function parse(config) {					// token map, lower-case keys
     return map;
 }
 function clamp(k, v) {
-    const n = Number(v);
+    const n = k == 'FontSize' ? parseFloat(v) : Number(v);
     if (v === '' || v == null || !Number.isFinite(n)) return DEF[k];
-    return Math.max(LIM[k][0], Math.min(LIM[k][1], Math.round(n)));
+    const x = Math.max(LIM[k][0], Math.min(LIM[k][1], n));
+    return k == 'FontSize' ? Math.round(x * 10) / 10 : Math.round(x);
 }
 function values(config) {
     const m = parse(config), out = {};

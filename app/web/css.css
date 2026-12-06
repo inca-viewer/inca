@@ -1,5 +1,5 @@
 
-:root {--bg: #0a0804; --bar-h: 50mm; --fs: 100%;			/* theme: the server appends a :root block from settings.ini (BgHue, BgTint, FontSize); these are the defaults */
+:root {--bg: #0a0804; --bar-h: 50mm; --fs: 16px;			/* theme: the server appends a :root block from settings.ini (BgHue, BgTint, FontSize); these are the defaults */
   --bg-a: #0a0a0a; --bg-b: #0f0e0e; --bg-c: #121010f0; --bg-d: #141414; --bg-e: #141211; --bg-f: #121212; --bg-g: #1a1a1a; --bg-h: #1b1814ff}
 html {font-size: var(--fs)}
 #z1 {bottom: 0; height: var(--bar-h)}
