@@ -894,6 +894,14 @@
     }
 
 
+  TaskbarTop:								; after launch the browser covers the taskbar until one fullscreen cycle: re-assert taskbar topmost
+    WinSet, AlwaysOnTop, On, ahk_class Shell_TrayWnd
+    WinSet, AlwaysOnTop, On, ahk_class Shell_SecondaryTrayWnd
+    if (++taskbarTries < 3)
+      SetTimer, TaskbarTop, -1500
+    return
+
+
   SlowTimer:								; every half second
     Critical Off
     x := Setting("Sleep Timer") * 60000
@@ -930,6 +938,7 @@
       {
       maskFixed := 1
       WinActivate, ahk_group Browsers			; startup: browser opened by Node is not foreground yet
+      SetTimer, TaskbarTop, -1200			; the oversized browser makes Explorer drop the taskbar from topmost: put it back
       }
     if (incaTab && !fullscreen)
       {

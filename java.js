@@ -1708,12 +1708,14 @@
 
   function savedNote(msg, ms) { toastHold(msg, ms || 800) }						// save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
 
-  async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
-    for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
-    inca._type = ''
-    await inca('Edited', json, index)
-    if (inca._type == 'edited') return true
-    if (!inca._type) savedNote('NOT saved - no answer from Inca', 6000)			// empty reply / no reply
+  async function saveEdited(json) {						// one direct POST, independent of inca() / incaBusy; true only when Node says the file is written
+    let r = ''
+    try {
+      const res = await fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '0', 'X-Inca-Button': '0'}, body: '#Edited#' + json + '#' + (selected || index + ',') + '#'})
+      r = res.status === 204 ? '' : String(await res.text()).replace(/^\uFEFF/, '')
+    } catch (e) {}
+    if (/^edited\|/.test(r)) { if (r.split('|').includes('reload')) goReload(0, 1); return true }	// first save of this media: page rebuilt, 'saved' shown after it
+    savedNote(/^toast\|NOT saved/.test(r) ? r.slice(6) : 'NOT saved - no answer from Inca', 6000)
     return false}
 
   async function closePlayer() {
