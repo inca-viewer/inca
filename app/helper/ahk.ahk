@@ -540,13 +540,16 @@
     incaData := inca . "\data"						; user data (was cache\), logs
     EnvGet, profile, UserProfile
     sortList = Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist
-    IniRead,config,%inca%\ini.ini,Settings,config
-    IniRead,searchFolders,%inca%\ini.ini,Settings,searchFolders
-    IniRead,indexFolders,%inca%\ini.ini,Settings,indexFolders
-    IniRead,fol,%inca%\ini.ini,Settings,Fol
-    IniRead,search,%inca%\ini.ini,Settings,Search
-    IniRead,fav,%inca%\ini.ini,Settings,Fav
-    IniRead,music,%inca%\ini.ini,Settings,Music
+    iniFile = %inca%\settings.ini
+    IfNotExist, %iniFile%
+      iniFile = %inca%\ini.ini
+    IniRead,config,%iniFile%,Settings,config
+    IniRead,searchFolders,%iniFile%,Settings,searchFolders
+    IniRead,indexFolders,%iniFile%,Settings,indexFolders
+    IniRead,fol,%iniFile%,Settings,Fol
+    IniRead,search,%iniFile%,Settings,Search
+    IniRead,fav,%iniFile%,Settings,Fav
+    IniRead,music,%iniFile%,Settings,Music
     StringReplace, fav, fav, |, |%inca%\, All
     fav = %inca%\%fav%
     StringReplace, music, music, |, |%inca%\, All

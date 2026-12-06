@@ -699,6 +699,7 @@ let listenDone = false;						// EADDRINUSE retry must not run launch / housekeep
 function onListening() {
     if (listenDone) return;
     listenDone = true;
+    try { require('./lib/paths').ensureSettings(); } catch (e) {}	// ini.ini -> settings.ini once, if needed
     console.log('Server running on http://127.0.0.1:3000');
     writeReady('listen-ok pid=' + process.pid);			// BEFORE any node-trace.log I/O or housekeep / watch
     bootLine('listening', 'pid=' + process.pid);

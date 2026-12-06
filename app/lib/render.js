@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS } = require('./paths');
+const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS, ensureSettings } = require('./paths');
 const A = require('./ahk');
 const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 
@@ -50,7 +50,7 @@ function expandAhk(str, vars) {
 }
 
 function loadSettings() {
-    const iniPath = path.join(INCA, 'ini.ini');
+    const iniPath = ensureSettings();
     let raw = '';
     try { raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, ''); } catch (e) {}
     const section = {};

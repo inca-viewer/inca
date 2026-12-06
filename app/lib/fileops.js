@@ -8,7 +8,7 @@
 // reply is 'reload|<message>': java.js reloads the tab (the proven Phase 5 path) and shows <message> after it.
 const fs = require('fs');
 const path = require('path');
-const { INCA, toLocal, asWin, replaceAllCI, DATA } = require('./paths');
+const { INCA, toLocal, asWin, replaceAllCI, DATA, ensureSettings } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 const platform = require('./platform');				// Phase 7: Recycle Bin / clipboard per OS
@@ -101,12 +101,12 @@ function listKnown(folder, ids) {
     return true;
 }
 
-// ---------- ini.ini (IniWrite) ----------
-const INI = () => path.join(INCA, 'ini.ini');
+// ---------- settings.ini (IniWrite; was ini.ini) ----------
+const INI = () => ensureSettings();
 function iniWritable() {
     try { const b = fs.readFileSync(INI()); return !(b[0] === 0xFF && b[1] === 0xFE); } catch (e) { return e.code === 'ENOENT'; }
 }
-// IniWrite, value, ini.ini, section, key: rewrite only that line ("key=value"), keep every other byte
+// IniWrite, value, settings.ini, section, key: rewrite only that line ("key=value"), keep every other byte
 function iniWrite(section, key, value) {
     let text = '';
     try { text = fs.readFileSync(INI()).toString('latin1'); } catch (e) {}
@@ -377,7 +377,7 @@ function serial(fn) { const run = chain.then(fn, fn); chain = run.catch(() => {}
 const handlers = {
     // ProcessMessage L257: config Mute/<value>, IniWrite. No reply text, no reload.
     async Mute(msg) {
-        if (!iniWritable()) return 'toast|ini.ini is UTF-16 - cannot save';
+        if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
         return serial(async () => {
             const config = R.loadSettings().config;
             iniWrite('Settings', 'config', String(config).replace(/Mute\/[^|]*/g, () => 'Mute/' + msg.value));
@@ -388,7 +388,7 @@ const handlers = {
     // Add() L675: title-case the term, add to Search list (sorted, unique), page again (reload 1)
     async Add(msg) {
         if (!msg.address) return 'done';				// ProcessMessage: command == "Add" && address
-        if (!iniWritable()) return 'toast|ini.ini is UTF-16 - cannot save';
+        if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
         if (!tab(msg)) return STALE;
         return serial(async () => {
             let term = '';

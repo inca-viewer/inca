@@ -1,9 +1,10 @@
 // Inca folder layout and path conversions, matching what ahk.ahk uses.
+const fs = require('fs');
 const path = require('path');
 
 // Layout (batch 6):  inca\inca.vbs  inca\fav  inca\music
 //                    inca\app\server.js  app\lib  app\web  app\helper  app\tools (node, ffmpeg, yt-dlp, Ahk2Exe, ai, python ...)
-//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\ini.ini (with fav, music)
+//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\settings.ini (with fav, music)
 const APP = path.dirname(__dirname);				// inca\app (holds server.js and lib)
 const INCA = path.dirname(APP);					// Inca root: inca.vbs, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
 const WEB = path.join(APP, 'web');				// java.js, css.css, osk.js, pitch.js
@@ -13,6 +14,16 @@ const DATA = path.join(INCA, 'data');				// user data (was cache\), never replac
 const LOGS = path.join(DATA, 'logs');
 const PROFILE = process.env.USERPROFILE || process.env.HOME || '';	// AHK: EnvGet, profile, UserProfile
 const SERVER = 'http://localhost:3000/';			// AHK: Global server
+const SETTINGS = path.join(INCA, 'settings.ini');		// [Settings] (was ini.ini)
+const SETTINGS_LEGACY = path.join(INCA, 'ini.ini');
+
+function ensureSettings() {					// if settings.ini is missing but ini.ini exists, rename once (never delete)
+    try {
+        if (!fs.existsSync(SETTINGS) && fs.existsSync(SETTINGS_LEGACY))
+            fs.renameSync(SETTINGS_LEGACY, SETTINGS);
+    } catch (e) {}
+    return SETTINGS;
+}
 
 const P = {
     inca: INCA,
@@ -32,7 +43,7 @@ const P = {
 // fav\History.m3u (...\cache\temp\x-history.m3u) still use the old names; they keep working through this.
 //   <inca>\cache\apps\<x>   -> app\tools\<x>   (osk.js / pitch.js -> app\web, runtime/config files -> data, *.log -> data\logs)
 //   <inca>\cache\<x>        -> data\<x>
-//   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\ini.ini stays in the Inca root (with fav, music)
+//   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\settings.ini stays in the Inca root (with fav, music)
 // Anything else is returned unchanged.
 const WEB_FILES = new Set(['java.js', 'css.css', 'osk.js', 'pitch.js']);
 const DATA_FILES = new Set(['node-cmds.txt', 'node-ready.txt', 'ahk-helper.pid', 'elevenlabs_api.txt']);
@@ -95,7 +106,6 @@ function toLocal(p) {
 
 // First-line <!-- key=val|... --> of cache\html\<folder>.htm (GetTabSettings).
 // Returns null if the .htm is missing (caller should decline to AHK).
-const fs = require('fs');
 // Longer keys first so `path=` cannot steal the tail of `searchPath=`.
 // filt: Phase 5 Node pages add it at the end (AHK pages don't have it).
 const TAB_KEYS = ['searchPath', 'searchTerm', 'subfolders', 'listView', 'playlist', 'defPause', 'toggles', 'sort', 'path', 'filt'];
@@ -132,4 +142,4 @@ function parseTabSettings(folder) {
 
 function asWin(p) { return String(p || '').split('/').join('\\'); }
 
-module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, physical, PROFILE, SERVER, urlToPath, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin };
+module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, SETTINGS, SETTINGS_LEGACY, ensureSettings, physical, PROFILE, SERVER, urlToPath, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin };
