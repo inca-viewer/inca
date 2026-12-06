@@ -131,6 +131,12 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)};
+document.addEventListener('pointerdown', e => {					// AHK Find() searches on a long click over IBeam; don't do that in text fields
+  const f = e.target.closest && e.target.closest('input,textarea'); if (!f) return;
+  f.style.cursor = 'default';
+  const up = () => { f.style.cursor = ''; document.removeEventListener('pointerup', up); };
+  document.addEventListener('pointerup', up);
+}, true);
 const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {

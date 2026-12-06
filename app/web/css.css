@@ -668,10 +668,10 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   pointer-events: none;
   transition: opacity 0.24s;
   font-size: 0.9em;
-  width: 110px;
+  width: 116px;
   z-index: 5011;
-  padding: 0 0 0.6em 0;
-  border: 0.1px solid #333;
+  padding: 0.15em 0 0.5em 0;
+  border: 1px solid var(--fg-70);
   border-radius: 0.7em;
   background: var(--bg-c)}
 
@@ -684,12 +684,18 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 
 #myInca {position: absolute; top: 0.15em; right: 0.5em; padding: 0; font-size: 0.7em; line-height: 1.4}	/* tiny gear in the corner (Select stays the first line): same colour as the other entries */
 
-.nav-grid, .nav-grid2 {			/* compact buttons: main menu 3 per row, editor menu 2 per row */
+.nav-grid, .nav-grid2 {			/* compact buttons: 3-col (jobs / cut-copy-paste) and 2-col (editor); a light border groups each grid */
   display: grid;
   gap: 1px;
-  padding: 0.15em 0.2em}
-.nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.15em; padding-bottom: 0.1em }
-.nav-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0.05em; padding-bottom: 0.15em }
+  margin: 0.3em 0.4em 0.25em;
+  padding: 0.2em 0.15em;
+  border: 1px solid var(--fg-70);
+  border-radius: 0.45em;
+  background: var(--bg)}
+.nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.nav-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.menu.editor .nav-grid { margin-top: 0.35em }		/* top cut/copy/paste row: a little air so the cursor lands cleanly on it */
+.menu.main .nav-grid { margin-top: 0.2em }
 .context .nav-grid a, .context .nav-grid2 a {
   display: flex;
   align-items: center;
@@ -699,7 +705,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   text-align: center;
   overflow: hidden;
   border-radius: 0.35em}
-.context .nav-grid a:hover, .context .nav-grid2 a:hover { background: #23202180 }
+.context .nav-grid a:hover, .context .nav-grid2 a:hover { background: var(--fg-70) }
 .context .nav-grid a:active, .context .nav-grid2 a:active { border-left: 0; color: pink }
 .context .off { opacity: 0.3; pointer-events: none }	/* not applicable here (e.g. Flip with no media under the cursor): faded, not hidden */
 
@@ -712,7 +718,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
     visibility: hidden;
     scrollbar-width: thin;
     background: var(--bg-c);
-    border: 1px solid #333;
+    border: 1px solid var(--fg-70);
     border-radius: 0.7em;
     text-decoration: none;
     white-space: nowrap;
@@ -734,7 +740,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 #soundsSub:hover {visibility: visible; opacity: 1; transition: opacity 0.34s;}
 
 #myNav[style*="display: block"] {opacity: 1; pointer-events: auto;}
-.context a:hover {background: #23202180;}
+.context a:hover {background: var(--fg-70);}
 .context a:active {border-left: 1px solid pink}
 .menu {display: none;}
 #myNav[style*="display: block"]:not(.editor-mode) .main {display: block;}

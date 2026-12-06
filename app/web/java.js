@@ -124,6 +124,8 @@
 
   document.addEventListener('mousedown', Click)
   document.addEventListener('mouseup', mouseUp)
+  document.addEventListener('copy', e => {								// AHK Find() does ^c after 300ms; block that in inputs so it doesn't start a search
+    if (mouseDown && longClick && e.target.closest?.('input,textarea')) e.preventDefault() }, true)
   document.addEventListener('mousemove', mouseMove)
   document.addEventListener('keydown', keyDown)
   myContent.addEventListener('scroll', () => seekTimer = cursor = 0)
@@ -150,7 +152,6 @@
     wheel += Math.ceil(Math.abs(e.deltaY))
     if (wheel < delay) return
     panelStep(Math.sign(e.deltaY)); wheel = 0; delay = 150}, { passive: false })
-  myStart.addEventListener('wheel', wheelEvent, { passive: false })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'visible') refreshDownloads() })
   addEventListener('pageshow', e => { if (e.persisted) refreshDownloads() })				// back/forward cache: the page was frozen while jobs ran
   searchHeader.addEventListener('wheel', nextMatch)
@@ -226,6 +227,8 @@
     xRef = xPos; yRef = yPos
     if (underBar()) overMedia = 0							// thumb under the bar: click as empty space
     clickMedia = overMedia
+    const field = e.target.closest?.('input,textarea')
+    if (field) field.style.cursor = 'default'						// AHK Find() keys off IBeam: don't search on a long click in a text field
     timeout = setTimeout(() => {longClick = mouseDown; clickEvent(e)},280)}		// detect long click
 
 
@@ -235,6 +238,7 @@
     if (crop && cropSend()) { longClick = gesture = mouseDown = 0; return }
     if (!longClick) clickEvent(e)
     if (window.navHold) { window.navHold(); window.navHold = null }		// apply a short Path/Search that returned while still held
+    document.querySelectorAll('input,textarea').forEach(el => { if (el.style.cursor == 'default') el.style.cursor = '' })
     longClick = wheel = gesture = mouseDown = 0
     reloadIfHeld()}
 
@@ -295,16 +299,18 @@
     if (e.target.closest('#emotionSub')) {document.execCommand('insertText', false, emotion); myNav.style.display = null; return}
     if (e.target.closest('#soundsSub')) {document.execCommand('insertText', false, emotion); myNav.style.display = null; return}
     if (!playing && !listView && longClick && !gesture && overMedia && !overTitle) popThumb()	// pop thumb out of flow
-    if (['myCut', 'myCopy', 'myPaste'].includes(id)) {
+    const act = e.target.dataset.act || id
+    if (['myCut', 'myCopy', 'myPaste'].includes(act)) {
       if (lastId) lastId.focus()
       const media = !playing && overMedia ? index : ''					// cutcopypaste text or files
-      inca('CutCopyPaste',id,media); return}
+      inca('CutCopyPaste',act,media); return}
     if (longClick == 1 && !gesture && !playing && playlist && selected && overMedia) { inca('Move', overMedia); return }
     if (longClick && !gesture && playing && !captions && !overMedia) myPlayer.currentTime = longClick == 1 ? defStart : 0
     if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) { Ffmpeg(id); cue = 0; return }
     if (id == 'myBookmark') { if (ctxBlock?.isConnected) block = ctxBlock; block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
+    if (id == 'mySelect') { if (type) sel(index); else { for (i = 1; document.getElementById('thumb'+i); i++) sel(i) }; return }
     if (id == 'myInca') { location.href = server + 'setup'; return }				// same tab: setup has a back button
     if (id == 'myFavorite') { addFavorite(); return }
     if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
@@ -429,7 +435,6 @@
         || (favicon && favicon.matches(':hover')))) 
         || (overMedia && thumb.src.endsWith('.pdf'))) {mouseDown = longClick = 0; inca('Notepad',id,index,favicon.matches(':hover')); return}}
       if (!longClick) {
-        if (id == 'mySelect') {if (type) {sel(index)} else {for (i = 1; document.getElementById('thumb'+i); i++) {sel(i)}}; return}
         if (!playing && !overMedia && !myNav.style.display) return}
       if (myNav.matches(':hover') || gesture) return}
 
@@ -779,7 +784,6 @@
       !!editingBlock?._voice?.src && !myVoice.ended && (syncPlay || editingBlock._atEnd)
         ? myVoice.play()
         : myVoice.pause()
-      if (captions) { showStart() }
       myVol.innerHTML = editingBlock?._volume == 1 ? 'Volume' : `Volume ${editingBlock?._volume*100}`
       myDelay.innerHTML = editingBlock?._delay == 0 ? 'Delay' : `Delay ${editingBlock?._delay*1000}`
       myRate.innerHTML = editingBlock?._rate == 1 ? 'Speed' : `Speed ${editingBlock?._rate}`
@@ -1673,11 +1677,16 @@
     inca('Reload', 2, 0, 'back')}									// Node checks the path, keeps the page's layout (keepOrder) and only reloads if the list changed
 
 
-  function placeContext() {								// open the one context menu at the cursor, kept fully inside the window
+  function placeContext() {								// open the menu so the cursor lands on the top row (Select, or cut/copy/paste in the editor menu), clamped inside the window
     myNav.style.display = 'block'
+    const ed = myNav.classList.contains('editor-mode')
+    const target = ed ? myNav.querySelector('.menu.editor .nav-grid') : mySelect
     const w = myNav.offsetWidth, h = myNav.offsetHeight
-    myNav.style.left = Math.max(4, Math.min(xPos - 90, innerWidth - w - 4)) + 'px'
-    myNav.style.top = Math.max(4, Math.min(yPos - 32, innerHeight - h - 4)) + 'px'}
+    const tr = target.getBoundingClientRect(), nr = myNav.getBoundingClientRect()
+    const ox = tr.left - nr.left + tr.width / 2
+    const oy = tr.top - nr.top + tr.height / 2
+    myNav.style.left = Math.max(4, Math.min(xPos - ox, innerWidth - w - 4)) + 'px'
+    myNav.style.top = Math.max(4, Math.min(yPos - oy, innerHeight - h - 4)) + 'px'}
 
 
   function closeContext() {
@@ -1967,12 +1976,6 @@ function openEditor(text) {
     return block}
 
 
-  function shortFormatTime(sec) {
-    sec = Number(sec) || 0
-    const m = Math.floor(sec / 60)
-    const s = (sec % 60).toFixed(1).padStart(4, '0')
-    return `${m} : ${s.replace('.', ' . ')}`}
-
   function addBlock(num, startSec, text, fav, cues = {}) {
     const block = createBlock(num, startSec, text, fav, cues);
     viewport.appendChild(block);
@@ -1994,11 +1997,6 @@ function openEditor(text) {
     editingBlock._voiceName = myVoiceHeader.textContent = name
     myNav.style.display = 'none'
     Chatterbox()}
-
-  function showStart() {
-    const b = editingBlock
-    myStart.style.color = null
-    myStart.textContent = b?.dataset.num + '\u2003\u2003' + shortFormatTime(Math.round(100 * myPlayer.currentTime) / 100)}
 
   function closeMenu() {
     mediaContent.style.display = 'none'
