@@ -80,41 +80,46 @@ function apply(f) {
 }
 
 const STYLE = `
-#setup {position: fixed; left: 50%; transform: translateX(-50%); top: 4vh; bottom: 9.5em; width: min(46em, 92vw); box-sizing: border-box; overflow-y: auto; overflow-x: hidden;
-  scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent; padding: 1.1em 1.8em .8em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05;
-  -webkit-mask-image: linear-gradient(transparent, #000 1.2em, #000 calc(100% - 1.2em), transparent); mask-image: linear-gradient(transparent, #000 1.2em, #000 calc(100% - 1.2em), transparent)}
-#setup h1 {margin: 0 0 .2em; font-size: 1.15em; font-weight: bold; color: pink; letter-spacing: .04em}
-#setup .lead {margin: 0 0 .6em; font-size: .92em; color: #826858b0}
-#setup h2 {margin: 1.2em 0 .4em; font-size: .72em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
-#setup label.f {display: block; margin: .8em 0 0}
-#setup label.f > span, #setup .cell > .l {display: block; font-size: .8em; color: #826858; margin-bottom: .2em}
-#setup small {display: block; margin-top: .15em; font-size: .72em; color: #82685870; line-height: 1.35}
-#setup textarea, #setup input[type=number] {box-sizing: border-box; width: 100%; background: #ffc0cb05; border: 1px solid #ffc0cb18; border-radius: .6em; color: #d8c8c0;
-  font: inherit; padding: .4em .7em; outline: none; user-select: text; transition: .3s}
-#setup textarea {resize: vertical; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent; line-height: 1.5}
+html, body.myBody.setup {height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto;	/* setup is a normal scrolling page, not the fixed thumbs viewport */
+  scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent}
+body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form */
+#setup {position: relative; width: min(52em, 94vw); margin: 0.7em auto 6.2em; box-sizing: border-box;
+  padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05}
+#setup h1 {margin: 0 0 .1em; font-size: 1.1em; font-weight: bold; color: pink; letter-spacing: .04em}
+#setup .lead {margin: 0 0 .35em; font-size: .88em; color: #826858b0}
+#setup h2 {margin: .7em 0 .3em; font-size: .7em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
+#setup label.f {display: block; margin: 0}
+#setup label.f > span, #setup .cell > .l {display: block; font-size: .78em; color: #826858; margin-bottom: .12em}
+#setup small {display: block; margin-top: .1em; font-size: .68em; color: #82685870; line-height: 1.3}
+#setup textarea, #setup input[type=number] {box-sizing: border-box; width: 100%; background: #ffc0cb05; border: 1px solid #ffc0cb18; border-radius: .5em; color: #d8c8c0;
+  font: inherit; padding: .28em .55em; outline: none; user-select: text; transition: .3s}
+#setup textarea {resize: vertical; min-height: 2.6em; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent; line-height: 1.4}
 #setup textarea:focus, #setup input[type=number]:focus {border-color: #ffc0cb55; background: #ffc0cb0a}
-#setup input[type=number] {width: 4.6em; text-align: center; -moz-appearance: textfield; appearance: textfield}
+#setup input[type=number] {width: 4.4em; text-align: center; -moz-appearance: textfield; appearance: textfield}
 #setup input[type=number]::-webkit-inner-spin-button {display: none}
-#setup .two {display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4em}
-#grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5em, 1fr)); gap: 1em 1.4em; align-items: start}
+#setup .cols {display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0.35em 0.9em; align-items: start}
+@media (max-width: 36em) {#setup .cols {grid-template-columns: 1fr}}
+#grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 0.55em 1.1em; align-items: start}
 #setup .cell {min-width: 0}
 #setup .toggle {display: inline-flex; align-items: center; cursor: pointer; color: #826858; transition: .3s; user-select: none}
 #setup .toggle input {display: none}
-#setup .toggle i {display: inline-block; width: 1.9em; height: 1em; border-radius: 1em; border: 1px solid #ffc0cb30; margin-right: .6em; position: relative; transition: .3s}
+#setup .toggle i {display: inline-block; width: 1.9em; height: 1em; border-radius: 1em; border: 1px solid #ffc0cb30; margin-right: .55em; position: relative; transition: .3s}
 #setup .toggle i::after {content: ''; position: absolute; top: 2px; left: 2px; width: calc(1em - 6px); height: calc(1em - 6px); border-radius: 50%; background: #826858; transition: .3s}
 #setup .toggle input:checked + i {border-color: #ffc0cb88; background: #ffc0cb14}
 #setup .toggle input:checked + i::after {left: calc(100% - 1em + 2px); background: pink}
 #setup .toggle:hover {color: pink}
-.sw {display: inline-flex; align-items: center; gap: .55em; margin-right: 1.1em; cursor: ns-resize; user-select: none; color: #826858; font-size: .85em}
-.sw b {display: block; width: 2.3em; height: 1.5em; border-radius: .5em; border: 1px solid #ffc0cb40; transition: border-color .3s}
+.sw {display: inline-flex; align-items: center; gap: .5em; margin-right: .9em; cursor: ns-resize; user-select: none; color: #826858; font-size: .85em}
+.sw b {display: block; width: 2.2em; height: 1.35em; border-radius: .45em; border: 1px solid #ffc0cb40; transition: border-color .3s}
 .sw:hover b {border-color: pink}
 .sw:hover {color: pink}
 #setup a.reset {margin-left: .3em; font-size: .75em; color: #82685880; cursor: pointer}
 #setup a.reset:hover {color: pink}
-.err {color: #e55; margin: .4em 0; font-size: .9em}
-#setupMenu {position: fixed; left: 0; right: 0; bottom: 0; height: 12em; pointer-events: none}
+.err {color: #e55; margin: .3em 0; font-size: .9em}
+#setupMenu {position: fixed; left: 0; right: 0; bottom: 0; height: 5.8em; pointer-events: none;
+  background: linear-gradient(transparent, var(--bg) 2.2em)}
 #setupMenu #myRibbon1 a, #setupMenu #myRibbon2 a {cursor: pointer; pointer-events: auto}
-#setupMenu .myPanel {padding-bottom: 0}
+#setupMenu .myPanel {padding-bottom: 0; bottom: 2.5em}
+#setupMenu #z1, #setupMenu #z2 {display: none}
 `;
 
 const SCRIPT = `
@@ -151,14 +156,14 @@ function page(v, errors) {
     const first = v.first;
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">'
         + '<link rel="stylesheet" href="' + css + '"><style>' + STYLE + '</style></head>'
-        + '<body id="myBody" class="myBody" onload="myBody.style.opacity=1">'
+        + '<body id="myBody" class="myBody setup" onload="myBody.style.opacity=1">'
         + '<form id="f" method="post" action="/setup" autocomplete="off"><input type="hidden" name="skip" id="skip" value="1" disabled>'
         + '<div id="setup"><h1>Inca settings</h1><p class="lead">' + (first ? 'Welcome. Tell Inca where your media is. Everything else can wait, and can be changed here any time.' : 'Change what you like, then Save. Other lines in settings.ini are left alone.') + '</p>'
         + (errors || []).map(e => '<div class="err">' + esc(e) + '</div>').join('')
-        + '<h2>Folders</h2>'
-        + area('media', 'Media folders', 'One full path per line, e.g. D:\\Media. Used for both searching and indexing.', 3, v.media, ' autofocus')
-        + '<div class="two">' + area('fol', 'Favorite folders', 'Optional. Opened often, one per line.', 3, v.fol)
-        + area('terms', 'Search terms', 'Optional. Searched often, one per line.', 3, v.terms) + '</div>'
+        + '<h2>Folders</h2><div class="cols">'
+        + area('media', 'Media folders', 'One full path per line, e.g. D:\\Media. Used for search and indexing.', 2, v.media, ' autofocus')
+        + area('fol', 'Favorite folders', 'Optional. Opened often, one per line.', 2, v.fol)
+        + area('terms', 'Search terms', 'Optional. Searched often, one per line.', 2, v.terms) + '</div>'
         + '<h2>Look and options</h2><div id="grid">'
         + cell('Font size', `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" value="${esc(v.vals.FontSize)}">`, 'Whole page text. 16 is normal.')
         + cell('Background', `<span class="sw" id="hueBox" title="wheel: colour"><b id="hueSw"></b><em id="hueN" style="font-style:normal"></em></span><span class="sw" id="tintBox" title="wheel: strength"><b id="tintSw"></b><em id="tintN" style="font-style:normal"></em></span><a class="reset" id="reset">reset</a>`
@@ -168,7 +173,7 @@ function page(v, errors) {
         + tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.')
         + tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.')
         + tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.')
-        + '</div><p class="lead" style="margin-top:1.4em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>'
+        + '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>'
         + '</form>'
         + "<div id='setupMenu'><div id='z1' class='fade'></div><div id='z2' class='fade'></div><div class='myPanel' style='bottom:3.2em'>"
         + "<div id='myRibbon1'><a id='myBack' href='/' title='back to Inca'>&#129028;</a><a style='width:18rem;font-size:.9em;color:pink;text-align:left'>Settings</a></div>"
