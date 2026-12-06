@@ -820,7 +820,7 @@
       myInca.textContent = '...'
       myMask.style.pointerEvents = null
       if (zoom > 1 && overMedia) myMask.style.opacity = 0.9				// strong mask while over a popped thumb
-      else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.45 : 0}	// popped thumbs left out and mouse over none: 50% of the strong mask
+      else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.54 : 0}	// popped thumbs left out and mouse over none: 20% darker than 0.45
     positionMedia(0)
     playerTimes()
     seekbar() }
@@ -1121,15 +1121,23 @@
     if (n >= 2) countNote(n, 1)
     countNote._t0 = 0; clearTimeout(countNote._w)}
 
+  function toastHide(el) {							// 1 s fade-out; text stays until the fade has finished so a reload or a short timer cannot snap it away
+    el.style.transition = 'opacity 1s'
+    el.style.opacity = '0'
+    clearTimeout(toast._c)
+    toast._c = setTimeout(() => { if (el.style.opacity === '0') el.textContent = '' }, 1000)}
+
   function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
     const box = popBox(), el = document.getElementById('incaToast')
     clearTimeout(toast._t); clearTimeout(toast._c)
-    if (message == null || message === '') { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250); return }
+    if (message == null || message === '') { toastHide(el); return }
     popPlace(box)
+    el.style.transition = 'opacity 0.2s'					// fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
+    void el.offsetWidth
     el.textContent = toastClip(message)
     el.style.opacity = '1'
     if (ms === 0) { toast._t = 0; return }					// sticky: scan / search / indexer, stays until replaced or cleared
-    toast._t = setTimeout(() => { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250) }, ms || 800)}
+    toast._t = setTimeout(() => toastHide(el), ms || 800)}
 
   let navPend = 0
   function navPending(name) {							// folder / playlist click: no popup; the target name goes into the searchbox in its normal colour and stays there when the page loads
