@@ -218,46 +218,14 @@ async function startHelper() {
     return { ok: true, why: 'started', exe, pid: r.pid, compiled, args, how: r.how };
 }
 
-// Phase 12: the elevated OSK helper (inca-osk.exe) is started by the scheduled task "Inca OSK" that osk-setup.cmd creates
-// (at logon, and from here). Only when Setting("osk") is on, the task exists and the helper is not already running.
-// Never prompts (the task already runs with highest privileges); every error is ignored.
-function oskEnabled() {
-    try {
-        const R = require('./render');
-        const v = String(R.setting(R.loadSettings().config, 'osk') || '').trim();
-        return v !== '' && v !== '0';
-    } catch (e) { return false; }
-}
-function startOskHelper() {
-    try {
-        const fake = process.env.INCA_FAKE_SCHTASKS;			// tests: log the schtasks calls instead of running them
-        if (process.platform !== 'win32' && !fake) return { ok: false, why: 'not-windows' };
-        if (!oskEnabled()) { log('osk-skip', 'Setting osk is off'); return { ok: false, why: 'osk-off' }; }
-        const run = (cmd, args) => {
-            if (fake) { fs.appendFileSync(fake, cmd + ' ' + args.join(' ') + '\n'); return { status: 0, stdout: process.env.INCA_FAKE_OSK_RUNNING === '1' ? '"inca-osk.exe","1234"' : '' }; }
-            return spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 5000 });
-        };
-        if (/"inca-osk\.exe"/i.test(String(run('tasklist', ['/FI', 'IMAGENAME eq inca-osk.exe', '/FO', 'CSV', '/NH']).stdout || ''))) {
-            log('osk-helper', 'already running');
-            return { ok: true, why: 'running' };
-        }
-        const q = run('schtasks', ['/query', '/tn', 'Inca OSK']);
-        if (q.status !== 0) { log('osk-skip', 'no task "Inca OSK" (run osk-setup.cmd as administrator once)'); return { ok: false, why: 'no-task' }; }
-        const r = run('schtasks', ['/run', '/tn', 'Inca OSK']);
-        log('osk-task-run', 'exit ' + r.status);
-        return { ok: r.status === 0, why: 'task-run' };
-    } catch (e) { log('osk-error', e && e.message); return { ok: false, why: 'error' }; }
-}
-
 async function afterListen(nav) {					// inca.cmd / inca.vbs pass --launch; bare `node server.js` stays a server
     if (!flagLaunch) return null;
     if (launchDone) { log('launch-skip', 'already'); return { skipped: true }; }
     launchDone = true;
     const url = await host.openStart(nav);
     const helper = await startHelper();
-    const osk = null;						// OSK helper dropped: inca.exe runs as administrator again
     try { require('./ai').startAtLaunch(); } catch (e) { log('chatterbox-launch', e && e.message); }	// ready file only; do not wait (model load)
-    return { url, helper, osk };
+    return { url, helper };
 }
 
-module.exports = { afterListen, startHelper, startOskHelper, oskEnabled, findAutoHotkey, ahk2exe, candidates, compiledCandidates, isCompiledHelper, closeStaleHelpers, helperRunning, flagLaunch: () => flagLaunch };
+module.exports = { afterListen, startHelper, findAutoHotkey, ahk2exe, candidates, compiledCandidates, isCompiledHelper, closeStaleHelpers, helperRunning, flagLaunch: () => flagLaunch };

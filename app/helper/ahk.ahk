@@ -36,19 +36,11 @@
   Global searchPath				; current search paths
   Global inca					; inca root folder
   Global incaData				; inca\data (user data, logs)
-  Global listId					; pointer to media
-  Global listSize				; qty of media
   Global selected :=""				; selected files from web page
   Global searchTerm				; eg. all files with 'japan' in name
-  Global lastSearch
-  Global src					; current media file incl. path
-  Global media					; media filename, no path or ext
-  Global mediaPath
-  Global type					; eg. video
   Global subfolders
   Global folder					; current folder name, no path
   Global path					; current folder path
-  Global ext					; file extension
   Global incaTab				; browser tab title/folder only when tab open and active
   Global volume
   Global sort					; eg by date, dur, shuffle, size, alpha, ext...
@@ -64,27 +56,16 @@
   Global command				; java message commands to this program
   Global value					; message 1st value (selected is 2nd value)
   Global address				; message 3rd value (can be extended eg. ,,,)
-  Global skinny					; edited media width
-  Global seek
   Global reload := 2
   Global browser				; current browser
   Global longClick
   Global fullscreen
-  Global poster					; htm thumbnail
-  Global mediaList				; html of media content
   Global index = 0				; scroll to index
-  Global allFav					; all favorite shortcuts consolidated
-  Global showSubs
   Global defPause = 0				; default pause
-  Global dur					; media duration
-  Global mute					; global mute
-  Global start := 0				; default start time
   Global ctime					; last current time
-  Global lastIndex := 0				; continuous scrolling
   Global server := "http://localhost:3000/"
   Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
   Global nodeList					; list rebuild asked of Node: 2 or 3
-  Global transcoding				; media is being transcoded async
   Global ahkOut					; reply to Node for the message Messages() is running (was out.txt)
 
 
@@ -114,7 +95,6 @@
     }
   else NodeLog("helper-rbutton-bind", 0, "compiled=" . A_ScriptName . " keeping load-time RButton")
   SetTimer, FastTimer, 49			; every 49mS - process server requests
-  SetTimer, SlowTimer, 499, -2		; check on youtube downloads
   return
 
 
@@ -201,14 +181,8 @@
 
   ProcessMessage()							; messages from java/browser html
     {
-    if (command == "Path")
-      Path()
-    else if (command == "Search" || command == "SearchBox")		; Node builds the page (ShowPage)
-      reload := 3
-    else if (command == "CutCopyPaste")
-      {
+    if (command == "CutCopyPaste")
       CutCopyPaste()
-      }
     else if (command == "Osk")
       OskCmd()
     }
@@ -244,8 +218,6 @@
     value =
     address =
     reload =
-    type =
-    src =
     ptr := 1
     index := 0
     serverTimout := A_TickCount
@@ -285,8 +257,6 @@
         if (lastClick == "RButton")					; RClick click over panel
           return
         }
-      if selected
-        getMedia(StrSplit(selected, ",").1)
       if !command
         continue
       else ProcessMessage()
@@ -386,9 +356,11 @@
       if (command == "cancelFind" || StrLen(address) < 3)
         return
       click =
-      reload := 2
-      cmd = #SearchBox###%address%
-      Messages(cmd)							; search for files matching text
+      command := "SearchBox"
+      value :=
+      selected :=
+      reload := 3
+      ShowPage()							; highlight-search still goes through ShowPage (ported later)
       }
     else IfWinExist, ahk_class OSKMainClass
       return
@@ -410,19 +382,6 @@
           WinMove, ahk_class OSKMainClass, , %x%, %y%
         }
       }
-    }
-
-
-  Path()								; Node navigates and moves selected media; here only the long click (open)
-    {
-    IfNotExist, %address%
-      return
-    if (longClick && !selected)
-      {
-      send {LButton up}						; Phase 9: Node PathOpen already opened it
-      return
-      }
-    reload := 3								; show folder size
     }
 
 
@@ -557,77 +516,6 @@
     return
 
 
-  srtTime(in)
-    {
-    seconds := in
-    hours := Floor(seconds / 3600)
-    seconds -= hours * 3600
-    minutes := Floor(seconds / 60)
-    seconds -= minutes * 60
-    ms := Round((seconds - Floor(seconds)) * 1000)
-    seconds := Floor(seconds)
-    return Format("{:02d}:{:02d}:{:02d},{:03d}", hours, minutes, seconds, ms)
-    }
-
-
-  DecodeExt(ex)
-    {
-    StringLower ex, ex
-    if InStr("jpg png jpeg webp gif heic svg", ex)
-      return "image"
-    if InStr("mp4 wmv avi mov webm mpg mpeg flv divx mkv asf m4v mvb rmvb vob rm ts", ex)
-      return "video"
-    if InStr("mp3 m4a wma mid wav", ex)
-      return "audio"
-    if InStr("pdf txt rtf doc epub mobi htm html js css ini ahk vtt srt bat json", ex)
-      return "document"
-    if (ex == "m3u")
-      return "m3u"
-    }
-
-
-  DetectMedia(input)
-    {
-    type =
-    SplitPath, input,,mediaPath,ext,media
-    stringlower, ext, ext
-    type := DecodeExt(ext)
-    src := input
-    IfExist, %src%
-      return type
-    }
-
-
-  getMedia(id)
-    {
-    if !id
-      return
-    FileReadLine, str, %incaData%\temp\%folder%.txt, id
-    src := StrSplit(str, "/").2
-    seek := Round(StrSplit(str, "/").4,1)
-    if src
-      return DetectMedia(src)
-    }
-
-
-  PopUp(message, time, x, y)					; Phase 9: user messages are on the page (java.js toast / GET /popup)
-    {
-    }
-
-
-  AllFav()
-    {
-    FileDelete, %inca%\fav\all fav.m3u
-    Loop, Files, %inca%\fav\*.m3u, FR					; create consolidated 'All' playlist
-      if !InStr(A_LoopFileFullPath, "\History.m3u")
-        {
-        FileRead, str, %A_LoopFileFullPath%
-        FileAppend, %str%, %inca%\fav\all fav.m3u, UTF-8
-        }
-    FileRead, allFav, %inca%\fav\all fav.m3u
-    }
-
-
   showTime()
     {
     FormatTime, time,, h:mm
@@ -680,7 +568,6 @@
     if InStr(Clipboard, "#")
       Clipboard =
     LoadSettings()
-    AllFav()								; create ..\fav\all fav.m3u
     CoordMode, Mouse, Screen
     Gui, background:+lastfound -Caption +ToolWindow -DPIScale
     Gui, background:Color, Black
@@ -898,17 +785,6 @@
     }
 
 
-
-
-  SlowTimer:								; every half second
-    Critical Off
-    x := Setting("Sleep Timer") * 60000
-    if (volume > 0 && A_TimeIdlePhysical > x)
-      {
-      volume -= 0.2
-      SoundSet, volume
-      }
-    return
 
 
   FastTimer:								; every 49mS
