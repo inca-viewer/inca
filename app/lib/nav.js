@@ -259,11 +259,36 @@ function checkPlaylist(st) {
     if (flag) R.writeUtf8Bom(file, str);
 }
 
+// Shuffle keeps its layout: a re-list that is not an explicit Shuffle/Path/Search click (a job that added files, a delete, a move)
+// puts the entries that are still there back in the order the page already had. Only entries that are new are placed: right after
+// the entry the job started from (anchor = its 1-based place in the old list), else at the end. Deleted/moved entries just drop out.
+function keepOrder(fresh, oldList, anchor) {
+    const key = l => String(l.split('/')[1] || '').toLowerCase();
+    const news = listLines(fresh), olds = listLines(oldList);
+    if (!olds.length || !news.length) return fresh;
+    const byKey = new Map();
+    news.forEach((l, i) => { const k = key(l); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); });
+    const used = new Set(), out = [];
+    let at = -1;							// output length right after the anchor entry
+    olds.forEach((o, n) => {
+        const q = byKey.get(key(o));
+        if (q && q.length) { const i = q.shift(); used.add(i); out.push(news[i]); }
+        if (anchor > 0 && n === anchor - 1) at = out.length;
+    });
+    const added = news.filter((l, i) => !used.has(i));
+    if (!added.length && out.length === news.length) return out.join('\r\n');
+    if (at >= 0) out.splice(at, 0, ...added);
+    else out.push(...added);
+    return out.join('\r\n');
+}
+
 async function createList(st) {
     if (ahkTrue(st.playlist)) checkPlaylist(st);
     if (!ahkTrue(st.searchPath)) st.searchPath = st.path;
     R._clearWalkCache();							// real render: never use a cached walk
+    const before = st.keepOrder ? readText(listFile(st.folder)) : null;
     st.list = await R.createListAsync(st);
+    if (before && st.sort === 'Shuffle') st.list = keepOrder(st.list, before, Number(st.anchor) || 0);
     R.writeUtf8Bom(listFile(st.folder), st.list);
 }
 
@@ -350,6 +375,7 @@ async function run(msg, opts) {
         if (msg.override) Object.assign(st, msg.override);			// MoveEntry: sort = Playlist, toggles = (AHK globals)
         st.reload = st.value;
         st.index = ahkTrue(st.address) ? st.address : 0;
+        st.keepOrder = 1;						// delete / move / rename: what is left keeps its Shuffle order
     } else if (cmd === 'Path') ok = doPath(st);
     else if (SORTS.includes(cmd)) ok = doSort(st);
     else if (cmd === 'Search' || cmd === 'SearchBox') ok = doSearch(st);
@@ -358,9 +384,10 @@ async function run(msg, opts) {
     else if (cmd === 'Reload') {
         if (st.selected) st.index = String(st.selected).split(',')[0];
         st.reload = st.value;
-        if (st.address === 'force') {				// after a job changed files (mp4, mp3, jpg, srt, index): AHK ran CreateList(1) + RenderPage(0)
-            st.reload = 2;					// real re-list (a Shuffle page is not kept as it was), index = first selected or 1
+        if (st.address === 'force') {				// after a job changed files (mp4, mp3, jpg, srt, index): re-list so new files show
+            st.reload = 2;					// ... but a Shuffle page keeps its order (keepOrder), index = first selected or 1
             st.index = st.selected ? String(st.selected).split(',')[0] : 1;
+            st.keepOrder = 1; st.anchor = st.selected ? Number(String(st.selected).split(',')[0]) || 0 : 0;
         } else if (ahkTrue(st.reload) && st.sort === 'Shuffle') st.reload = 1;
     } else if (cmd === 'Pause') {
         st.defPause = st.value;
