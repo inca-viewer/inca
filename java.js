@@ -1076,7 +1076,7 @@
     if (!box) {
       box = document.createElement('div')
       box.id = 'incaPop'
-      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;gap:0.9em;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:16px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
+      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;gap:0.9em;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:19.2px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
       const t = document.createElement('span')
       t.id = 'incaToast'
       t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis'
@@ -1088,17 +1088,26 @@
 
   function popPlace(box) {								// just under the bottom ribbon, kept on screen
     const r = (typeof myRibbon2 !== 'undefined' && myRibbon2) ? myRibbon2.getBoundingClientRect() : null
-    const top = r && r.height ? r.bottom + 4 : innerHeight - 30
+    const top = r && r.height ? r.bottom + 9 : innerHeight - 30
     box.style.top = Math.max(4, Math.min(innerHeight - 30, top)) + 'px'}
 
-  function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors
+  function toastClip(msg) {							// filenames in every popup: first 15 characters + …; the rest of the wording stays
+    msg = String(msg ?? '')
+    const clip = s => s.length <= 16 ? s : s.slice(0, 15) + '…'
+    if (/^NOT saved|^page out of date/.test(msg)) return msg
+    const i = msg.lastIndexOf(' - ')
+    if (i >= 0) return msg.slice(0, i + 3) + clip(msg.slice(i + 3))
+    if (/[\\/]/.test(msg) || /\.[a-z0-9]{2,4}$/i.test(msg)) return clip(msg.replace(/^.*[\\/]/, ''))
+    return msg}
+
+  function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
     const box = popBox(), el = document.getElementById('incaToast')
     clearTimeout(toast._t); clearTimeout(toast._c)
     if (message == null || message === '') { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250); return }
     popPlace(box)
-    el.textContent = message
+    el.textContent = toastClip(message)
     el.style.opacity = '1'
-    if (ms === 0) { toast._t = 0; return }					// sticky: scan / indexer, stays until replaced or cleared
+    if (ms === 0) { toast._t = 0; return }					// sticky: scan / search / indexer, stays until replaced or cleared
     toast._t = setTimeout(() => { el.style.opacity = '0'; toast._c = setTimeout(() => { el.textContent = '' }, 250) }, ms || 800)}
 
   let navPend = 0
@@ -1108,7 +1117,7 @@
     myInput.value = name
     myInput.style.color = ''							// normal searchbox colour
     try { sessionStorage.setItem('incaNavName', name) } catch (e) {}
-    if (typeof myList !== 'undefined' && myList) myList.style.color = 'red'}
+  }
   function pendingName(command, address) {					// name of the folder / playlist / search a Path or Search click is heading for
     if (command != 'Path' && command != 'Search') return ''
     const a = String(address || '')
@@ -1125,23 +1134,23 @@
     if (!num) {
       myList.style.position = 'relative'
       idx = Object.assign(document.createElement('span'), {id: 'myHover'})
-      idx.style.cssText = 'position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:0.35em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.2s'
+      idx.style.cssText = 'position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:0.35em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 0.4s'
       num = Object.assign(document.createElement('span'), {id: 'myListN'})
       num.textContent = myList.textContent
       myList.textContent = ''
       myList.append(idx, num)}
     if (n != null && n !== '') num.textContent = n
-    if (hover !== undefined && hover !== setListSize._h) {				// 'n -' before the total, fading in and out over 0.2 s
+    if (hover !== undefined && hover !== setListSize._h) {				// 'n -' before the total, fading in and out over 0.4 s
       setListSize._h = hover
       clearTimeout(setListSize._t)
       if (hover) { idx.textContent = hover + ' -'; idx.style.opacity = '1' }
-      else { idx.style.opacity = '0'; setListSize._t = setTimeout(() => { if (idx.style.opacity == '0') idx.textContent = '' }, 250) }}}
+      else { idx.style.opacity = '0'; setListSize._t = setTimeout(() => { if (idx.style.opacity == '0') idx.textContent = '' }, 450) }}}
 
   function navPendingClear() {
     if (!navPend) return
     navPend = 0							// leave the name in the searchbox (no flicker, no reset)
     if (!window._incaNavGo) try { sessionStorage.removeItem('incaNavName') } catch (e) {}	// stayed on this page: don't apply the name on a later reload
-    if (typeof myList !== 'undefined' && myList) { myList.style.color = ''; setListSize(listSize, 0) }}
+    if (typeof myList !== 'undefined' && myList) setListSize(listSize, 0)}
 
   function watchPopup() {							// Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
     if (watchPopup._on) return
@@ -1157,9 +1166,8 @@
         }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
-        if (navPend && j.sticky) { if (/^\d+$/.test(j.text)) setListSize(j.text, 0); return }	// scan count goes into the ribbon list size, not a popup
         if (j.text) toast(j.text, j.sticky ? 0 : 2000)
-        else toast('')
+        else if (!incaBusy && !window._incaNavGo) toast('')		// keep the loading count up while this page is being rebuilt (shuffle / sort / search / reload)
       }).catch(() => {}).finally(() => setTimeout(poll, fast ? 90 : 300))}
     poll()}
 
@@ -1169,6 +1177,9 @@
     incaBusy = true
     more = 1
     if (!selected) navPending(pendingName(command, address))
+    if (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
+        || (command == 'Reload' && (address === 'force' || value == 2 || value == 3)))
+      toast(0, 0)							// loading count under the ribbon; Node's live total takes over
     try {
         if (select) {select += ','} else select = ''
         if (selected) select = selected

@@ -21,7 +21,7 @@
 #myRibbon1 a {flex: none; width: 4rem; text-align: center; transition: 0.8s}
 #myBack {font-size: 1.4em}
 #myRibbon1 #Add {width: 1.2rem; color: red}
-#myRibbon1 #myList {width: 3rem; font-size: 0.8em; text-align: left}
+#myRibbon1 #myList {width: 3rem; font-size: 0.8em; text-align: left; color: pink}
 #myRibbon2 {position: absolute; top: calc(100% + 9px); left: 0; margin: 0; height: 2em}
 
 
@@ -624,7 +624,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   pointer-events: none;
   color: red;
   transition: font-size 0.5s;
-  font-size: 1.2em}
+  font-size: inherit}
 
 .seekbar {					/* video progress bar */
   position: absolute;
