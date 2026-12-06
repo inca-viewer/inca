@@ -614,13 +614,9 @@
         zoomKeep(anchor)}
       delay = 9}
     else if (id == 'myWidth' && !playing) {						// page width
-      const was = myView.offsetWidth || parseFloat(myView.style.width) || 720		// the width on screen (min-content keeps it from going under the thumbs), so the count never runs past what is visible
-      let x = Math.max(WIDTH_MIN, Math.min(innerWidth - 20, wheelUp ? was * (1+wheel/2000) : was / (1+wheel/2000)))
-      if (Math.abs(x - was) > 0.01) {
-        myView.style.width = x.toFixed(2)+'px'
-        x = Math.max(x, myView.offsetWidth)						// stopped by min-content: store what is shown, not the smaller request
-        myView.style.width = x.toFixed(2)+'px'
-        localStorage.setItem('pageWidth', String(x))}
+      const was = viewShownWidth()							// start from what is actually on screen, never a smaller stored request
+      const x = setPageWidth(wheelUp ? was * (1+wheel/2000) : was / (1+wheel/2000))
+      if (Math.abs(x - was) < 0.5) setPageWidth(was)					// layout would not move: snap back (no dead-zone counting)
       delay = 8}
     else if (id == 'mySelect' && !captions) {
       mouseDown = longClick = lastClick = 0
@@ -894,6 +890,25 @@
   function hasMedia() { return !!(myPlayer.getAttribute('src') || myPlayer.poster) }	// true for jpg (poster) and video; dur is 0 for images
 
   function zoomKeep(a) { if (a) myContent.scrollTop += a[0].getBoundingClientRect().top - a[1] }	// same screen height after the resize
+
+  function viewShownWidth() {							// width actually rendered: the box, or the thumbs if they overflow it
+    let L = Infinity, R = -Infinity
+    for (const el of myView.children) {
+      const r = el.getBoundingClientRect()
+      if (r.width) { L = Math.min(L, r.left); R = Math.max(R, r.right) }}
+    return Math.max(myView.getBoundingClientRect().width, myView.offsetWidth, myView.scrollWidth, R > L ? R - L : 0)}
+
+  function setPageWidth(x) {							// apply, then store the width the layout really rendered (both ends)
+    const max = innerWidth - 20
+    x = Math.max(WIDTH_MIN, Math.min(max, +x || WIDTH_MIN))
+    myView.style.width = x.toFixed(2) + 'px'
+    const shown = viewShownWidth()
+    if (Math.abs(shown - x) > 0.5) {						// min-content / overflow (too small) or a top-end cap (too large)
+      x = Math.max(WIDTH_MIN, Math.min(max, shown))
+      myView.style.width = x.toFixed(2) + 'px'}
+    settings.pageWidth = String(x)
+    localStorage.setItem('pageWidth', String(x))
+    return x}
 
   function setThumbSize() { myView.style.setProperty('--max-size', (+settings.view * (sheets ? 3 : 1)) + 'em') }
 
@@ -1422,9 +1437,9 @@
     settings.view = isNaN(settings.view) || settings.view === '' || settings.view == null ? '10' : String(Math.max(VIEW_MIN, Math.min(VIEW_MAX, +settings.view)))
     settings.defRate = (isNaN(settings.defRate) || settings.defRate < 0.2 || settings.defRate > 5) ? '1' : settings.defRate
     settings.pitch = settings.pitch == 1 ? 1 : 0
-    myView.style.width = parseFloat(settings.pageWidth) + 'px'
     if (!listView) myView.style.minWidth = 'min-content'
     setThumbSize()
+    setPageWidth(settings.pageWidth)						// snap a stored value that had run past the real min/max
     defRate = parseFloat(settings.defRate)
     pitch = parseFloat(settings.pitch)
     ribbonState()								// ribbon highlight from body data
