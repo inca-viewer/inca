@@ -689,6 +689,10 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   gap: 1px;
   padding: 0.15em 0.2em}
 .nav-grid { margin-top: 0.15em; padding-bottom: 0.1em }
+.nav-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; padding: 0.05em 0.2em 0.15em }
+.context .nav-grid2 a { display: flex; align-items: center; justify-content: center; padding: 0.28em 0; font-size: 0.78em; text-align: center; overflow: hidden; border-radius: 0.35em }
+.context .nav-grid2 a:hover { background: #23202180 }
+.context .nav-grid2 a:active { border-left: 0; color: pink }
 .context .nav-row a, .context .nav-grid a {
   display: flex;
   align-items: center;
