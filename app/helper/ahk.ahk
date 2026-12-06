@@ -21,7 +21,7 @@
   #WinActivateForce				; stops taskbar flashing up
   #SingleInstance force				; one program instance only
   #MaxHotkeysPerInterval 999			; allow fast spinning wheel
-  SetWorkingDir, %A_ScriptDir%			; consistent start directory
+  SetWorkingDir, %A_ScriptDir%\..\..		; inca root (this script / inca.exe lives in inca\app\helper)
 
   Global profile				; base user folder
   Global sortList				; eg. by date, size, alpha
@@ -34,7 +34,8 @@
   Global searchFolders				; default search locations
   Global indexFolders				; default search locations
   Global searchPath				; current search paths
-  Global inca					; default folder path
+  Global inca					; inca root folder
+  Global incaData				; inca\data (user data, ini.ini, logs)
   Global listId					; pointer to media
   Global listSize				; qty of media
   Global selected :=""				; selected files from web page
@@ -250,7 +251,7 @@
     serverTimout := A_TickCount
     if incaTab								; Node rendered this tab (filt in header) - reload its settings
       {
-      FileReadLine, line, %inca%\cache\html\%incaTab%.htm, 1
+      FileReadLine, line, %incaData%\html\%incaTab%.htm, 1
       if InStr(line, "|filt=")
         {
         folder := incaTab
@@ -455,7 +456,7 @@
       sort := "Length"
     if playlist
       sort := "Playlist"
-    FileReadLine, line, %inca%\cache\html\%folder%.htm, 1
+    FileReadLine, line, %incaData%\html\%folder%.htm, 1
     if (line && InStr(line, "<!--"))
       {
       line := RegExReplace(line, "^<!--\s*|\s*-->$", "")
@@ -601,7 +602,7 @@
     {
     if !id
       return
-    FileReadLine, str, %inca%\cache\temp\%folder%.txt, id
+    FileReadLine, str, %incaData%\temp\%folder%.txt, id
     src := StrSplit(str, "/").2
     seek := Round(StrSplit(str, "/").4,1)
     if src
@@ -646,16 +647,18 @@
   LoadSettings()
     {
     Global
-    inca := A_ScriptDir
+    SplitPath, A_ScriptDir,, appDir					; inca\app\helper -> inca\app
+    SplitPath, appDir,, inca						; -> inca root (fav, music, inca.vbs)
+    incaData := inca . "\data"						; user data (was cache\), ini.ini, logs
     EnvGet, profile, UserProfile
     sortList = Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist
-    IniRead,config,%inca%\ini.ini,Settings,config
-    IniRead,searchFolders,%inca%\ini.ini,Settings,searchFolders
-    IniRead,indexFolders,%inca%\ini.ini,Settings,indexFolders
-    IniRead,fol,%inca%\ini.ini,Settings,Fol
-    IniRead,search,%inca%\ini.ini,Settings,Search
-    IniRead,fav,%inca%\ini.ini,Settings,Fav
-    IniRead,music,%inca%\ini.ini,Settings,Music
+    IniRead,config,%incaData%\ini.ini,Settings,config
+    IniRead,searchFolders,%incaData%\ini.ini,Settings,searchFolders
+    IniRead,indexFolders,%incaData%\ini.ini,Settings,indexFolders
+    IniRead,fol,%incaData%\ini.ini,Settings,Fol
+    IniRead,search,%incaData%\ini.ini,Settings,Search
+    IniRead,fav,%incaData%\ini.ini,Settings,Fav
+    IniRead,music,%incaData%\ini.ini,Settings,Music
     StringReplace, fav, fav, |, |%inca%\, All
     fav = %inca%\%fav%
     StringReplace, music, music, |, |%inca%\, All
@@ -749,9 +752,9 @@
     }
 
 
-  NodeLog(what, ms, detail := "")					; timing line in cache\apps\node-trace.log (send it if startup is slow)
+  NodeLog(what, ms, detail := "")					; timing line in data\logs\node-trace.log (send it if startup is slow)
     {
-    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t"%detail%"`r`n, %inca%\cache\apps\node-trace.log, UTF-8-RAW
+    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t"%detail%"`r`n, %incaData%\logs\node-trace.log, UTF-8-RAW
     }
 
 

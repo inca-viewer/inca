@@ -7,10 +7,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { INCA, P } = require('./paths');
+const { INCA, P, LOGS } = require('./paths');
 const platform = require('./platform');
 
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE = path.join(LOGS, 'node-trace.log');
 function log(what, extra) {
     try {
         const d = new Date();

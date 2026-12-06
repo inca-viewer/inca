@@ -12,7 +12,7 @@
 // else every 5 min).
 const fs = require('fs');
 const path = require('path');
-const { INCA, P, toLocal, asWin } = require('./paths');
+const { INCA, P, toLocal, asWin, DATA, LOGS, APP } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 const media = require('./media');
@@ -25,7 +25,7 @@ const CHECK = Number(process.env.INCA_WATCH_SWITCH_MS) || 5000;		// how often th
 const POLL_OK = Number(process.env.INCA_WATCH_POLL_OK_MS) || 300000;	// recursive poll when fs.watch works
 const MAXDIRS = Number(process.env.INCA_WATCH_MAX_DIRS) || 50000;	// folder walk limit per index folder
 const IGNORE = new Set(['cache', 'temp', '$recycle.bin', 'system volume information', 'node_modules', 'lost+found']);
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE = path.join(LOGS, 'node-trace.log');
 function log(what, extra) {
     try {
         const d = new Date();
@@ -117,8 +117,7 @@ async function scan(entry) {
 }
 
 function ignored(root, full) {
-    const incaCache = path.join(INCA, 'cache');
-    if (full === incaCache || full.startsWith(incaCache + path.sep)) return true;
+    for (const own of [DATA, APP, path.join(INCA, 'cache')]) if (full === own || full.startsWith(own + path.sep)) return true;	// Inca's own data / program folders
     const rel = path.relative(root, full);
     if (!rel || rel.startsWith('..')) return false;
     return rel.split(/[\\/]/).slice(0, -1).some(s => s.startsWith('.') || IGNORE.has(s.toLowerCase()));

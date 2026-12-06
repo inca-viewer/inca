@@ -1,17 +1,17 @@
 // Phase 9: Node is the launcher. After listen, it opens or reuses the start page, then starts
 // the input helper (mouse hooks, gestures, F22-F24, wheel). Prefer the already-compiled
 // inca.exe or ahk.exe with a `helper` argument (Keith may have no AutoHotkey.exe). Compile()
-// only locates cache\apps\Ahk2Exe.exe. AutoHotkeyU64.exe / AutoHotkey.exe remain a fallback,
+// only locates app\tools\Ahk2Exe.exe. AutoHotkeyU64.exe / AutoHotkey.exe remain a fallback,
 // searched next to Ahk2Exe, in the usual install folders, then on PATH.
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { INCA } = require('./paths');
+const { INCA, DATA, TOOLS, LOGS, HELPER } = require('./paths');
 const platform = require('./platform');
 const host = require('./host');
 
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
-const PID_FILE = path.join(INCA, 'cache', 'apps', 'ahk-helper.pid');
+const TRACE = path.join(LOGS, 'node-trace.log');
+const PID_FILE = path.join(DATA, 'ahk-helper.pid');
 const flagLaunch = process.argv.includes('--launch') || process.env.INCA_LAUNCH === '1';
 const noHelper = process.argv.includes('--no-helper') || process.env.INCA_NO_HELPER === '1';
 const HELPER_IMAGES = ['inca.exe', 'ahk.exe', 'AutoHotkey.exe', 'AutoHotkeyU64.exe', 'AutoHotkey64.exe', 'AutoHotkeyU32.exe', 'AutoHotkeyA32.exe'];
@@ -27,11 +27,11 @@ function log(what, extra) {
 }
 
 function ahk2exe() {							// same path Compile() uses
-    return path.join(INCA, 'cache', 'apps', 'Ahk2Exe.exe');
+    return path.join(TOOLS, 'Ahk2Exe.exe');
 }
 
-function compiledCandidates() {					// Compile() writes ahk.exe then copies it to inca.exe in the Inca folder
-    return [path.join(INCA, 'inca.exe'), path.join(INCA, 'ahk.exe')];
+function compiledCandidates() {					// compile.cmd writes app\helper\inca.exe
+    return [path.join(HELPER, 'inca.exe'), path.join(HELPER, 'ahk.exe')];
 }
 
 function isCompiledHelper(exe) {
@@ -40,7 +40,7 @@ function isCompiledHelper(exe) {
 }
 
 function candidates() {
-    const apps = path.join(INCA, 'cache', 'apps');
+    const apps = TOOLS;
     const names = ['AutoHotkeyU64.exe', 'AutoHotkey64.exe', 'AutoHotkey.exe', 'AutoHotkeyU32.exe', 'AutoHotkeyA32.exe'];
     const dirs = [apps, path.join(apps, 'AutoHotkey'), path.dirname(ahk2exe())];
     const out = [];
@@ -196,9 +196,9 @@ function spawnDirect(cmd, args) {				// tests / non-Windows: Node spawn (CreateP
 async function startHelper() {
     if (noHelper) { log('helper-skip', 'no-helper'); return { ok: false, why: 'no-helper' }; }
     closeStaleHelpers();
-    const ahk = path.join(INCA, 'ahk.ahk');
+    const ahk = path.join(HELPER, 'ahk.ahk');
     const exe = findAutoHotkey();
-    if (!exe) { log('helper-no-autohotkey', 'looked for inca.exe / ahk.exe in ' + INCA + ' and AutoHotkey next to ' + ahk2exe()); return { ok: false, why: 'no-autohotkey' }; }
+    if (!exe) { log('helper-no-autohotkey', 'looked for inca.exe / ahk.exe in ' + HELPER + ' and AutoHotkey next to ' + ahk2exe()); return { ok: false, why: 'no-autohotkey' }; }
     const compiled = isCompiledHelper(exe);
     if (!compiled && !/\.js$/i.test(exe) && !existsFile(ahk)) { log('helper-missing', ahk); return { ok: false, why: 'no-ahk.ahk' }; }
     const isJs = /\.js$/i.test(exe);

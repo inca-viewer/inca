@@ -6,7 +6,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { INCA, P, toLocal } = require('./paths');
+const { INCA, P, toLocal, DATA } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 
@@ -15,13 +15,13 @@ const DAY = 86400000;
 const yieldTick = () => new Promise(resolve => setImmediate(resolve));
 
 async function clearTemp() {
-    const dir = path.join(INCA, 'cache', 'temp');
+    const dir = path.join(DATA, 'temp');
     let n = 0;
     let names = [];
     try { names = await fsp.readdir(dir); } catch (e) { return 0; }
     for (let i = 0; i < names.length; i++) {
         const f = path.join(dir, names[i]);
-        if (/\.txt$/i.test(names[i]) && fs.existsSync(path.join(INCA, 'cache', 'html', names[i].slice(0, -4) + '.htm'))) continue;	// list of a page that still exists: an open browser tab (or its restored copy) numbers its thumbs from it
+        if (/\.txt$/i.test(names[i]) && fs.existsSync(path.join(DATA, 'html', names[i].slice(0, -4) + '.htm'))) continue;	// list of a page that still exists: an open browser tab (or its restored copy) numbers its thumbs from it
         try { if ((await fsp.stat(f)).isFile()) { await fsp.unlink(f); n++; } } catch (e) {}	// open (chatterbox.log) = skipped, like AHK
         if ((i & 15) === 15) await yieldTick();
     }
@@ -51,7 +51,7 @@ async function trimHistory() {
 async function pruneHtm(now) {
     const s = R.loadSettings();
     const known = s.fol + ',' + s.fav + ',' + s.music + ',' + s.search;
-    const dir = path.join(INCA, 'cache', 'html');
+    const dir = path.join(DATA, 'html');
     let n = 0;
     let names = [];
     try { names = await fsp.readdir(dir); } catch (e) { return 0; }

@@ -2,9 +2,9 @@
 // Same rules as server.js: one name per line, ; or # = comment, re-read when the file changes.
 const fs = require('fs');
 const path = require('path');
-const { INCA } = require('./paths');
+const { INCA, DATA } = require('./paths');
 
-const FILE = path.join(INCA, 'cache', 'apps', 'node-cmds.txt');
+const FILE = path.join(DATA, 'node-cmds.txt');
 let cache = { mtimeMs: undefined, set: new Set() };
 function load() {
     try {

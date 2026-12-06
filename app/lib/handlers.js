@@ -6,7 +6,7 @@
 // Phase 2 replies use toast|<message> so java.js can show an in-page message in place of AHK PopUp.
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, SERVER, urlToPath, replaceAllCI } = require('./paths');
+const { P, INCA, SERVER, urlToPath, replaceAllCI, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
 const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
@@ -16,14 +16,7 @@ const media = require('./media');
 const OUT = text => A.BOM + text;				// as AhkReply(...) in ahk.ahk, UTF-8
 const toast = msg => OUT('toast|' + msg);
 
-// AHK paths use backslashes; on Linux we turn them into real paths under INCA.
-function toLocal(p) {
-    p = String(p || '');
-    if (process.platform === 'win32') return p;
-    p = p.replace(/\\/g, '/');
-    if (!path.isAbsolute(p)) p = path.join(INCA, p);
-    return p;
-}
+const { toLocal } = require('./paths');			// AHK paths -> real paths (old cache\ names -> data\)
 
 // Edited() L877: StrReplace server, then / -> \  (no \inca rewrite, unlike addHistory)
 function editedSrcPath(m1) {
@@ -70,7 +63,7 @@ function writeOnce(file, text) {
 function saveKeepingOld(file, text) {			// returns '' or an error text
     let prev = '';
     if (fs.existsSync(file)) {
-        const dir = path.join(INCA, 'cache', 'temp', 'prev-' + Date.now() + '-' + (backupSeq++));
+        const dir = path.join(DATA, 'temp', 'prev-' + Date.now() + '-' + (backupSeq++));
         try { fs.mkdirSync(dir, { recursive: true }); prev = path.join(dir, path.basename(file)); fs.copyFileSync(file, prev); }
         catch (e) { prev = ''; }
     }
@@ -117,7 +110,7 @@ function round1(n) {						// AHK Round(n, 1)
     return Math.round((Number(n) + Number.EPSILON) * 10) / 10;
 }
 
-const TRACE_FILE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE_FILE = path.join(LOGS, 'node-trace.log');
 function saveTrace(what, info) {				// every Edited leaves its exact target path and byte count in node-trace.log
     try {
         const d = new Date(), z = (n, w) => String(n).padStart(w || 2, '0');

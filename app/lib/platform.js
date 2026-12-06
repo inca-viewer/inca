@@ -3,13 +3,13 @@
 //   clipboard.get / set     PowerShell Get/Set-Clipboard | wl-paste/wl-copy, xclip, xsel
 //   openPath / openUrl      explorer.exe (folders/URLs), cmd start (files) | xdg-open
 //   editFile                AHK "Run file.txt" (cmd start / default app) | $VISUAL / $EDITOR, else xdg-open
-//   bin(name)               cache\apps\<name>.exe, else <name> on PATH | cache/apps/<name> if executable, else PATH
+//   bin(name)               app\tools\<name>.exe, else <name> on PATH | app/tools/<name> if executable, else PATH
 //   staticFile(rel)         URL path -> file for the static server on Linux (Windows keeps its drive-letter code)
 // Test hooks: INCA_CLIPBOARD_FILE (clipboard = that file), INCA_OPEN_LOG (record opens, run nothing).
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { INCA } = require('./paths');
+const { INCA, TOOLS, physical } = require('./paths');
 const rc = require('./recycle');
 
 const isWin = process.platform === 'win32';
@@ -30,7 +30,7 @@ function which(name) {					// first match on PATH, or ''
 }
 
 function bin(name) {						// ffmpeg, ffprobe, yt-dlp ...
-    const local = path.join(INCA, 'cache', 'apps', name + (isWin ? '.exe' : ''));
+    const local = path.join(TOOLS, name + (isWin ? '.exe' : ''));
     try { if (fs.statSync(local).isFile() && (isWin || (fs.statSync(local).mode & 0o111))) return local; } catch (e) {}
     return name;
 }
@@ -179,7 +179,7 @@ function staticFile(rel) {
     let p = String(rel || '').replace(/\\/g, '/');
     if (/^[a-zA-Z]:\//.test(p)) p = p.slice(2);			// a Windows drive letter means nothing here
     if (!p.startsWith('/')) p = path.join(INCA, p);
-    return path.normalize(p);
+    return physical(path.normalize(p));			// old names (cache\..., java.js in the root) -> app\web, data\, app\tools
 }
 
 // ---------- /quit: AI servers by port, inca.exe ----------

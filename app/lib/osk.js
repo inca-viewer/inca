@@ -9,13 +9,13 @@
 // "nohelper" tells inca.exe to fall back to its old direct run / WinMove / WinClose code.
 const fs = require('fs');
 const path = require('path');
-const { INCA } = require('./paths');
+const { INCA, LOGS } = require('./paths');
 
 const HOLD = Number(process.env.INCA_OSK_HOLD_MS) || 20000;		// a poll is answered 204 after this
 const ACK = Number(process.env.INCA_OSK_ACK_MS) || 3000;		// helper has the command but did not answer
 const GRACE = Number(process.env.INCA_OSK_GRACE_MS) || 5000;			// a helper counts as present this long after its last poll
 const DELIVER = Number(process.env.INCA_OSK_DELIVER_MS) || 1500;	// nobody picked it up -> nohelper
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE = path.join(LOGS, 'node-trace.log');
 let nextId = 1, lastPoll = 0;
 const pollers = [];			// { res, timer }
 const queue = [];			// entries waiting for a poll

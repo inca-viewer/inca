@@ -6,7 +6,7 @@ Voice Cloning Caption Editor<br>
 and Windows File Explorer in a Browser Tab**<br><br>
 Portable - no install needed - Chrome, Firefox, Edge, Opera or Brave
 
-<img src="screens/xyZPE.svg" width="70%" alt="Inca interface diagram">
+<img src="app/docs/screens/xyZPE.svg" width="70%" alt="Inca interface diagram">
 
 ---
 
@@ -18,11 +18,11 @@ shuffle a folder, build a playlist, write or edit captions<br>
 clone a voice, change pitch and speed, cut and join clips
 
 <table><tr>
-<td align="center">page layout<br><a href="https://github.com/user-attachments/assets/7bcd15ce-d788-4f07-aae4-c66bb40cd234"><img src="screens/page layout.jpg" width="100%"></a></td>
-<td align="center">popouts<br><a href="https://github.com/user-attachments/assets/4f5f8120-554c-4a40-b83d-22841b9a0d1d"><img src="screens/pop thumbs.jpg" width="100%"></a></td>
-<td align="center">voice cloning<br><a href="https://github.com/user-attachments/assets/7b528d4c-d857-40ea-bae5-4fd9559f3d38"><img src="screens/cloning.jpg" width="100%"></a></td>
-<td align="center">selecting<br><a href="https://github.com/user-attachments/assets/00ba6ba7-26cb-40a8-b672-da419ad4685f"><img src="screens/selecting.jpg" width="100%"></a></td>
-  <td align="center">youtube downloads<br><a href="https://github.com/user-attachments/assets/d5d88675-df15-4b7b-9551-6baa537b3a9a"><img src="screens/youtube.jpg" width="100%"></a></td>
+<td align="center">page layout<br><a href="https://github.com/user-attachments/assets/7bcd15ce-d788-4f07-aae4-c66bb40cd234"><img src="app/docs/screens/page layout.jpg" width="100%"></a></td>
+<td align="center">popouts<br><a href="https://github.com/user-attachments/assets/4f5f8120-554c-4a40-b83d-22841b9a0d1d"><img src="app/docs/screens/pop thumbs.jpg" width="100%"></a></td>
+<td align="center">voice cloning<br><a href="https://github.com/user-attachments/assets/7b528d4c-d857-40ea-bae5-4fd9559f3d38"><img src="app/docs/screens/cloning.jpg" width="100%"></a></td>
+<td align="center">selecting<br><a href="https://github.com/user-attachments/assets/00ba6ba7-26cb-40a8-b672-da419ad4685f"><img src="app/docs/screens/selecting.jpg" width="100%"></a></td>
+  <td align="center">youtube downloads<br><a href="https://github.com/user-attachments/assets/d5d88675-df15-4b7b-9551-6baa537b3a9a"><img src="app/docs/screens/youtube.jpg" width="100%"></a></td>
 
 </tr></table>
 
@@ -98,13 +98,13 @@ Use it to:
 | **Double right click** | 6×6 thumbsheet |
 | **Wheel** | Seek *(wheel + click = zoom)* |
 
-<img src="screens/mouse1.png" width="18%" alt="Mouse controls">
+<img src="app/docs/screens/mouse1.png" width="18%" alt="Mouse controls">
 
 ---
 
 ## Getting started
 
-1. Run `inca.exe` from the Inca folder. No install
+1. Run `inca.vbs` from the Inca folder. No install
 2. The browser opens on your **Pictures** folder. Bookmark that tab
 3. Play, file, caption, or remix from there
 
@@ -137,7 +137,7 @@ Left or right hand mouse-focused<br>An on-screen keyboard appears when needed fo
 2. Drill a 12 mm hole in wood to bend the arm and run cables
 3. Drill a 20 mm hole for the top and bottom nuts
 
-  <img src="screens/computer arm 5.jpg" width="17.6%" alt="Desk arm 1"> <img src="screens/computer arm 4.jpg" width="20.7%" alt="Desk arm 5"> <img src="screens/computer arm 1.jpg" width="18%" alt="Desk arm 3"> <img src="screens/computer arm 2.jpg" width="18.2%" alt="Desk arm 2"> <img src="screens/computer arm 3.jpg" width="13.2%" alt="Desk arm 4">
+  <img src="app/docs/screens/computer arm 5.jpg" width="17.6%" alt="Desk arm 1"> <img src="app/docs/screens/computer arm 4.jpg" width="20.7%" alt="Desk arm 5"> <img src="app/docs/screens/computer arm 1.jpg" width="18%" alt="Desk arm 3"> <img src="app/docs/screens/computer arm 2.jpg" width="18.2%" alt="Desk arm 2"> <img src="app/docs/screens/computer arm 3.jpg" width="13.2%" alt="Desk arm 4">
 
 ---
 
@@ -148,7 +148,7 @@ Left or right hand mouse-focused<br>An on-screen keyboard appears when needed fo
 - No extra installers, IDEs, or extensions
 - Use AI assistant to install Chatterbox or Parakeet
 - Or use ElevenLabs or Venice APIs
-- Put models in inca\cache\apps\
+- Put models in inca\app\tools\
 
 ---
 

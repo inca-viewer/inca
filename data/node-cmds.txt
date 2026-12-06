@@ -1,6 +1,6 @@
-'; cache\apps\node-cmds.txt is optional in Phase 9. Node runs the same if this file is missing.
+'; data\node-cmds.txt is optional in Phase 9. Node runs the same if this file is missing.
 ; If the file is present, only these two lines still do something (uncomment to turn on):
-;   shadow    = rebuild each page into cache\shadow\ and log a diff (read-only)
+;   shadow    = rebuild each page into data\shadow\ and log a diff (read-only)
 ;   voiceNorm = loudnorm /generate-voice (async, does not block other requests)
 ; Every command with a Node handler is always on. The AutoHotkey helper (ahk.ahk) only does
 ; input hooks. No restart needed after editing this file.

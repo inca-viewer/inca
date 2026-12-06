@@ -8,7 +8,7 @@
 // reply is 'reload|<message>': java.js reloads the tab (the proven Phase 5 path) and shows <message> after it.
 const fs = require('fs');
 const path = require('path');
-const { INCA, toLocal, asWin, replaceAllCI } = require('./paths');
+const { INCA, toLocal, asWin, replaceAllCI, DATA } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 const platform = require('./platform');				// Phase 7: Recycle Bin / clipboard per OS
@@ -20,7 +20,7 @@ const ahkTrue = v => R.ahkTrue(v);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CHECK = String.fromCharCode(0x2713);			// Chr(0x2713)
 const inca = asWin(INCA);					// AHK %inca% (backslashes)
-const cache = (...p) => path.join(INCA, 'cache', ...p);
+const cache = (...p) => path.join(DATA, ...p);
 const L = p => toLocal(p);
 
 // ---------- AHK file commands ----------
@@ -102,7 +102,7 @@ function listKnown(folder, ids) {
 }
 
 // ---------- ini.ini (IniWrite) ----------
-const INI = () => path.join(INCA, 'ini.ini');
+const INI = () => path.join(DATA, 'ini.ini');
 function iniWritable() {
     try { const b = fs.readFileSync(INI()); return !(b[0] === 0xFF && b[1] === 0xFE); } catch (e) { return e.code === 'ENOENT'; }
 }
@@ -175,7 +175,7 @@ function allFav() {
 // ---------- page refresh after a change (Messages() tail: CreateList(1|0), RenderPage) ----------
 async function refresh(folder, reload, index, message, override, keepIfSame) {
     let r = '';
-    const htmFile = path.join(INCA, 'cache', 'html', folder + '.htm');
+    const htmFile = path.join(DATA, 'html', folder + '.htm');
     let before = null;
     if (keepIfSame) { try { before = fs.readFileSync(htmFile, 'utf8'); } catch (e) {} }
     if (ahkTrue(reload)) r = await nav().rerender({ folder }, 'render|' + reload + '|' + (index ?? ''), override);

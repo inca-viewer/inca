@@ -1,5 +1,5 @@
 ' Inca launcher: start Node hidden (no console window) with --launch, then exit.
-' Node keeps writing cache\apps\node-trace.log. Close the session with Ctrl+Esc in the helper.
+' Node keeps writing data\logs\node-trace.log. Close the session with Ctrl+Esc in the helper.
 ' Double-click this file, or a shortcut to wscript.exe "...\inca.vbs" (pinnable).
 Option Explicit
 Dim sh, fso, here, node, script, cmd, i
@@ -7,8 +7,8 @@ Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 here = fso.GetParentFolderName(WScript.ScriptFullName)
 sh.CurrentDirectory = here
-node = here & "\cache\apps\node\node.exe"
-script = here & "\server.js"
+node = here & "\app\tools\node\node.exe"
+script = here & "\app\server.js"
 If fso.FileExists(node) Then
   cmd = """" & node & """ """ & script & """ --launch"
 Else

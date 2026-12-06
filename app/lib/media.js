@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, replaceAllCI } = require('./paths');
+const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, replaceAllCI, DATA, TOOLS, LOGS } = require('./paths');
 const A = require('./ahk');
 const { recycle } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
@@ -119,8 +119,8 @@ async function index(src, force, doThumb, job) {
     if (med !== 'video' && med !== 'audio') return;
     if (med === 'video' && sizeK(source) < 100) return;
 
-    const durFile = path.join(INCA, 'cache', 'durations', filen + '.txt');
-    mkdirp(path.join(INCA, 'cache', 'durations'));
+    const durFile = path.join(DATA, 'durations', filen + '.txt');
+    mkdirp(path.join(DATA, 'durations'));
     let dur;
     if (!exists(durFile) || force) {
         const stream = med === 'video' ? 'v:0' : 'a:0';
@@ -141,10 +141,10 @@ async function index(src, force, doThumb, job) {
     t += dur / 50;
     if (dur < 200) t = 0;   // poster at start for videos under ~3.3 min
 
-    mkdirp(path.join(INCA, 'cache', 'posters'));
+    mkdirp(path.join(DATA, 'posters'));
     const poster = A.inStr(String(src), '|')
-        ? path.join(INCA, 'cache', 'posters', filen + ' ' + seek + '.jpg')
-        : path.join(INCA, 'cache', 'posters', filen + '.jpg');
+        ? path.join(DATA, 'posters', filen + ' ' + seek + '.jpg')
+        : path.join(DATA, 'posters', filen + '.jpg');
     if (!exists(poster) || force) {
         stepMsg(job, 'making poster', filen);
         if (A.inStr(String(src), '|'))
@@ -154,8 +154,8 @@ async function index(src, force, doThumb, job) {
     }
 
     if (doThumb) {
-        mkdirp(path.join(INCA, 'cache', 'thumbs'));
-        const thumbPath = path.join(INCA, 'cache', 'thumbs', filen + '.jpg');
+        mkdirp(path.join(DATA, 'thumbs'));
+        const thumbPath = path.join(DATA, 'thumbs', filen + '.jpg');
         let thumb = !exists(thumbPath);
         if (thumb || force) {
             stepMsg(job, 'making thumbsheet', filen);
@@ -324,7 +324,7 @@ async function join(folder, select, job) {
         if (!m) continue;
         setProgress(job, ofMsg(i, total, 'joining - ' + m.media));
         last = m;
-        const fullPath = path.join(INCA, 'cache', 'temp', i + '.' + m.ext);
+        const fullPath = path.join(DATA, 'temp', i + '.' + m.ext);
         mkdirp(path.dirname(fullPath));
         try { fs.copyFileSync(toLocal(m.src), fullPath); } catch (e) { continue; }
         copied.push(fullPath);
@@ -333,7 +333,7 @@ async function join(folder, select, job) {
         str += "file '" + escaped + "'\r\n";
     }
     if (!last) return { toast: 'failed' };
-    const listFile = path.join(INCA, 'cache', 'temp', 'temp.txt');
+    const listFile = path.join(DATA, 'temp', 'temp.txt');
     mkdirp(path.dirname(listFile));
     A.fileDelete(listFile);
     fs.writeFileSync(listFile, str, { encoding: 'utf8' });		// UTF-8-RAW: no BOM
@@ -363,7 +363,7 @@ async function loudNormSelected(folder, selected, job) {
         if (!m || (m.type !== 'video' && m.type !== 'audio')) continue;
         setProgress(job, ofMsg(i, ids.length, 'fixing volume - ' + m.media));
         const ex = (m.type === 'video') ? 'mp4' : 'mp3';
-        const tmp = path.join(INCA, 'cache', 'temp', 'temp.' + ex);
+        const tmp = path.join(DATA, 'temp', 'temp.' + ex);
         mkdirp(path.dirname(tmp));
         A.fileDelete(tmp);
         let args;
@@ -396,7 +396,7 @@ async function loudNormSelected(folder, selected, job) {
 // Node's own argument quoting turns the inner " into \" which cmd does not understand (the command silently fails and
 // no srt appears), so the line is passed verbatim, exactly as AHK builds it.
 function srtCommand(wav, srt, log, win) {
-    const ai = path.join(INCA, 'cache', 'apps', 'ai');
+    const ai = path.join(TOOLS, 'ai');
     const bat = path.join(ai, 'ai-env.bat');
     const py = path.join(ai, 'inca_ai.py');
     if (win) {
@@ -410,7 +410,7 @@ function srtCommand(wav, srt, log, win) {
 function srtFail(med, why, extra) {				// one line in cache\apps\node-trace.log, then the message the page shows
     try {
         const d = new Date();
-        fs.appendFileSync(path.join(INCA, 'cache', 'apps', 'node-trace.log'), d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0')
+        fs.appendFileSync(path.join(LOGS, 'node-trace.log'), d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0')
             + '\tsrt-error\t' + med + '\t0ms\t' + JSON.stringify(String(why + (extra ? ' | ' + extra : '')).slice(0, 600)) + '\r\n');
     } catch (e) {}
     return new Error('captions failed: ' + why);
@@ -418,9 +418,9 @@ function srtFail(med, why, extra) {				// one line in cache\apps\node-trace.log,
 const tail = (file, n) => { try { return fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).slice(-(n || 4)).join(' / '); } catch (e) { return ''; } };
 
 async function parakeetSrt(source, med) {
-    const wav = path.join(INCA, 'cache', 'temp', med + '.wav');
-    const srt = path.join(INCA, 'cache', 'srt', med + '.srt');
-    const log = path.join(INCA, 'cache', 'temp', 'parakeet.log');
+    const wav = path.join(DATA, 'temp', med + '.wav');
+    const srt = path.join(DATA, 'srt', med + '.srt');
+    const log = path.join(DATA, 'temp', 'parakeet.log');
     mkdirp(path.dirname(wav));
     mkdirp(path.dirname(srt));
     try {
@@ -433,12 +433,12 @@ async function parakeetSrt(source, med) {
         if (!size) throw srtFail(med, 'no audio in ' + med, 'ffmpeg exit ' + (r && r.code) + ' ' + String((r && r.err) || '').trim().split(/\r?\n/).slice(-2).join(' / '));
         A.fileDelete(srt);
         const c = srtCommand(wav, srt, log, process.platform === 'win32');
-        if (!fs.existsSync(c.py)) throw srtFail(med, 'AI tools not found (cache\\apps\\ai)', c.py);
+        if (!fs.existsSync(c.py)) throw srtFail(med, 'AI tools not found (app\\tools\\ai)', c.py);
         let res;
         try { res = await ffmpeg.runCapture(c.cmd, c.args, c.opts); }
         catch (e) { throw srtFail(med, 'could not start ' + c.cmd, e && e.message); }
         let outSize = 0; try { outSize = fs.statSync(srt).size; } catch (e) {}
-        if (!outSize) throw srtFail(med, 'no captions were created (see cache\\temp\\parakeet.log)',
+        if (!outSize) throw srtFail(med, 'no captions were created (see data\\temp\\parakeet.log)',
             'exit ' + (res && res.code) + ' ' + tail(log, 4) + ' ' + String((res && (res.err || res.stdout)) || '').trim().split(/\r?\n/).slice(-3).join(' / '));
     } finally {
         A.fileDelete(wav);
@@ -558,7 +558,7 @@ async function ffmpegJob(msg, job) {
 }
 
 function aiReadyExists() {
-    return fs.existsSync(path.join(INCA, 'cache', 'apps', 'ai', 'ready'));
+    return fs.existsSync(path.join(TOOLS, 'ai', 'ready'));
 }
 
 module.exports = { index, transcode, join, loudNormSelected, ffmpegJob, parakeetSrt, srtCommand, parseDuration, aiReadyExists, ssToArgs, verbFor };

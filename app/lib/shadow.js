@@ -4,12 +4,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const { INCA, toLocal, parseTabSettings, asWin } = require('./paths');
+const { INCA, toLocal, parseTabSettings, asWin, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 
-const SHADOW_ROOT = path.join(INCA, 'cache', 'shadow');
-const LOG = path.join(INCA, 'cache', 'apps', 'node-shadow.log');
+const SHADOW_ROOT = path.join(DATA, 'shadow');
+const LOG = path.join(LOGS, 'node-shadow.log');
 const LOG_MAX = 5 * 1024 * 1024;
 
 function stamp() {
@@ -190,7 +190,7 @@ function folderForCompare(reply, msg) {
     const term = (cmd === 'Search' || cmd === 'SearchBox') ? searchTermFromMsg(msg) : '';
     let folder = fromReply || term || (msg && msg.folder) || '';
     if (term && folder !== term) {
-        const termHtm = path.join(INCA, 'cache', 'html', term + '.htm');
+        const termHtm = path.join(DATA, 'html', term + '.htm');
         if (fs.existsSync(termHtm) || !fromReply) folder = term;
     }
     return folder;
@@ -344,7 +344,7 @@ async function watchAndCompare(snap) {
             line('skip', ['no-term', 'cmd=' + cmd, addr ? 'address=' + addr : ''], snap);
             return { skipped: 'no-term' };
         }
-        const htm = path.join(INCA, 'cache', 'html', term + '.htm');
+        const htm = path.join(DATA, 'html', term + '.htm');
         const deadline = Date.now() + htmPollMs;
         let found = false;
         while (Date.now() < deadline) {
@@ -432,8 +432,8 @@ async function compareNow(snap) {
     if (!folder) { line('skip', ['no-folder', 'cmd=' + (msg.command || '')], snap); return { skipped: 'no-folder' }; }
     if (/[\\/]|^\.\.?$/.test(folder)) { line('skip', ['bad-folder', folder], snap); return { skipped: 'bad-folder' }; }
 
-    const ahkHtmPath = path.join(INCA, 'cache', 'html', folder + '.htm');
-    const ahkListPath = path.join(INCA, 'cache', 'temp', folder + '.txt');
+    const ahkHtmPath = path.join(DATA, 'html', folder + '.htm');
+    const ahkListPath = path.join(DATA, 'temp', folder + '.txt');
     const ahkHtm = readIf(ahkHtmPath);
     const ahkList = readIf(ahkListPath);
 
@@ -498,8 +498,8 @@ function tabHasNoPath(state) {
 }
 
 async function compareMore(snap, folder, reply) {
-    const ahkList = readIf(path.join(INCA, 'cache', 'temp', folder + '.txt'));
-    const ahkHtm = readIf(path.join(INCA, 'cache', 'html', folder + '.htm'));
+    const ahkList = readIf(path.join(DATA, 'temp', folder + '.txt'));
+    const ahkHtm = readIf(path.join(DATA, 'html', folder + '.htm'));
     if (ahkList == null) { line('skip', ['more-no-list', 'folder=' + folder], snap); return { skipped: 'no-list' }; }
     const settings = R.loadSettings();
     const rec = recoverFromAhkHtm(ahkHtm || '');

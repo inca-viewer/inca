@@ -8,8 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const popup = require('./popup');
-const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader } = require('./paths');
+const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
+const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 const R = require('./render');
 const media = require('./media');
 
@@ -25,8 +26,8 @@ function replaceFirstCI(hay, needle) {							// StringReplace (first match only)
     const i = A.lowerAZ(hay).indexOf(A.lowerAZ(needle));
     return i < 0 ? hay : hay.slice(0, i) + hay.slice(i + String(needle).length);
 }
-const htmFile = f => path.join(INCA, 'cache', 'html', f + '.htm');
-const listFile = f => path.join(INCA, 'cache', 'temp', f + '.txt');
+const htmFile = f => path.join(DATA, 'html', f + '.htm');
+const listFile = f => path.join(DATA, 'temp', f + '.txt');
 function readText(p) {
     try { return fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''); }
     catch (e) { if (e.code === 'ENOENT') return null; throw e; }
@@ -36,7 +37,7 @@ const exists = p => !!p && fs.existsSync(toLocal(p));
 const isDir = p => { try { return fs.statSync(toLocal(p)).isDirectory(); } catch (e) { return false; } };
 const listLines = t => String(t || '').split(/\r?\n/).filter(l => l !== '');
 const BAD_NAME = /[\\/:*?"<>|]/;
-const TRACE_FILE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE_FILE = path.join(LOGS, 'node-trace.log');
 function tlog(what, ms, extra) {					// startup timing lines for node-trace.log (same format as server.js trace)
     try {
         const d = new Date();
@@ -44,7 +45,7 @@ function tlog(what, ms, extra) {					// startup timing lines for node-trace.log 
             + '\tstartup\t' + what + '\t' + ms + 'ms\t' + JSON.stringify(extra || '') + '\r\n');
     } catch (e) {}
 }
-const scanFile = path.join(INCA, 'cache', 'html', 'scan.txt');
+const scanFile = path.join(DATA, 'html', 'scan.txt');
 function scanProgress(msg) { const s = String(msg == null ? '' : msg); try { fs.writeFileSync(scanFile, s, 'utf8'); } catch (e) {} popup.set(s, { sticky: true }); }
 function startScan(st) { st.onScan = n => scanProgress(n); }
 function endScan(st) {					// keep the final count on /popup briefly so a fast 2000-item list can still be read after the reply (clearing at once left the page with only 0 or 1)
@@ -78,7 +79,7 @@ function syncGlobals() {
     if (mem.file) return;						// already recovered; doSearch/View keep our copy current
     let newest = null;
     try {
-        const dir = path.join(INCA, 'cache', 'html');
+        const dir = path.join(DATA, 'html');
         for (const name of fs.readdirSync(dir)) {
             if (!/\.htm$/i.test(name)) continue;
             let t; try { t = fs.statSync(path.join(dir, name)).mtimeMs; } catch (e) { continue; }
@@ -280,7 +281,7 @@ async function renderPage(st, silent) {
     const page = Number(st.index) > 32 ? Number(st.index) : st.folder === 'History' ? 300 : 32;
     const histSrc = asWin(INCA) + '\\cache\\temp\\' + st.folder + '-history.m3u';
     const histFile = toLocal(histSrc);
-    const inTemp = A.inStr(st.path, '\\cache\\temp\\');
+    const inTemp = A.inStr(st.path, '\\cache\\temp\\') || inDataTemp(st.path);	// old name (History.m3u) or the real folder
     if (!more && !inTemp) A.fileDelete(histFile);
     if (list && !A.inStr(st.folder, '-history') && !A.inStr(st.playlist, 'History.m3u')) {
         const history = A.fileRead(P.history);					// History() L382
@@ -409,10 +410,10 @@ function handle(msg, req) {
     const gen = navGen;
     return serial(() => run(msg, { long, open }).then(reply => gen !== navGen ? '' : reply)).catch(err => {
         try {
-            fs.appendFileSync(path.join(INCA, 'cache', 'apps', 'node-nav-error.log'),
+            fs.appendFileSync(path.join(LOGS, 'node-nav-error.log'),
                 new Date().toLocaleString('sv') + '\t' + cmd + '\t' + String((err && err.stack) || err).replace(/\r?\n/g, ' | ') + '\r\n');
         } catch (e) {}
-        return 'toast|page error - see cache\\apps\\node-nav-error.log';
+        return 'toast|page error - see data\\logs\\node-nav-error.log';
     });
 }
 

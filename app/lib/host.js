@@ -4,7 +4,7 @@
 // it still opens the page (the Compile / main fallback). --launch also starts the AutoHotkey helper.
 const fs = require('fs');
 const path = require('path');
-const { INCA, SERVER, PROFILE, asWin, toLocal, parseTabComment } = require('./paths');
+const { INCA, SERVER, PROFILE, asWin, toLocal, parseTabComment, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
 const platform = require('./platform');
@@ -12,7 +12,7 @@ const platform = require('./platform');
 const flagHost = process.argv.includes('--host') || process.env.INCA_HOST === '1';
 const noBrowser = process.argv.includes('--no-browser') || process.env.INCA_NO_BROWSER === '1';
 let incaAlive = false, lastAhk = 0, timer = null;
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE = path.join(LOGS, 'node-trace.log');
 function log(what, extra) {
     try {
         const d = new Date();
@@ -35,7 +35,7 @@ function check() { incaAlive = platform.incaRunning() || (Date.now() - lastAhk <
 
 // the tab written last (AHK main: start page = the active Inca tab, else Downloads)
 function lastTab() {
-    const dir = path.join(INCA, 'cache', 'html');
+    const dir = path.join(DATA, 'html');
     let best = null;
     try {
         for (const n of fs.readdirSync(dir)) {
@@ -109,7 +109,7 @@ function notepad(msg) {
     const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
     if (m === undefined) return standalone() ? 'toast|page out of date - open the folder again' : null;
     if (!m) return 'done';
-    const f = (dir, ext) => path.join(INCA, 'cache', dir, m.media + ext);
+    const f = (dir, ext) => path.join(DATA, dir, m.media + ext);
     if (msg.value === 'myCue') {
         if (fs.existsSync(f('cues', '.txt'))) platform.editFile(f('cues', '.txt'));
         else return 'toast|no cues...';

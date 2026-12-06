@@ -15,14 +15,14 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const { spawn } = require('child_process');
-const { INCA } = require('./paths');
+const { INCA, DATA, TOOLS, LOGS } = require('./paths');
 const popup = require('./popup');
 
-const AI = () => path.join(INCA, 'cache', 'apps', 'ai');
+const AI = () => path.join(TOOLS, 'ai');
 const PORT = () => Number(process.env.INCA_AI_PORT) || 8004;
 const ANSWER_MS = Number(process.env.INCA_AI_ANSWER_MS) || 10 * 60 * 1000;	// nobody answers the confirm: treated as No (not remembered)
 const START_MS = Number(process.env.INCA_AI_START_MS) || 180000;		// model load can take a while
-const TRACE = path.join(INCA, 'cache', 'apps', 'node-trace.log');
+const TRACE = path.join(LOGS, 'node-trace.log');
 const isWin = process.platform === 'win32';
 const MESSAGE = 'Captions and voice cloning need a one-time download of about 7 GB (Python, Chatterbox and Parakeet). '
     + 'Everything stays inside the Inca folder.\n\nDownload now?';
@@ -62,7 +62,7 @@ function answer(id, yes) {		// POST /ai/answer?id=N&yes=0|1
 let installing = null;
 async function runSetup() {
     const ai = AI();
-    const cwd = path.join(INCA, 'cache', 'apps');
+    const cwd = path.join(TOOLS);
     return new Promise(resolve => {
         let p;
         try {
@@ -83,10 +83,10 @@ function ensureInstalled() {
     installing = (async () => {
         const ai = AI();
         if (exists(path.join(ai, 'declined')))
-            return { ok: false, why: 'declined', message: 'voice tools were declined - delete cache\\apps\\ai\\declined to be asked again' };
+            return { ok: false, why: 'declined', message: 'voice tools were declined - delete app\\tools\\ai\\declined to be asked again' };
         const setup = path.join(ai, isWin ? 'setup.bat' : 'setup.sh');
         if (!exists(setup))
-            return { ok: false, why: 'no-ai-folder', message: 'AI tools not found (cache\\apps\\ai)' };
+            return { ok: false, why: 'no-ai-folder', message: 'AI tools not found (app\\tools\\ai)' };
         const yes = await confirm(MESSAGE);
         log('confirm', 0, yes === null ? 'no answer' : yes ? 'yes' : 'no');
         if (yes === null) return { ok: false, why: 'no-answer', message: 'voice tools: no answer to the download question' };
@@ -99,7 +99,7 @@ function ensureInstalled() {
         const code = await runSetup();
         popup.clear();
         log('setup-done', Date.now() - t0, 'exit ' + code);
-        if (!ready()) return { ok: false, why: 'setup-failed', message: 'voice tools setup did not finish (no cache\\apps\\ai\\ready)' };
+        if (!ready()) return { ok: false, why: 'setup-failed', message: 'voice tools setup did not finish (no app\\tools\\ai\\ready)' };
         popup.set('voice tools ready', { ms: 2500 });
         return { ok: true };
     })().finally(() => { installing = null; });
@@ -122,7 +122,7 @@ function portOpen(port) {
 // The child inherits a hidden console, so python.exe does not open a new visible DOS box.
 // (Node's windowsHide flag is CREATE_NO_WINDOW, which leaves the child with no console - python then creates a visible one.)
 function spawnHiddenWin(cmd, cwd) {
-    const dir = path.join(INCA, 'cache', 'temp');
+    const dir = path.join(DATA, 'temp');
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
     const vbs = path.join(dir, 'chatterbox-run.vbs');
     const quoted = '"' + String(cmd).replace(/"/g, '""') + '"';
@@ -138,8 +138,8 @@ function ensureServer() {
     starting = (async () => {
         const port = PORT();
         if (await portOpen(port)) { log('already-running', 0, 'port ' + port); return { ok: true, why: 'running' }; }
-        const cwd = path.join(INCA, 'cache', 'apps');
-        const logFile = path.join(INCA, 'cache', 'temp', 'chatterbox.log');
+        const cwd = path.join(TOOLS);
+        const logFile = path.join(DATA, 'temp', 'chatterbox.log');
         try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); } catch (e) {}
         popup.set('starting the voice server...', { sticky: true });
         const t0 = Date.now();
@@ -162,7 +162,7 @@ function ensureServer() {
         }
         popup.clear();
         log('server-timeout', Date.now() - t0, 'port ' + port);
-        return { ok: false, why: 'timeout', message: 'voice server did not start (see cache\\temp\\chatterbox.log)' };
+        return { ok: false, why: 'timeout', message: 'voice server did not start (see data\\temp\\chatterbox.log)' };
     })().finally(() => { starting = null; });
     return starting;
 }

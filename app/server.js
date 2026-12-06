@@ -3,29 +3,30 @@ const fs = require('fs');
 const fsPromises = require('fs').promises;
 const path = require('path');
 const SCRIPT_DIR = path.dirname(__filename);
-const DRIVE_ROOT = SCRIPT_DIR; 
+const LAYOUT = require('./lib/paths');			// inca root, app\tools, data, data\logs (batch 6 layout)
+const DRIVE_ROOT = LAYOUT.INCA;				// /inca/... urls and the default drive letter
 
 
 // ====================== Router + trace (Phase 0) ======================
 // Every /generate-html message is "#command#value#selected#address" (see inca() in java.js).
 // A command is handled here in Node only if BOTH:
-//   1. it is listed in cache/apps/node-cmds.txt (one name per line, ; or # starts a comment), and
+//   1. it is listed in data/node-cmds.txt (one name per line, ; or # starts a comment), and
 //   2. a handler for it is registered in `handlers` below.
 // Phase 3: a line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
 // still runs, then returns null (AHK) if the sub-job is not enabled. voiceNorm is not a
 // browser command — it only switches /generate-voice's loudnorm off execSync.
-// Phase 4: a `shadow` line rebuilds the list + htm under cache/shadow/ after AHK replies
-// and logs a diff to cache/apps/node-shadow.log. It never overwrites AHK's files.
-// Phase 9: every command with a Node handler is always on. cache/apps/node-cmds.txt is optional:
+// Phase 4: a `shadow` line rebuilds the list + htm under data/shadow/ after AHK replies
+// and logs a diff to data/logs/node-shadow.log. It never overwrites AHK's files.
+// Phase 9: every command with a Node handler is always on. data/node-cmds.txt is optional:
 // if it is missing, nothing changes; if it is present, only `shadow` and `voiceNorm` are still read from it.
 // inca.exe / the AutoHotkey helper only keep input hooks and text keystrokes.
 
-const APPS_DIR = path.join(DRIVE_ROOT, 'cache', 'apps');
-const NODE_CMDS_FILE = path.join(APPS_DIR, 'node-cmds.txt');
-const TRACE_FILE = path.join(APPS_DIR, 'node-trace.log');	// not cache/temp - inca.exe wipes that on start
-const BOOT_FILE = path.join(APPS_DIR, 'node-boot.log');		// written first, never the same file AHK FileAppends
+try { fs.mkdirSync(LAYOUT.LOGS, { recursive: true }); } catch (e) {}	// fresh install: data\logs may not exist yet
+const NODE_CMDS_FILE = path.join(LAYOUT.DATA, 'node-cmds.txt');
+const TRACE_FILE = path.join(LAYOUT.LOGS, 'node-trace.log');	// not data/temp - inca.exe wipes that on start
+const BOOT_FILE = path.join(LAYOUT.LOGS, 'node-boot.log');		// written first, never the same file AHK FileAppends
 const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
-const READY_FILE = path.join(APPS_DIR, 'node-ready.txt');
+const READY_FILE = path.join(LAYOUT.DATA, 'node-ready.txt');
 
 function stamp() {
     const d = new Date();
@@ -42,7 +43,7 @@ function writeTraceLine(route, command, ms, result) {		// may be sync inside the
     try {
         let size = 0;
         try { size = fs.statSync(TRACE_FILE).size; } catch (e) {}
-        if (size > TRACE_MAX_BYTES) fs.renameSync(TRACE_FILE, path.join(APPS_DIR, 'node-trace.old.log'));
+        if (size > TRACE_MAX_BYTES) fs.renameSync(TRACE_FILE, path.join(LAYOUT.LOGS, 'node-trace.old.log'));
         const text = JSON.stringify(String(result ?? '').replace(/^\uFEFF/, '').slice(0, 200));
         fs.appendFileSync(TRACE_FILE, `${stamp()}\t${route}\t${command}\t${ms}ms\t${text}\r\n`);
     } catch (e) {}
@@ -162,7 +163,7 @@ let VENICE_API_KEY = null;
 let VENICE_MODEL = "elevenlabs-tts-v3";
 const voiceMap = new Map();
 
-const keyFilePath = path.join(DRIVE_ROOT, 'cache', 'apps', 'elevenLabs_api.txt');
+const keyFilePath = path.join(LAYOUT.DATA, 'elevenLabs_api.txt');
 
 try {
     const content = fs.readFileSync(keyFilePath, 'utf8');
@@ -257,7 +258,7 @@ const server = http.createServer(async (req, res) => {
 
  if (['chatterbox','qwen','kitten'].includes(provider)) {
     const refFilename = (voiceName || 'Clone') + '.mp3';
-    const voicePath = path.join(DRIVE_ROOT, 'cache', 'voices', refFilename);
+    const voicePath = path.join(LAYOUT.DATA, 'voices', refFilename);
     const fileBuffer = await fsPromises.readFile(voicePath);
     const uploadForm = new FormData();
     uploadForm.append('files', new Blob([fileBuffer], { type: 'audio/mpeg' }), refFilename);
@@ -319,7 +320,7 @@ let textSize = 36 - safeVoice.length
 const safeText = clean(text + ' QQQ').slice(0, textSize).replace(/\s+\S*$/, '').replace(/[.,;—…]+$/, '').trim();
 const timestamp = new Date().toLocaleString('sv').replace(/:/g, '.');
 const filename = `${safeVoice} - ${safeText} - ${timestamp}.mp3`;
-const fullDir = path.join(DRIVE_ROOT, 'cache', 'speech', mediaTitle.trim());
+const fullDir = path.join(LAYOUT.DATA, 'speech', mediaTitle.trim());
 await fsPromises.mkdir(fullDir, { recursive: true });
 
 if (['chatterbox','qwen','kitten'].includes(provider)) {
@@ -331,7 +332,7 @@ if (['chatterbox','qwen','kitten'].includes(provider)) {
     if (r.code) throw new Error('voiceNorm ffmpeg failed');
     buffer = await fsPromises.readFile(norm);
   } else {
-    const ffmpeg = path.join(DRIVE_ROOT, 'cache', 'apps', 'ffmpeg.exe');
+    const ffmpeg = path.join(LAYOUT.TOOLS, 'ffmpeg.exe');
     require('child_process').execSync(`"${ffmpeg}" -y -i "${tmp}" -af "loudnorm=I=-24:TP=-3:LRA=7:linear=true" "${norm}"`);
     buffer = await fsPromises.readFile(norm);
   }
@@ -507,6 +508,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             res.end('Invalid file path');
             return;
         }
+        filePath = LAYOUT.physical(filePath);			// old names: <inca>\cache\... -> data, java.js -> app\web, cache\apps -> app\tools
         }
 
         let stats = await fsPromises.stat(filePath);

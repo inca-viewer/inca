@@ -3,9 +3,11 @@ const fs = require('fs');
 const { P } = require('./paths');
 
 const BOM = '\uFEFF';
+const { physical } = require('./paths');		// old cache\ names -> data\ (batch 6 layout)
 
 // FileRead: strips a UTF-8 BOM. Missing file -> ''.
 function fileRead(file) {
+    file = physical(file);
     try { return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); }
     catch (e) { if (e.code === 'ENOENT') return ''; throw e; }
 }
@@ -15,6 +17,7 @@ function fileRead(file) {
 //  - a BOM is written when the file is new (or empty)
 // Returns false if the folder doesn't exist (AHK fails silently there too).
 function fileAppend(file, text) {
+    file = physical(file);
     text = String(text).replace(/(?<!\r)\n/g, '\r\n');
     let size = -1;
     try { size = fs.statSync(file).size; } catch (e) {}
@@ -33,6 +36,7 @@ function fileAppend(file, text) {
 // version, never half-written or missing. Returns false if the folder doesn't exist.
 let tmpSeq = 0;
 function writeAtomic(file, text) {
+    file = physical(file);
     text = String(text).replace(/(?<!\r)\n/g, '\r\n');
     const tmp = file + '.tmp' + process.pid + '-' + (tmpSeq++);
     try { fs.writeFileSync(tmp, BOM + text, 'utf8'); }
@@ -47,6 +51,7 @@ function writeAtomic(file, text) {
 }
 
 function fileDelete(file) {
+    file = physical(file);
     try { fs.unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
 

@@ -3,8 +3,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin } = require('./paths');
+const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
+const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 
 const HEADER_TPL = "<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=%playlist%|path=%path%|searchPath=%searchPath%|searchTerm=%searchTerm%|subfolders=%subfolders%|defPause=%defPause% -->`n<!doctype html>`n<html>`n<head>`n<meta charset=\"UTF-8\">`n<title>Inca - %title%</title>`n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`n<link rel=\"icon\" href=\"data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAQAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJGI/zqShf87AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI+D/0CLg/61joP+tY2B/0EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6mZn/CpmZ/wqNgv+6lIX/QwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6m5v+EgAAAAAAAAAAm5v+Eo2C/7qUhf9DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/0ONgv+6m5v+EgAAAAAAAAAAAAAAAAAAAACbm/4SjYL/upSF/0MAAAAAAAAAAAAAAAAAAAAAAAAAAIuD/0KNgv+6m5v+EgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJub/hKNgv+6koP/QgAAAAAAAAAAAAAAAI6C/yuLgv+7m5v+EgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAm5v+EouC/7uOgv8rAAAAAAAAAACNg/2dlon/JwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACWif8njYP9nQAAAACVjP4djYH9lAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI2B/ZSVjP4dmYz/KIyB/YoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACMgf2KmYz/KKmp/gmOg/+j////AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8BjoP/o6mp/gkAAAAAjIL/ZI2C/o0AAAAAAAAAAAAAAAAAAAAAj4//KY+P/ykAAAAAAAAAAAAAAAAAAAAAjYL+jYyC/2QAAAAAAAAAAAAAAACNgf6Ei4P9pZGF/1SKg/9GjYP/fIuC/q6Lgv6ujYP/fIqD/0aRhf9UjYT+pIuB/oQAAAAAAAAAAAAAAAAAAAAAAAAAAJCF/y6NhP9wjIL+e5CB/1EAAAAAAAAAAJCB/1GMgv57jYT/cJCF/y4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\">`n<link rel=\"stylesheet\" href=\"%server%%inca%/css.css\">`n</head>`n`n";
 const BODY1_TPL = "<body id='myBody' class='myBody' data-sort=\"%sort%\" data-toggles=\"%toggles%\" data-lit=\"%lit%\" onload=\"myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')\">`n`n";
@@ -49,7 +50,7 @@ function expandAhk(str, vars) {
 }
 
 function loadSettings() {
-    const iniPath = path.join(INCA, 'ini.ini');
+    const iniPath = path.join(DATA, 'ini.ini');
     let raw = '';
     try { raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, ''); } catch (e) {}
     const section = {};
@@ -167,7 +168,7 @@ function existsLocal(p) {
 }
 
 function readDur(filen) {
-    return String(A.fileRead(path.join(INCA, 'cache', 'durations', filen + '.txt'))).trim();
+    return String(A.fileRead(path.join(DATA, 'durations', filen + '.txt'))).trim();
 }
 
 function resolveLnk(input) {
@@ -478,7 +479,7 @@ function createList(state) {
     state.listSize = 0;
     const recurse = A.inStr(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
-        const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(INCA, 'cache', 'temp')];
+        const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
             let names = [];
             try { names = fs.readdirSync(f); } catch (e) { continue; }
@@ -519,7 +520,7 @@ function createList(state) {
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);		// StringTrimRight, list, 2
     let sort = state.sort;
-    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/'))
+    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
         sort = 'Playlist';
     let reverse = '';
     if (A.inStr(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
@@ -554,7 +555,7 @@ async function createListAsync(state) {
     state.listSize = 0;
     const recurse = A.inStr(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
-        const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(INCA, 'cache', 'temp')];
+        const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
             let names = [];
             try { names = await fs.promises.readdir(f); } catch (e) { continue; }
@@ -604,7 +605,7 @@ async function createListAsync(state) {
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);
     let sort = state.sort;
-    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/'))
+    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
         sort = 'Playlist';
     let reverse = '';
     if (A.inStr(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
@@ -648,7 +649,7 @@ function mediaList(state, j, input, start, fold) {
     const durT = timeFmt(dur);
     if (type === 'document' || type === 'image' || !dur) dur = 0;
 
-    const cues = A.fileRead(path.join(INCA, 'cache', 'cues', media + '.txt'));
+    const cues = A.fileRead(path.join(DATA, 'cues', media + '.txt'));
     let favicon = '&#8203';
     const x = media + '.' + ext;
     if (!state.playlist) {
@@ -667,11 +668,11 @@ function mediaList(state, j, input, start, fold) {
     }
     const seek = (Math.round((Number(start) || 0) * 10) / 10).toFixed(1);   // AHK Round(x,1) keeps one decimal: 24.0
     if (type === 'video') {
-        const favPoster = path.join(INCA, 'cache', 'posters', media + ' ' + seek + '.jpg');
-        const defPoster = path.join(INCA, 'cache', 'posters', media + '.jpg');
+        const favPoster = path.join(DATA, 'posters', media + ' ' + seek + '.jpg');
+        const defPoster = path.join(DATA, 'posters', media + '.jpg');
         if (existsLocal(favPoster)) thumb = favPoster;
         else if (existsLocal(defPoster)) thumb = defPoster;
-        else thumb = path.join(INCA, 'cache', 'icons', 'no link.png');
+        else thumb = path.join(DATA, 'icons', 'no link.png');
     }
     let size = sizeK(srcPath);
     if (type === 'document') size = Math.round(size);
@@ -688,9 +689,9 @@ function mediaList(state, j, input, start, fold) {
     }
 
     if (type === 'audio' || type === 'm3u')
-        thumb = path.join(INCA, 'cache', 'icons', 'music.png');
+        thumb = path.join(DATA, 'icons', 'music.png');
     if (type === 'document' || A.inStr(media, '-history'))
-        thumb = path.join(INCA, 'cache', 'icons', 'ebook.png');
+        thumb = path.join(DATA, 'icons', 'ebook.png');
     if (type === 'document' && ahkTrue(state.listView))
         thumb = '';
 
@@ -705,9 +706,9 @@ function mediaList(state, j, input, start, fold) {
 
     let data = '';
     if (ext === 'txt') data = srcPath;
-    else if (existsLocal(path.join(INCA, 'cache', 'srt', media + '.srt')))
+    else if (existsLocal(path.join(DATA, 'srt', media + '.srt')))
         data = INCA.replace(/\\/g, '/') + '/cache/srt/' + media + '.srt';
-    if (existsLocal(path.join(INCA, 'cache', 'json', media + '.json')))
+    if (existsLocal(path.join(DATA, 'json', media + '.json')))
         data = INCA.replace(/\\/g, '/') + '/cache/json/' + media + '.json';
     if (data) favicon = favicon + ' &#169';
     if (!existsLocal(srcPath)) noIndex = "<span class='warning'>disk ?</span>";
@@ -719,7 +720,7 @@ function mediaList(state, j, input, start, fold) {
     src = '"' + SERVER + src + '"';
     poster = 'poster = "' + SERVER + poster + '"';
     data = '"' + SERVER + data + '"';
-    const favj = existsLocal(path.join(INCA, 'cache', 'json', media + '.json')) ? 'fj' : '';
+    const favj = existsLocal(path.join(DATA, 'json', media + '.json')) ? 'fj' : '';
     const caption = '<pre id="dat' + j + '" style=\'display: none\' type="text/plain" data=' + data + '></pre>\n';
 
     const vars = {
@@ -796,7 +797,7 @@ function renderPage(state, list) {
         // shadow: do not Index() and do not append -history.m3u / History()
         try { mediaList(state, n, src, seek, fold); }
         catch (e) {								// one odd entry (a 5000-line playlist has them) must not blank the page
-            try { fs.appendFileSync(path.join(INCA, 'cache', 'apps', 'node-nav-error.log'), new Date().toLocaleString('sv') + '\trender entry ' + n + '\t' + String(src) + '\t' + String((e && e.stack) || e).replace(/\r?\n/g, ' | ') + '\r\n'); } catch (e2) {}
+            try { fs.appendFileSync(path.join(LOGS, 'node-nav-error.log'), new Date().toLocaleString('sv') + '\trender entry ' + n + '\t' + String(src) + '\t' + String((e && e.stack) || e).replace(/\r?\n/g, ' | ') + '\r\n'); } catch (e2) {}
         }
     }
     if (state.command === 'More') {
