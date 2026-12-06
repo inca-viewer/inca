@@ -894,11 +894,14 @@
     }
 
 
-  TaskbarTop:								; after launch the browser covers the taskbar until one fullscreen cycle: re-assert taskbar topmost
-    WinSet, AlwaysOnTop, On, ahk_class Shell_TrayWnd
-    WinSet, AlwaysOnTop, On, ahk_class Shell_SecondaryTrayWnd
-    if (++taskbarTries < 3)
-      SetTimer, TaskbarTop, -1500
+  TaskbarTop:								; first launch only: the taskbar stays blocked until the browser is minimised/restored (Keith: F11 or minimise fixes it), so do that once
+    IfWinExist, ahk_group Browsers
+      {
+      WinMinimize, ahk_group Browsers
+      Sleep, 150
+      WinRestore, ahk_group Browsers
+      WinActivate, ahk_group Browsers
+      }
     return
 
 
