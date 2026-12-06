@@ -98,7 +98,7 @@
   cursor:default;}
 
  #media-header {position: static; padding-left: 1em; width: calc(16em + 12px); max-width: 90%; min-width: 0; box-sizing: border-box}
- #myCentre {display: flex; align-items: center; justify-content: center; gap: 0.5em}
+ #myCentre {display: flex; align-items: center; justify-content: center; gap: 0.5em; flex-shrink: 0}
 
 #media-header > .header > * { 
   display: inline-flex;

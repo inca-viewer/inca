@@ -252,6 +252,13 @@
     else if (e.key == 'F23') mouseUp(e)							// R click up
     else if (e.key == 'F24' || (e.code == 'ArrowLeft' && e.shiftKey)) mouseBack()
     else if (e.key === 'Backspace') Backspace(e)
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z'
+        && captions == 2 && editingBlock && (e.target === editingBlock || editingBlock.contains(e.target))) {
+      e.preventDefault()							// native per-caption undo first; when that has nothing left, the previous snapshot
+      const block = editingBlock, before = block.innerText
+      try { document.execCommand('undo') } catch (err) {}
+      if (editingBlock === block && document.contains(block) && block.innerText !== before) editing = 1
+      else captionUndo()}
     else if (e.key === 'Delete' && captions && editingBlock?.nextElementSibling && caret(editingBlock)?.pos === 'end') mergeNext(e)
     else if (captions && editingBlock && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       const c = caret(editingBlock)
@@ -1106,13 +1113,14 @@
     if (!(n >= 2)) return
     countNote._n = n
     if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
-      toast(n, 2000); return }
+      toast(n, 3000); return }
     const wait = 200 - (Date.now() - countNote._t0)
     const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
     clearTimeout(countNote._w)
     if (done || wait <= 0) show()
     else countNote._w = setTimeout(show, wait)}
   countNote.start = () => {								// a list is being rebuilt: poll /popup quickly, hold the first paint
+    popCancel()									// drop any leftover toast/fade from this page at once
     countNote._t0 = Date.now(); countNote._n = 0; countNote._shown = 0
     clearTimeout(countNote._w); watchPopup._fast = 1}
   countNote.finish = () => {								// page about to reload: carry the total; do not toast (or start a 1s fade) on this dying page — reload must not wait for the fade
@@ -1126,6 +1134,19 @@
     el.style.opacity = '0'
     clearTimeout(toast._c)
     toast._c = setTimeout(() => { if (el.style.opacity === '0') el.textContent = '' }, 1000)}
+
+  function popCancel() {							// a reload starts: drop any current popup at once (no fade, no leftover timer on this page)
+    const el = document.getElementById('incaToast')
+    clearTimeout(toast._t); clearTimeout(toast._c)
+    if (el) { el.style.transition = 'none'; el.style.opacity = '0'; el.textContent = '' }}
+
+  function goReload(msg, saved) {						// cancel the old popup, then reload; the new page shows only the residual stashed here
+    popCancel()
+    window._incaNavGo = 1
+    try {
+      if (saved) sessionStorage.setItem('incaSaved', '1')
+      else if (msg && msg !== 1) sessionStorage.setItem('incaToast', msg) } catch (e) {}
+    location.reload()}
 
   function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
     const box = popBox(), el = document.getElementById('incaToast')
@@ -1224,7 +1245,7 @@
     if (!window._incaReloadLater || reloadShouldHold()) return
     const m = window._incaReloadLater; window._incaReloadLater = 0
     clearTimeout(holdReload._t)
-    window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload()}
+    goReload(m)}
 
   function inca(command,value,select,address) {						// server messaging to inca.ahk
     if (incaBusy) return
@@ -1259,7 +1280,7 @@
           else if (type == 'job') lastJobId = content
           else if (type == 'clear') { clearSelection(); if (content) toast(content) }	// move / copy changed nothing on this page: keep it, just drop the selection
           else if (type == 'edited') {
-            if (content.split('|').includes('reload')) { sessionStorage.setItem('incaSaved', '1'); location.reload() }	// first save of this media: the page is rebuilt, say 'saved' after it
+            if (content.split('|').includes('reload')) goReload(0, 1)	// first save of this media: the page is rebuilt, say 'saved' after it
             else savedNote('saved')}
           else if (type == 'html') {
             const keep = index
@@ -1271,13 +1292,14 @@
             Param(keep)}
           else if (type == 'address') {
             countNote.finish()
+            popCancel()
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
           else if (type == 'reload') {
             countNote.finish()
             if (reloadShouldHold()) { holdReload(content); return content }	// a background re-list while a media is opening / open: never reload under the editor
-            window._incaNavGo = 1; if (content) sessionStorage.setItem('incaToast', content); location.reload() }	// Node rendered this tab again; message shown after the reload
+            goReload(content) }	// Node rendered this tab again; message shown after the reload
           else if (type == 'tab') {							// Node: SearchBox opens a new tab (inca.exe ran the url)
             window._incaNavGo = 1
             if (!window.open(content, '_blank')) window.location.href = content}
@@ -1361,9 +1383,9 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 2000) }
-    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 2000) } } catch (e) {}
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 2000) }	// message from a Node file operation: 2 s hold, then the 1 s fade-out
+    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 3000) }
+    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 3000) } } catch (e) {}
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 3000) }	// residual from the previous page: 3 s hold, then the 1 s fade-out
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
       if (navName) {
@@ -1619,7 +1641,7 @@
         cue = 0}}}
 
 
-  function savedNote(msg, ms) { toast(msg, ms || 1800) }						// save confirmation: the one popup place
+  function savedNote(msg, ms) { toast(msg, ms || 3000) }						// save confirmation: 3 s hold, then the 1 s fade-out
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
@@ -1654,6 +1676,7 @@
       mouseDown = start = captions = thumbSheet = cue = overTitle = mediaX = mySeek.style.width = 0
       myMask.style = myDur.innerHTML = myVoice.src = ''
       overBlock = editingBlock = editor.style.display = myNav.style.display = null
+      undo = []									// snapshots are only for this editor session
       myPlayerWrap.style.visibility = myPlayer.style.visibility = null
       scaleY = (innerHeight > innerWidth) ? 0.65 : 0.55
       const r = title.getBoundingClientRect();
@@ -1661,7 +1684,7 @@
     if (savedOk) savedNote('saved')
     if (window._incaReloadLater && !playing) {								// the page reload that was held back while the player / editor was open
       const m = window._incaReloadLater; window._incaReloadLater = 0
-      setTimeout(() => { if (!playing && !editing) { window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload() } }, 400)}}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
+      setTimeout(() => { if (!playing && !editing) goReload(m) }, 400)}}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
 
 
 
@@ -2247,9 +2270,14 @@ function openEditor(text) {
     if (undo.length > 20) undo.shift()}
 
 
-  function restore(u) {								// reload a snapshot: captions, active caption, scroll
+  function restore(u) {								// reload a snapshot: captions, active caption, scroll — does not drop later entries
     if (!u) return
-    lastBlock = 0; openEditor(u.json); setTimeout(() => editing = 1, 300)}
+    if (editingBlock && (undo.dirty || editingBlock._t0 != null && editingBlock.textContent != editingBlock._t0)) snap(editingBlock)
+    lastBlock = 0; openEditor(u.json); setTimeout(() => editing = 1, 300)}	// editing=1 so a close saves through saveEdited / verified Edited
+
+  function captionUndo() {							// Ctrl+Z when native per-caption undo has nothing left
+    const cur = makeJSON()
+    for (let i = undo.length - 1; i >= 0; i--) if (undo[i].json !== cur) { restore(undo[i]); return }}
 
 
   function undoOpen() {								// undo dropdown: build rows, newest first
