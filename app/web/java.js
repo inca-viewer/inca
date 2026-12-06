@@ -1,5 +1,6 @@
 
 
+  const GEAR = '&#9881;&#xFE0E;'							// myInca: tiny subtle gear (opens /setup)
   const VIEW_MIN = 8, VIEW_MAX = 300, WIDTH_MIN = 100, ZOOM_MAX = 8		// wheel-driven sizes stop here (clamped, never counted past)
   let wheel = 0								// wheel count
   let wheelDir = 0		 					// wheel direction
@@ -309,8 +310,7 @@
     if (id == 'myBookmark') { if (ctxBlock?.isConnected) block = ctxBlock; block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
-    if (id == 'myInca') { inca('Settings'); return }
-    if (id == 'mySetup') { window.open(server + 'setup'); return }
+    if (id == 'myInca') { window.open(server + 'setup'); return }				// the small gear: settings page in a new tab
     if (id == 'myFavorite') { addFavorite(); return }
     if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
     if (id == 'myMute' || id == 'myMute2' || id == 'edPause') { defMute ^= 1; localStorage.setItem('incaMute', defMute); myVoice.muted = myPlayer.muted = defMute; return }
@@ -827,7 +827,7 @@
       title.style.height = overTitle == 2 || (previewMode && !listView) ? '4em' : ''
       title.style.overflowY = previewMode || overTitle == 2 ? 'auto' : ''
       title.style.width = listView ? '100%' : ''
-      myInca.textContent = '...'
+      myInca.innerHTML = GEAR
       myMask.style.pointerEvents = null
       if (zoom > 1 && overMedia) myMask.style.opacity = 0.9				// strong mask while over a popped thumb
       else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.54 : 0}	// popped thumbs left out and mouse over none: 20% darker than 0.45

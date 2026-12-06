@@ -678,6 +678,8 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   white-space: nowrap;
   overflow: hidden}
 
+#myInca {font-size: 0.7em; line-height: 2.2em}	/* tiny gear: same colour and opacity as the other entries */
+
 .submenu {
     position: absolute;
     left: 100%;
