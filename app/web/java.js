@@ -533,7 +533,10 @@
       const wrap = thumb.parentElement
       wrap.style.left = parseInt(wrap.style.left||0) + xPos - xRef + 'px'
       wrap.style.top  = parseInt(wrap.style.top ||0) + yPos - yRef + 'px'}
-    else if (gesture == 3) {}								// osk drags itself (osk.js)
+    else if (gesture == 3) {								// move osk
+      const kb = document.getElementById('osk')
+      if (kb) {kb.style.left = parseInt(kb.style.left || 0) + xPos - xRef + 'px'
+        kb.style.top  = parseInt(kb.style.top || 0) + yPos - yRef + 'px'}}
     else if (gesture == 4 && playing && myPlayer.paused && !thumbSheet && overMedia && !captions) {
       crop ||= [e.clientX, e.clientY]
       crop[2] = e.clientX; crop[3] = e.clientY
