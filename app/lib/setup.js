@@ -81,6 +81,7 @@ function apply(f) {
 
 const STYLE = `
 html, body.myBody.setup {height: 100%; overflow: hidden}		/* panel + one button row are fixed; the panel scrolls */
+body.myBody.setup, #setupBar {font-family: 'Calibri Light', 'Segoe UI', system-ui, sans-serif}	/* Yu Gothic draws U+005C as yen; Calibri Light is Inca's existing Western face */
 body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form */
 #setup {position: fixed; left: 50%; transform: translateX(-50%); width: min(52em, 94vw); box-sizing: border-box;
   padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05;
@@ -140,8 +141,27 @@ function paint() {
   $('hueN').textContent = hue; $('tintN').textContent = tint;
 }
 function step(id, k, d) { const el = $(id); let n = num(el, k) + d; n = k == 'BgHue' ? (n + 360) % 360 : Math.max(L[k][0], Math.min(L[k][1], n)); el.value = n; paint(); }
-$('hueBox').addEventListener('wheel', e => { e.preventDefault(); step('hue', 'BgHue', e.deltaY < 0 ? 5 : -5); }, { passive: false });
-$('tintBox').addEventListener('wheel', e => { e.preventDefault(); step('tint', 'BgTint', e.deltaY < 0 ? 1 : -1); }, { passive: false });
+function wheelUnits(e) {						// one notch is ~100 units (pixel-mode default)
+  if (e.deltaMode === 1) return e.deltaY * (100 / 3);			// lines (Firefox): 3 lines = one notch
+  if (e.deltaMode === 2) return e.deltaY * 100;				// pages
+  return e.deltaY;
+}
+function notchWheel(fn) {						// high-res wheels fire many small deltaY; step once per notch
+  let acc = 0, accSign = 0, accAt = 0;					// remainder is carried; idle 250ms or a reversal clears it
+  return e => {
+    e.preventDefault();
+    const y = wheelUnits(e), now = Date.now();
+    const sign = y < 0 ? -1 : y > 0 ? 1 : accSign;
+    if (sign !== accSign || now - accAt > 250) acc = 0;
+    accSign = sign; accAt = now;
+    acc += y;
+    const n = Math.trunc(acc / 100);
+    acc -= n * 100;
+    if (n) fn(n);
+  };
+}
+$('hueBox').addEventListener('wheel', notchWheel(n => step('hue', 'BgHue', -n * 5)), { passive: false });	// same sign as before: wheel up (deltaY < 0) increases
+$('tintBox').addEventListener('wheel', notchWheel(n => step('tint', 'BgTint', -n)), { passive: false });
 $('fs').addEventListener('wheel', e => { e.preventDefault(); $('setup').scrollTop += e.deltaY; }, { passive: false });
 const applyFs = () => { $('fs').value = num($('fs'), 'FontSize'); paint(); };
 $('fs').addEventListener('change', applyFs);
