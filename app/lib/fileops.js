@@ -102,7 +102,7 @@ function listKnown(folder, ids) {
 }
 
 // ---------- ini.ini (IniWrite) ----------
-const INI = () => path.join(DATA, 'ini.ini');
+const INI = () => path.join(INCA, 'ini.ini');
 function iniWritable() {
     try { const b = fs.readFileSync(INI()); return !(b[0] === 0xFF && b[1] === 0xFE); } catch (e) { return e.code === 'ENOENT'; }
 }

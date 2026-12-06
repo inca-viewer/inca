@@ -3,7 +3,7 @@ const path = require('path');
 
 // Layout (batch 6):  inca\inca.vbs  inca\fav  inca\music
 //                    inca\app\server.js  app\lib  app\web  app\helper  app\tools (node, ffmpeg, yt-dlp, Ahk2Exe, ai, python ...)
-//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\ini.ini  data\node-cmds.txt
+//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\ini.ini (with fav, music)
 const APP = path.dirname(__dirname);				// inca\app (holds server.js and lib)
 const INCA = path.dirname(APP);					// Inca root: inca.vbs, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
 const WEB = path.join(APP, 'web');				// java.js, css.css, osk.js, pitch.js
@@ -32,7 +32,7 @@ const P = {
 // fav\History.m3u (...\cache\temp\x-history.m3u) still use the old names; they keep working through this.
 //   <inca>\cache\apps\<x>   -> app\tools\<x>   (osk.js / pitch.js -> app\web, runtime/config files -> data, *.log -> data\logs)
 //   <inca>\cache\<x>        -> data\<x>
-//   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\ini.ini -> data\ini.ini
+//   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\ini.ini stays in the Inca root (with fav, music)
 // Anything else is returned unchanged.
 const WEB_FILES = new Set(['java.js', 'css.css', 'osk.js', 'pitch.js']);
 const DATA_FILES = new Set(['node-cmds.txt', 'node-ready.txt', 'ahk-helper.pid', 'elevenlabs_api.txt']);
@@ -54,7 +54,6 @@ function physical(p) {
     }
     else if (low.startsWith('cache/')) { base = DATA; rest = rel.slice(6); }
     else if (WEB_FILES.has(low)) base = WEB;
-    else if (low === 'ini.ini') base = DATA;
     else return s;
     return rest ? path.join(base, ...rest.split('/')) : base;
 }

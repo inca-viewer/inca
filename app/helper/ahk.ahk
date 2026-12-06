@@ -35,7 +35,7 @@
   Global indexFolders				; default search locations
   Global searchPath				; current search paths
   Global inca					; inca root folder
-  Global incaData				; inca\data (user data, ini.ini, logs)
+  Global incaData				; inca\data (user data, logs)
   Global listId					; pointer to media
   Global listSize				; qty of media
   Global selected :=""				; selected files from web page
@@ -649,16 +649,16 @@
     Global
     SplitPath, A_ScriptDir,, appDir					; inca\app\helper -> inca\app
     SplitPath, appDir,, inca						; -> inca root (fav, music, inca.vbs)
-    incaData := inca . "\data"						; user data (was cache\), ini.ini, logs
+    incaData := inca . "\data"						; user data (was cache\), logs
     EnvGet, profile, UserProfile
     sortList = Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist
-    IniRead,config,%incaData%\ini.ini,Settings,config
-    IniRead,searchFolders,%incaData%\ini.ini,Settings,searchFolders
-    IniRead,indexFolders,%incaData%\ini.ini,Settings,indexFolders
-    IniRead,fol,%incaData%\ini.ini,Settings,Fol
-    IniRead,search,%incaData%\ini.ini,Settings,Search
-    IniRead,fav,%incaData%\ini.ini,Settings,Fav
-    IniRead,music,%incaData%\ini.ini,Settings,Music
+    IniRead,config,%inca%\ini.ini,Settings,config
+    IniRead,searchFolders,%inca%\ini.ini,Settings,searchFolders
+    IniRead,indexFolders,%inca%\ini.ini,Settings,indexFolders
+    IniRead,fol,%inca%\ini.ini,Settings,Fol
+    IniRead,search,%inca%\ini.ini,Settings,Search
+    IniRead,fav,%inca%\ini.ini,Settings,Fav
+    IniRead,music,%inca%\ini.ini,Settings,Music
     StringReplace, fav, fav, |, |%inca%\, All
     fav = %inca%\%fav%
     StringReplace, music, music, |, |%inca%\, All

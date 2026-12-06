@@ -50,7 +50,7 @@ function expandAhk(str, vars) {
 }
 
 function loadSettings() {
-    const iniPath = path.join(DATA, 'ini.ini');
+    const iniPath = path.join(INCA, 'ini.ini');
     let raw = '';
     try { raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, ''); } catch (e) {}
     const section = {};
