@@ -1715,8 +1715,21 @@
       r = res.status === 204 ? '' : String(await res.text()).replace(/^\uFEFF/, '')
     } catch (e) {}
     if (/^edited\|/.test(r)) { if (r.split('|').includes('reload')) goReload(0, 1); return true }	// first save of this media: page rebuilt, 'saved' shown after it
-    savedNote(/^toast\|NOT saved/.test(r) ? r.slice(6) : 'NOT saved - no answer from Inca', 6000)
+    savedNote((/^toast\|NOT saved/.test(r) ? r.slice(6) : 'NOT saved - no answer from Inca') + ' - copy in Downloads', 6000)
+    unsavedDump(json)
     return false}
+
+  function unsavedDump(json) {							// any refused / failed save: the edit goes to Downloads as 'could not save - <media>.json', never lost
+    try {
+      const text = String(json).replaceAll('𝌇', '#')
+      const m = /"src"\s*:\s*"([^"]+)"/.exec(text)
+      const name = (m ? decodeURIComponent(m[1]).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '') : 'captions').replace(/[<>:"\\/|?*]/g, '_')
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}))
+      a.download = 'could not save - ' + name + '.json'
+      document.documentElement.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+    } catch (e) {} }
 
   async function closePlayer() {
     closeOsk()
