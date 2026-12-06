@@ -1,7 +1,7 @@
 
 
   const GEAR = '&#9881;&#xFE0E;'							// myInca: tiny subtle gear (opens /setup)
-  const VIEW_MIN = 8, VIEW_MAX = 300, WIDTH_MIN = 100, ZOOM_MAX = 8		// wheel-driven sizes stop here (clamped, never counted past)
+  const VIEW_MIN = 8, VIEW_MAX = 300, WIDTH_MIN = 40, ZOOM_MAX = 8		// page width floor is a fixed 40px (no defined thumb min in px); top is window-20
   let wheel = 0								// wheel count
   let wheelDir = 0		 					// wheel direction
   let index = 1								// thumb index (e.g. thumb14)
@@ -613,10 +613,10 @@
         thumb.parentElement.style.opacity = thumb.style.opacity = 1
         zoomKeep(anchor)}
       delay = 9}
-    else if (id == 'myWidth' && !playing) {						// page width
-      const was = viewShownWidth()							// start from what is actually on screen, never a smaller stored request
-      const x = setPageWidth(wheelUp ? was * (1+wheel/2000) : was / (1+wheel/2000))
-      if (Math.abs(x - was) < 0.5) setPageWidth(was)					// layout would not move: snap back (no dead-zone counting)
+    else if (id == 'myWidth' && !playing) {						// page width: one target, fixed even pixel steps, clamp at 40 and window-20
+      const max = innerWidth - 20, step = Math.max(4, Math.round(wheel / 5))
+      if (!widthTarget) widthTarget = parseFloat(myView.style.width) || 720
+      storePageWidth(Math.max(WIDTH_MIN, Math.min(max, widthTarget + (wheelUp ? step : -step))))
       delay = 8}
     else if (id == 'mySelect' && !captions) {
       mouseDown = longClick = lastClick = 0
@@ -891,24 +891,16 @@
 
   function zoomKeep(a) { if (a) myContent.scrollTop += a[0].getBoundingClientRect().top - a[1] }	// same screen height after the resize
 
-  function viewShownWidth() {							// width actually rendered: the box, or the thumbs if they overflow it
-    let L = Infinity, R = -Infinity
-    for (const el of myView.children) {
-      const r = el.getBoundingClientRect()
-      if (r.width) { L = Math.min(L, r.left); R = Math.max(R, r.right) }}
-    return Math.max(myView.getBoundingClientRect().width, myView.offsetWidth, myView.scrollWidth, R > L ? R - L : 0)}
+  let widthTarget = 0							// page-width wheel: one number, stepped and stored; never read back from layout
 
-  function setPageWidth(x) {							// apply, then store the width the layout really rendered (both ends)
-    const max = innerWidth - 20
-    x = Math.max(WIDTH_MIN, Math.min(max, +x || WIDTH_MIN))
-    myView.style.width = x.toFixed(2) + 'px'
-    const shown = viewShownWidth()
-    if (Math.abs(shown - x) > 0.5) {						// min-content / overflow (too small) or a top-end cap (too large)
-      x = Math.max(WIDTH_MIN, Math.min(max, shown))
-      myView.style.width = x.toFixed(2) + 'px'}
-    settings.pageWidth = String(x)
+  function storePageWidth(x) {
+    widthTarget = x
+    if (settings) settings.pageWidth = String(x)
     localStorage.setItem('pageWidth', String(x))
-    return x}
+    myView.style.width = x.toFixed(2) + 'px'}
+
+  function applyPageWidth(x) {						// load path: clamp to the same fixed ends, no layout read-back
+    storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || 720)))}
 
   function setThumbSize() { myView.style.setProperty('--max-size', (+settings.view * (sheets ? 3 : 1)) + 'em') }
 
@@ -1437,9 +1429,9 @@
     settings.view = isNaN(settings.view) || settings.view === '' || settings.view == null ? '10' : String(Math.max(VIEW_MIN, Math.min(VIEW_MAX, +settings.view)))
     settings.defRate = (isNaN(settings.defRate) || settings.defRate < 0.2 || settings.defRate > 5) ? '1' : settings.defRate
     settings.pitch = settings.pitch == 1 ? 1 : 0
-    if (!listView) myView.style.minWidth = 'min-content'
+    myView.style.minWidth = '0'						// must be able to shrink to WIDTH_MIN (40); min-content held a dead zone
     setThumbSize()
-    setPageWidth(settings.pageWidth)						// snap a stored value that had run past the real min/max
+    applyPageWidth(settings.pageWidth)
     defRate = parseFloat(settings.defRate)
     pitch = parseFloat(settings.pitch)
     ribbonState()								// ribbon highlight from body data

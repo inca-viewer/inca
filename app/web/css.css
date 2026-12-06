@@ -553,6 +553,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {opacity: 0 !
 
 .myview {
   --max-size: 8em;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   position: relative;
