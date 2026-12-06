@@ -1089,7 +1089,7 @@
       t.id = 'incaToast'
       t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis'
       box.append(t)
-      document.body.appendChild(box)
+      (document.documentElement || document.body).appendChild(box)			// not on body: body stays opacity 0 until onload (images), which hid the residual for ~1.5s or left it on the old page
       if (typeof mySelected !== 'undefined' && mySelected) box.prepend(mySelected)}		// the selected count lives in the same place
     popPlace(box)
     return box}
@@ -1126,7 +1126,7 @@
   countNote.finish = () => {								// page about to reload: carry the total; do not toast (or start a 1s fade) on this dying page — reload must not wait for the fade
     watchPopup._fast = 0
     const n = countNote._n
-    if (n >= 2) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
+    if (n >= 2) try { sessionStorage.setItem('incaCount', n); if (!sessionStorage.getItem('incaHoldAt')) sessionStorage.setItem('incaHoldAt', String(Date.now())) } catch (e) {}
     countNote._t0 = 0; clearTimeout(countNote._w)}
 
   function toastHide(el) {							// 1 s fade-out, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
@@ -1140,10 +1140,12 @@
       if (el.style.opacity === '0') { el.textContent = ''; toast._carry = 0 }
     }, 1000)}
 
-  function popCancel() {							// a reload starts: drop any current popup at once (no fade, no leftover timer on this page)
-    toast._carry = 0; toast._fading = 0
+  function popCancel(keep) {							// a reload starts: drop timers; keep=1 leaves residual text on this dying page so the hold budget covers the reload wait
     const el = document.getElementById('incaToast')
     clearTimeout(toast._t); clearTimeout(toast._c)
+    toast._t = toast._c = 0
+    if (keep) return
+    toast._carry = 0; toast._fading = 0
     if (el) { el.style.transition = 'none'; el.style.opacity = '0'; el.textContent = '' }}
 
   function afterPageVisible(fn) {						// wait only while pageIn is still running — never add a 900ms tail once the page is already visible
@@ -1158,26 +1160,41 @@
       setTimeout(go, 1000) }							// safety only; go() is a no-op once the hold has started
     else go()}
 
-  function toastHold(message, ms) {						// residual / saved: 2.5s full opacity after the page is visible, then 1s fade-out (gone at 3.5s)
-    toast(message, 0)								// paint now; stay until the hold clock starts
-    toast._carry = 1
-    const el = document.getElementById('incaToast')
-    afterPageVisible(() => {
-      if (!toast._carry) return
-      clearTimeout(toast._t)
-      toast._t = setTimeout(() => toastHide(el), ms || 2500)})}			// _carry stays set through the fade so watchPopup cannot restart it
+  function popDbg(event, extra) {						// optional: localStorage.incaPopDebug = '1' then watch the console (paint / hold / re-arm / fade)
+    try { if (localStorage.getItem('incaPopDebug') !== '1') return } catch (e) { return }
+    const t = (typeof performance !== 'undefined' && performance.now) ? Math.round(performance.now()) : Date.now()
+    console.log('incaPop', event, t + 'ms', extra || '')}
 
-  function goReload(msg, saved) {						// cancel the old popup, then reload; the new page shows only the residual stashed here
-    popCancel()
+  function toastHold(message, ms) {						// residual / saved: 2.5s from first paint of this toast, then 1s fade (gone at 3.5s). Not from load/pageIn. Never re-arm.
+    const hold = ms || 2500
+    let from = 0
+    try {
+      const at = sessionStorage.getItem('incaHoldAt')
+      if (at) { sessionStorage.removeItem('incaHoldAt'); if (!toast._carry) from = +at || 0 } } catch (e) {}
+    const armed = toast._carry
+    toast._carry = 1
+    toast(message, 0)								// paint now; the hold clock starts here (or was already running)
+    const el = document.getElementById('incaToast')
+    if (armed && toast._t) { popDbg('hold re-arm skipped', message); return }	// globals/onload and leftover /popup must not restart the 2.5s clock
+    const remain = Math.max(0, hold - (from > 0 && from <= Date.now() ? Date.now() - from : 0))
+    clearTimeout(toast._t)
+    toast._t = setTimeout(() => toastHide(el), remain)
+    popDbg('hold start', { message: String(message), hold, remain, from })}
+
+  function goReload(msg, saved) {						// keep residual painted
     window._incaNavGo = 1
     try {
       if (saved) sessionStorage.setItem('incaSaved', '1')
-      else if (msg && msg !== 1) sessionStorage.setItem('incaToast', msg) } catch (e) {}
+      else if (msg && msg !== 1) sessionStorage.setItem('incaToast', msg)
+      const carry = saved || (msg && msg !== 1) || sessionStorage.getItem('incaCount')
+      if (carry && !sessionStorage.getItem('incaHoldAt')) sessionStorage.setItem('incaHoldAt', Date.now())
+      popCancel(!!carry) } catch (e) { popCancel() }
     location.reload()}
 
   function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
     const box = popBox(), el = document.getElementById('incaToast')
-    clearTimeout(toast._t); clearTimeout(toast._c)
+    if (!(toast._carry && message)) { clearTimeout(toast._t); clearTimeout(toast._c) }	// a carry re-paint must not clear the 2.5s hold
+    else clearTimeout(toast._c)
     if (message == null || message === '') { toastHide(el); return }
     toast._fading = 0
     popPlace(box)
@@ -1242,7 +1259,7 @@
           const yes = window.confirm(j.confirm.text)
           fetch(server + 'ai/answer?id=' + j.confirm.id + '&yes=' + (yes ? 1 : 0), { method: 'POST', headers: { 'X-Inca-Local': '1' } }).catch(() => {})
         }
-        if (toast._carry) return						// residual / saved hold and its 1s fade: do not clear or re-show (that used to restart the fade for 3–4 s)
+        if (toast._carry) return						// residual / saved hold and its 1s fade: do not clear, re-show, or re-arm the 2.5s clock
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
         if (j.text) {
@@ -1324,7 +1341,7 @@
             Param(keep)}
           else if (type == 'address') {
             countNote.finish()
-            popCancel()
+            popCancel(sessionStorage.getItem('incaCount') || sessionStorage.getItem('incaHoldAt') ? 1 : 0)
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
@@ -1415,9 +1432,7 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 2500) }
-    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 2500) } } catch (e) {}
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 2500) }	// residual: 2.5 s full opacity after the page appears, then 1 s fade (gone at 3.5 s)
+    showCarriedToast()								// usually already painted at script end (before onload / thumbs); will not re-arm
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
       if (navName) {
@@ -1673,7 +1688,21 @@
         cue = 0}}}
 
 
-  function savedNote(msg, ms) { toastHold(msg, ms || 2500) }						// save confirmation: 2.5 s full opacity after the page is visible, then 1 s fade (gone at 3.5 s)
+  function showCarriedToast() {						// residual from the previous page: paint as soon as this script runs (end of body), not at window.onload
+    if (showCarriedToast._done) return
+    try {
+      const saved = sessionStorage.getItem('incaSaved')
+      const c = sessionStorage.getItem('incaCount')
+      const t = sessionStorage.getItem('incaToast')
+      if (!saved && !c && !t) return
+      showCarriedToast._done = 1
+      if (saved) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 2500) }
+      if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 2500) }
+      if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 2500) }	// 2.5s from first paint (minus time already shown on the old page during reload)
+      popDbg('carried paint', { saved: saved || '', c: c || '', t: t || '' })
+    } catch (e) {} }
+
+  function savedNote(msg, ms) { toastHold(msg, ms || 2500) }						// save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
@@ -2601,6 +2630,7 @@ function openEditor(text) {
       a.addEventListener('mouseenter', () => dwell = setTimeout(() => a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2)), 260))
       a.addEventListener('mouseleave', () => clearTimeout(dwell))})
   panelLoad(); panelOpen('Fol')
+  showCarriedToast()								// before onload (load waits for thumbnails / posters ~1.5s)
   watchPopup()
 
   const fit = () => myInput.style.fontSize = Math.max(0.65, Math.min(1, myInput.clientWidth / 12 / (myInput.value || myInput.placeholder).length)) + 'em'
