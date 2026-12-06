@@ -1126,7 +1126,7 @@
   countNote.finish = () => {								// page about to reload: carry the total; do not toast (or start a 1s fade) on this dying page — reload must not wait for the fade
     watchPopup._fast = 0
     const n = countNote._n
-    if (n >= 2) try { sessionStorage.setItem('incaCount', n); if (!sessionStorage.getItem('incaHoldAt')) sessionStorage.setItem('incaHoldAt', String(Date.now())) } catch (e) {}
+    if (n >= 2) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
     countNote._t0 = 0; clearTimeout(countNote._w)}
 
   function toastHide(el) {							// 1 s fade-out, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
@@ -1186,9 +1186,8 @@
     try {
       if (saved) sessionStorage.setItem('incaSaved', '1')
       else if (msg && msg !== 1) sessionStorage.setItem('incaToast', msg)
-      const carry = saved || (msg && msg !== 1) || sessionStorage.getItem('incaCount')
-      if (carry && !sessionStorage.getItem('incaHoldAt')) sessionStorage.setItem('incaHoldAt', Date.now())
-      popCancel(!!carry) } catch (e) { popCancel() }
+      sessionStorage.removeItem('incaHoldAt') } catch (e) {}
+    popCancel()									// any reload cancels the old popup at once; only the residual on the new page applies
     location.reload()}
 
   function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
@@ -1259,6 +1258,7 @@
           const yes = window.confirm(j.confirm.text)
           fetch(server + 'ai/answer?id=' + j.confirm.id + '&yes=' + (yes ? 1 : 0), { method: 'POST', headers: { 'X-Inca-Local': '1' } }).catch(() => {})
         }
+        if (j && watchPopup._gen === undefined) { watchPopup._gen = j.gen; return }	// first poll on a new page: Node's /popup still holds the previous page's final count; never repaint it (it re-showed the residual after its fade)
         if (toast._carry) return						// residual / saved hold and its 1s fade: do not clear, re-show, or re-arm the 2.5s clock
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
@@ -1341,7 +1341,7 @@
             Param(keep)}
           else if (type == 'address') {
             countNote.finish()
-            popCancel(sessionStorage.getItem('incaCount') || sessionStorage.getItem('incaHoldAt') ? 1 : 0)
+            popCancel()
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
