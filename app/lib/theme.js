@@ -1,9 +1,10 @@
-// Page theme: one background colour (hue + strength over black) and one root font size, from the config line of settings.ini.
+// Page theme: one background colour (hue + strength over black), one text colour (hue + strength) and one root font size, from the config line of settings.ini.
 //   BgHue/0-359  BgTint/0-24 (percent of the colour over black, so it always stays dark)  FontSize/10-32 (px, one decimal; 16 is normal)
+//   FgHue/0-359  FgTint/20-100 (text colour: hue at a fixed softness, strength = brightness). Defaults 23 / 51 are exactly the original text colour #826858.
 // Defaults reproduce the original look exactly (--bg #0a0804). Every dark panel colour in css.css is --bg plus a fixed step,
 // so the whole page follows one setting. css.css is served with this :root block appended (server.js), so every page picks it up on reload.
-const DEF = { FontSize: 16, BgHue: 40, BgTint: 4 };
-const LIM = { FontSize: [10, 32], BgHue: [0, 359], BgTint: [0, 24] };
+const DEF = { FontSize: 16, BgHue: 40, BgTint: 4, FgHue: 23, FgTint: 51 };
+const LIM = { FontSize: [10, 32], BgHue: [0, 359], BgTint: [0, 24], FgHue: [0, 359], FgTint: [20, 100] };
 
 // Pure functions, also pasted into the setup page for the live preview (keep them self-contained).
 const PURE = `
@@ -16,8 +17,12 @@ function hsv(h, s, v) {
   return t.map(k => (k + m) * 255);
 }
 function bgRgb(hue, tint) { return hsv(hue, 0.6, 1).map(k => Math.round(k * tint / 100)); }
-function themeVars(hue, tint, size) {
+function fgRgb(hue, tint) { return hsv(hue, 42 / 130, tint / 100).map(Math.round); }		// 23 / 51 -> 130,104,88 = #826858
+function themeVars(hue, tint, size, fgHue, fgTint) {
   const bg = bgRgb(hue, tint), out = { '--bg': '#' + bg.map(hx).join('') };
+  const fg = '#' + fgRgb(fgHue == null ? 23 : fgHue, fgTint == null ? 51 : fgTint).map(hx).join('');
+  out['--fg'] = fg;
+  for (const a of ['cc', 'b0', '80', '70']) out['--fg-' + a] = fg + a;					// the alpha steps css.css and the setup page use
   for (const k in PANELS) {
     const d = [1, 3, 5].map((i, n) => parseInt(PANELS[k].slice(i, i + 2), 16) - BASE[n]);
     out['--' + k] = '#' + bg.map((c, n) => hx(c + d[n])).join('');
@@ -27,7 +32,7 @@ function themeVars(hue, tint, size) {
   return out;
 }
 `;
-const api = new Function(PURE + '; return { hsv, bgRgb, themeVars };')();
+const api = new Function(PURE + '; return { hsv, bgRgb, fgRgb, themeVars };')();
 
 function parse(config) {					// token map, lower-case keys
     const map = {};
@@ -46,7 +51,7 @@ function values(config) {
     return out;
 }
 function css(config) {					// ':root{...}' for these settings
-    const v = values(config), vars = api.themeVars(v.BgHue, v.BgTint, v.FontSize);
+    const v = values(config), vars = api.themeVars(v.BgHue, v.BgTint, v.FontSize, v.FgHue, v.FgTint);
     return ':root{' + Object.entries(vars).map(([k, x]) => k + ':' + x).join(';') + '}';
 }
 

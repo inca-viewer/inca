@@ -1,13 +1,13 @@
 // Batch 8: first-run / settings page, served by Node at /setup (no AHK, works on any OS).
 // Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
-// Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, FontSize, BgHue, BgTint (firstRun is removed
+// Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed
 // on save). Every other key and token (Fol, Search, Fav, Music, anything else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
 const { toLocal, ensureSettings, SETTINGS, SETTINGS_LEGACY, INCA } = require('./paths');
 const R = require('./render');
 const theme = require('./theme');
 
-const DEF = { 'Status Bar': '2', Ambiance: '0', osk: '1', WheelDir: '1', AutoIndex: '1', FontSize: '16', BgHue: '40', BgTint: '4' };
+const DEF = { 'Status Bar': '2', Ambiance: '0', osk: '1', WheelDir: '1', AutoIndex: '1', FontSize: '16', BgHue: '40', BgTint: '4', FgHue: '23', FgTint: '51' };
 const OWN = Object.keys(DEF);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const has = f => { try { return fs.existsSync(f); } catch (e) { return false; } };
@@ -67,6 +67,7 @@ function apply(f) {
         vals['Status Bar'] = num(f.sb, 100, 'Status Bar');
         vals.Ambiance = num(f.amb, 999, 'Ambiance');
         vals.FontSize = String(theme.clamp('FontSize', f.fs)); vals.BgHue = String(theme.clamp('BgHue', f.hue)); vals.BgTint = String(theme.clamp('BgTint', f.tint));
+        vals.FgHue = String(theme.clamp('FgHue', f.fghue)); vals.FgTint = String(theme.clamp('FgTint', f.fgtint));
         vals.osk = f.osk ? '1' : '0'; vals.WheelDir = f.wheel ? '1' : '0'; vals.AutoIndex = f.auto ? '1' : '0';
         if (errors.length) return { errors };
     } else if (fresh) Object.assign(vals, DEF);
@@ -82,16 +83,16 @@ function apply(f) {
 const STYLE = `
 html, body.myBody.setup {height: 100%; overflow: hidden}		/* panel + one button row are fixed; the panel scrolls */
 body.myBody.setup, #setupBar {font-family: 'Calibri Light', 'Segoe UI', system-ui, sans-serif}	/* Yu Gothic draws U+005C as yen; Calibri Light is Inca's existing Western face */
-body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form */
+body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade covering the form; +10% over the page's 0.85em, whatever FontSize is */
 #setup {position: fixed; left: 50%; transform: translateX(-50%); width: min(52em, 94vw); box-sizing: border-box;
   padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05;
   overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent}
 #setup h1 {margin: 0 0 .1em; font-size: 1.1em; font-weight: bold; color: pink; letter-spacing: .04em}
-#setup .lead {margin: 0 0 .35em; font-size: .88em; color: #826858b0}
+#setup .lead {margin: 0 0 .35em; font-size: .88em; color: var(--fg-b0)}
 #setup h2 {margin: .7em 0 .3em; font-size: .7em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
 #setup label.f {display: block; margin: 0}
-#setup label.f > span, #setup .cell > .l {display: block; font-size: .78em; color: #826858; margin-bottom: .12em}
-#setup small {display: block; margin-top: .1em; font-size: .68em; color: #82685870; line-height: 1.3}
+#setup label.f > span, #setup .cell > .l {display: block; font-size: .78em; color: var(--fg); margin-bottom: .12em}
+#setup small {display: block; margin-top: .1em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 #setup textarea, #setup input[type=number] {box-sizing: border-box; width: 100%; background: #ffc0cb05; border: 1px solid #ffc0cb18; border-radius: .5em; color: #d8c8c0;
   font: inherit; padding: .28em .55em; outline: none; user-select: text; transition: .3s}
 #setup textarea {resize: vertical; min-height: 2.6em; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent; line-height: 1.4}
@@ -102,45 +103,50 @@ body.myBody.setup {--bar-h: 0px}					/* no 50mm thumb-bar fade covering the form
 @media (max-width: 36em) {#setup .cols {grid-template-columns: 1fr}}
 #grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 0.55em 1.1em; align-items: start}
 #setup .cell {min-width: 0}
-#setup .toggle {display: inline-flex; align-items: center; cursor: pointer; color: #826858; transition: .3s; user-select: none}
+#setup .toggle {display: inline-flex; align-items: center; cursor: pointer; color: var(--fg); transition: .3s; user-select: none}
 #setup .toggle input {display: none}
 #setup .toggle i {display: inline-block; width: 1.9em; height: 1em; border-radius: 1em; border: 1px solid #ffc0cb30; margin-right: .55em; position: relative; transition: .3s}
-#setup .toggle i::after {content: ''; position: absolute; top: 2px; left: 2px; width: calc(1em - 6px); height: calc(1em - 6px); border-radius: 50%; background: #826858; transition: .3s}
+#setup .toggle i::after {content: ''; position: absolute; top: 2px; left: 2px; width: calc(1em - 6px); height: calc(1em - 6px); border-radius: 50%; background: var(--fg); transition: .3s}
 #setup .toggle input:checked + i {border-color: #ffc0cb88; background: #ffc0cb14}
 #setup .toggle input:checked + i::after {left: calc(100% - 1em + 2px); background: pink}
 #setup .toggle:hover {color: pink}
-.sw {display: inline-flex; align-items: center; gap: .5em; margin-right: .9em; cursor: ns-resize; user-select: none; color: #826858; font-size: .85em}
+.sw {display: inline-flex; align-items: center; gap: .5em; margin-right: .9em; cursor: ns-resize; user-select: none; color: var(--fg); font-size: .85em}
 .sw b {display: block; width: 2.2em; height: 1.35em; border-radius: .45em; border: 1px solid #ffc0cb40; transition: border-color .3s}
 .sw:hover b {border-color: pink}
 .sw:hover {color: pink}
-#setup a.reset {margin-left: .3em; font-size: .75em; color: #82685880; cursor: pointer}
+#setup a.reset {margin-left: .3em; font-size: .75em; color: var(--fg-80); cursor: pointer}
 #setup a.reset:hover {color: pink}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
-  display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: #826858}
+  display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
 #setupBar a {color: inherit; text-decoration: none; cursor: pointer; padding: .28em .75em; border-radius: .5em; white-space: nowrap; transition: .2s}
 #setupBar a:hover {color: pink}
 #setupBar #myBack {padding-left: 0; font-size: 1.15em}
 #setupBar .lbl {color: pink; padding: 0 .35em}
 #setupBar .sp {flex: 1}
-#setupBar #cancel {color: #826858b0}
+#setupBar #cancel {color: var(--fg-b0)}
 #setupBar #save {color: pink}
 `;
 
 const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)};
+const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {
   const hue = num($('hue'), 'BgHue'), tint = num($('tint'), 'BgTint'), size = num($('fs'), 'FontSize');
-  const v = themeVars(hue, tint, size);
+  const fh = num($('fghue'), 'FgHue'), ft = num($('fgtint'), 'FgTint');
+  const v = themeVars(hue, tint, size, fh, ft);
   for (const k in v) root.style.setProperty(k, v[k]);
   const c = hsv(hue, 0.6, 1).map(Math.round);
   $('hueSw').style.background = 'rgb(' + c.join() + ')';
   $('tintSw').style.background = v['--bg'];
   $('hueN').textContent = hue; $('tintN').textContent = tint;
+  $('fgHueSw').style.background = 'rgb(' + fgRgb(fh, 100).join() + ')';
+  $('fgTintSw').style.background = v['--fg'];
+  $('fgHueN').textContent = fh; $('fgTintN').textContent = ft;
 }
-function step(id, k, d) { const el = $(id); let n = num(el, k) + d; n = k == 'BgHue' ? (n + 360) % 360 : Math.max(L[k][0], Math.min(L[k][1], n)); el.value = n; paint(); }
+function step(id, k, d) { const el = $(id); let n = num(el, k) + d; n = isHue(k) ? (n + 360) % 360 : Math.max(L[k][0], Math.min(L[k][1], n)); el.value = n; paint(); }
 function wheelUnits(e) {						// one notch is ~100 units (pixel-mode default)
   if (e.deltaMode === 1) return e.deltaY * (100 / 3);			// lines (Firefox): 3 lines = one notch
   if (e.deltaMode === 2) return e.deltaY * 100;				// pages
@@ -162,11 +168,14 @@ function notchWheel(fn) {						// high-res wheels fire many small deltaY; step o
 }
 $('hueBox').addEventListener('wheel', notchWheel(n => step('hue', 'BgHue', -n * 5)), { passive: false });	// same sign as before: wheel up (deltaY < 0) increases
 $('tintBox').addEventListener('wheel', notchWheel(n => step('tint', 'BgTint', -n)), { passive: false });
+$('fgHueBox').addEventListener('wheel', notchWheel(n => step('fghue', 'FgHue', -n * 5)), { passive: false });
+$('fgTintBox').addEventListener('wheel', notchWheel(n => step('fgtint', 'FgTint', -n * 2)), { passive: false });
 $('fs').addEventListener('wheel', e => { e.preventDefault(); $('setup').scrollTop += e.deltaY; }, { passive: false });
 const applyFs = () => { $('fs').value = num($('fs'), 'FontSize'); paint(); };
 $('fs').addEventListener('change', applyFs);
 $('fs').addEventListener('blur', applyFs);
 $('reset').addEventListener('click', () => { $('hue').value = D.BgHue; $('tint').value = D.BgTint; $('fs').value = D.FontSize; paint(); });
+$('resetFg').addEventListener('click', () => { $('fghue').value = D.FgHue; $('fgtint').value = D.FgTint; paint(); });
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -213,6 +222,8 @@ function page(v, errors) {
         + cell('Font size', `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`, 'Whole page text. 16 is normal.')
         + cell('Background', `<span class="sw" id="hueBox" title="wheel: colour"><b id="hueSw"></b><em id="hueN" style="font-style:normal"></em></span><span class="sw" id="tintBox" title="wheel: strength"><b id="tintSw"></b><em id="tintN" style="font-style:normal"></em></span><a class="reset" id="reset">reset</a>`
             + `<input type="hidden" id="hue" name="hue" value="${esc(v.vals.BgHue)}"><input type="hidden" id="tint" name="tint" value="${esc(v.vals.BgTint)}">`, 'Wheel over the colour, then over the strength.')
+        + cell('Text colour', `<span class="sw" id="fgHueBox" title="wheel: colour"><b id="fgHueSw"></b><em id="fgHueN" style="font-style:normal"></em></span><span class="sw" id="fgTintBox" title="wheel: strength"><b id="fgTintSw"></b><em id="fgTintN" style="font-style:normal"></em></span><a class="reset" id="resetFg">reset</a>`
+            + `<input type="hidden" id="fghue" name="fghue" value="${esc(v.vals.FgHue)}"><input type="hidden" id="fgtint" name="fgtint" value="${esc(v.vals.FgTint)}">`, 'Wheel over the colour, then over the strength.')
         + cell('Status bar', `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`, 'Clock and volume position, % from left.')
         + cell('Ambiance', `<input type="number" name="amb" min="0" max="999" value="${esc(v.vals.Ambiance)}">`, 'Darkens the desktop. 0 = off.')
         + tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.')
@@ -237,6 +248,7 @@ function view(fields) {
     const v = { vals, first, media: parts.join('\n'), fol: lines(fol), terms: String(s.search || '').split('|').filter(Boolean).join('\n') };
     if (fields) { Object.assign(v, { media: fields.media || '', fol: fields.fol || '', terms: fields.terms || '' });
         vals.FontSize = String(theme.clamp('FontSize', fields.fs)); vals.BgHue = String(theme.clamp('BgHue', fields.hue)); vals.BgTint = String(theme.clamp('BgTint', fields.tint));
+        vals.FgHue = String(theme.clamp('FgHue', fields.fghue)); vals.FgTint = String(theme.clamp('FgTint', fields.fgtint));
         vals['Status Bar'] = fields.sb ?? vals['Status Bar']; vals.Ambiance = fields.amb ?? vals.Ambiance;
         for (const [k, n] of [['osk', 'osk'], ['WheelDir', 'wheel'], ['AutoIndex', 'auto']]) vals[k] = fields[n] ? '1' : '0'; }
     return v;

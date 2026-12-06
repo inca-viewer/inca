@@ -26,6 +26,10 @@ function replaceFirstCI(hay, needle) {							// StringReplace (first match only)
     const i = A.lowerAZ(hay).indexOf(A.lowerAZ(needle));
     return i < 0 ? hay : hay.slice(0, i) + hay.slice(i + String(needle).length);
 }
+const isDownloads = p => {								// the profile Downloads folder, however the path is written
+    const n = x => String(x || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    return !!PROFILE && n(p) === n(PROFILE + '/Downloads');
+};
 const htmFile = f => path.join(DATA, 'html', f + '.htm');
 const listFile = f => path.join(DATA, 'temp', f + '.txt');
 function readText(p) {
@@ -259,27 +263,25 @@ function checkPlaylist(st) {
     if (flag) R.writeUtf8Bom(file, str);
 }
 
-// Shuffle keeps its layout: a re-list that is not an explicit Shuffle/Path/Search click (a job that added files, a delete, a move)
-// puts the entries that are still there back in the order the page already had. Only entries that are new are placed: right after
-// the entry the job started from (anchor = its 1-based place in the old list), else at the end. Deleted/moved entries just drop out.
-function keepOrder(fresh, oldList, anchor) {
+// A re-list that is not an explicit Shuffle/Path/Search click (a job that added files, a delete, a move, a return to the page)
+// keeps the page's layout. Sorted pages (Alpha, Date, Size, Length, Type, Playlist): the fresh list is already in the page's sort order,
+// so new files land where that sort puts them (Date = newest first = top) and entries that are gone just drop out.
+// Shuffle: entries that are still there keep the order the page already had, new files go first (top), gone ones drop out.
+const isShuffle = st => st.sort === 'Shuffle' || (st.sort === 'Playlist' && !ahkTrue(st.playlist));	// Playlist with no playlist is a shuffle
+function keepOrder(fresh, oldList, shuffle) {
+    if (!shuffle) return fresh;
     const key = l => String(l.split('/')[1] || '').toLowerCase();
     const news = listLines(fresh), olds = listLines(oldList);
     if (!olds.length || !news.length) return fresh;
     const byKey = new Map();
     news.forEach((l, i) => { const k = key(l); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); });
     const used = new Set(), out = [];
-    let at = -1;							// output length right after the anchor entry
-    olds.forEach((o, n) => {
+    for (const o of olds) {
         const q = byKey.get(key(o));
         if (q && q.length) { const i = q.shift(); used.add(i); out.push(news[i]); }
-        if (anchor > 0 && n === anchor - 1) at = out.length;
-    });
+    }
     const added = news.filter((l, i) => !used.has(i));
-    if (!added.length && out.length === news.length) return out.join('\r\n');
-    if (at >= 0) out.splice(at, 0, ...added);
-    else out.push(...added);
-    return out.join('\r\n');
+    return added.concat(out).join('\r\n');
 }
 
 async function createList(st) {
@@ -288,7 +290,8 @@ async function createList(st) {
     R._clearWalkCache();							// real render: never use a cached walk
     const before = st.keepOrder ? readText(listFile(st.folder)) : null;
     st.list = await R.createListAsync(st);
-    if (before && st.sort === 'Shuffle') st.list = keepOrder(st.list, before, Number(st.anchor) || 0);
+    if (before) st.list = keepOrder(st.list, before, isShuffle(st));
+    st.changed = before == null || listLines(before).join('\n') !== listLines(st.list).join('\n');
     R.writeUtf8Bom(listFile(st.folder), st.list);
 }
 
@@ -385,9 +388,12 @@ async function run(msg, opts) {
         if (st.selected) st.index = String(st.selected).split(',')[0];
         st.reload = st.value;
         if (st.address === 'force') {				// after a job changed files (mp4, mp3, jpg, srt, index): re-list so new files show
-            st.reload = 2;					// ... but a Shuffle page keeps its order (keepOrder), index = first selected or 1
+            st.reload = 2;					// ... but the page keeps its layout (keepOrder), index = first selected or 1
             st.index = st.selected ? String(st.selected).split(',')[0] : 1;
-            st.keepOrder = 1; st.anchor = st.selected ? Number(String(st.selected).split(',')[0]) || 0 : 0;
+            st.keepOrder = 1;
+        } else if (st.address === 'back') {			// returned from the player to prof\Downloads: re-list so job outputs show; reload only if the list changed
+            if (!isDownloads(st.path)) return 'done';
+            st.reload = 2; st.index = 0; st.keepOrder = 1; st.onlyIfChanged = 1;
         } else if (ahkTrue(st.reload) && st.sort === 'Shuffle') st.reload = 1;
     } else if (cmd === 'Pause') {
         st.defPause = st.value;
@@ -401,6 +407,7 @@ async function run(msg, opts) {
     if (tr) tlog('node-recv', 0, cmd + ' ' + st.folder);
     try {
         if (scanning) await createList(st);
+        if (st.onlyIfChanged && !st.changed) return 'done';
         if (tr) tlog('list-done', Date.now() - T0, 'walk=' + (st.walkMs || 0) + 'ms files=' + (st.listSize || 0));
         if (ahkTrue(st.reload)) {
             if (scanning && st.listSize >= 2) scanProgress(st.listSize);

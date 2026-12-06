@@ -1,6 +1,7 @@
 
 :root {--bg: #0a0804; --bar-h: 50mm; --fs: 16px;			/* theme: the server appends a :root block from settings.ini (BgHue, BgTint, FontSize); these are the defaults */
-  --bg-a: #0a0a0a; --bg-b: #0f0e0e; --bg-c: #121010f0; --bg-d: #141414; --bg-e: #141211; --bg-f: #121212; --bg-g: #1a1a1a; --bg-h: #1b1814ff}
+  --bg-a: #0a0a0a; --bg-b: #0f0e0e; --bg-c: #121010f0; --bg-d: #141414; --bg-e: #141211; --bg-f: #121212; --bg-g: #1a1a1a; --bg-h: #1b1814ff;
+  --fg: #826858; --fg-cc: #826858cc; --fg-b0: #826858b0; --fg-80: #82685880; --fg-70: #82685870}
 html {font-size: var(--fs)}
 #z1 {bottom: 0; height: var(--bar-h)}
 #z2 {bottom: var(--bar-h); height: 10px; background: linear-gradient(to top, var(--bg), transparent) !important}
@@ -12,8 +13,8 @@ html {font-size: var(--fs)}
   ::-webkit-search-cancel-button {appearance: none}
   ::-webkit-resizer {background: transparent}
   @supports (not selector(::-webkit-scrollbar)) {html {scrollbar-color: #2b2824 var(--bg)}}
-  a {color: #826858; text-decoration: none; outline: none}			/* default text */
-  c {color: #826858cc; text-decoration: none; display: block; transition: 1s}	/* top panel text */
+  a {color: var(--fg); text-decoration: none; outline: none}			/* default text */
+  c {color: var(--fg-cc); text-decoration: none; display: block; transition: 1s}	/* top panel text */
   c:hover {transition: 0.2s; transform: scale(1.1,1.1); color: pink}
   c:active {color: var(--bg); transform: scale(0.8,0.8)}
 
@@ -300,7 +301,7 @@ html {font-size: var(--fs)}
   height: 1.7em;
   overflow: visible;
   white-space: nowrap;
-  color: #826858;
+  color: var(--fg);
   font-size: 0.8em;
   border-radius: 1em;
   transition: color 0.3s;
@@ -681,19 +682,15 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   white-space: nowrap;
   overflow: hidden}
 
-#myInca {font-size: 0.7em; line-height: 2.2em}	/* tiny gear: same colour and opacity as the other entries */
+#myInca {position: absolute; top: 0.15em; right: 0.5em; padding: 0; font-size: 0.7em; line-height: 1.4}	/* tiny gear in the corner (Select stays the first line): same colour as the other entries */
 
-.nav-row, .nav-grid {				/* compact buttons in the secondary (gear) menu */
+.nav-grid, .nav-grid2 {			/* compact buttons: main menu 3 per row, editor menu 2 per row */
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
   gap: 1px;
   padding: 0.15em 0.2em}
-.nav-grid { margin-top: 0.15em; padding-bottom: 0.1em }
-.nav-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; padding: 0.05em 0.2em 0.15em }
-.context .nav-grid2 a { display: flex; align-items: center; justify-content: center; padding: 0.28em 0; font-size: 0.78em; text-align: center; overflow: hidden; border-radius: 0.35em }
-.context .nav-grid2 a:hover { background: #23202180 }
-.context .nav-grid2 a:active { border-left: 0; color: pink }
-.context .nav-row a, .context .nav-grid a {
+.nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.15em; padding-bottom: 0.1em }
+.nav-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0.05em; padding-bottom: 0.15em }
+.context .nav-grid a, .context .nav-grid2 a {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -702,8 +699,9 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   text-align: center;
   overflow: hidden;
   border-radius: 0.35em}
-.context .nav-row a:hover, .context .nav-grid a:hover { background: #23202180 }
-.context .nav-row a:active, .context .nav-grid a:active { border-left: 0; color: pink }
+.context .nav-grid a:hover, .context .nav-grid2 a:hover { background: #23202180 }
+.context .nav-grid a:active, .context .nav-grid2 a:active { border-left: 0; color: pink }
+.context .off { opacity: 0.3; pointer-events: none }	/* not applicable here (e.g. Flip with no media under the cursor): faded, not hidden */
 
 .submenu {
     position: absolute;
@@ -739,7 +737,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 .context a:hover {background: #23202180;}
 .context a:active {border-left: 1px solid pink}
 .menu {display: none;}
-#myNav[style*="display: block"]:not(.editor-mode) .default {display: block;}
+#myNav[style*="display: block"]:not(.editor-mode) .main {display: block;}
 #myNav[style*="display: block"].editor-mode .editor {display: block;}
 
 .myBody {					/* whole body element */
@@ -754,7 +752,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   opacity: 0;
   width: 100%;
   height: 100%;
-  color: #826858;
+  color: var(--fg);
   transition: 0s}
 
 body { animation: pageIn 0.8s ease }

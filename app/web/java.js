@@ -1,6 +1,5 @@
 
 
-  const GEAR = '&#9881;&#xFE0E;'							// myInca: tiny subtle gear (opens /setup)
   const VIEW_MIN = 8, VIEW_MAX = 300, WIDTH_MIN = 40, ZOOM_MAX = 8		// page width floor is a fixed 40px (no defined thumb min in px); top is window-20
   let wheel = 0								// wheel count
   let wheelDir = 0		 					// wheel direction
@@ -152,12 +151,8 @@
     if (wheel < delay) return
     panelStep(Math.sign(e.deltaY)); wheel = 0; delay = 150}, { passive: false })
   myStart.addEventListener('wheel', wheelEvent, { passive: false })
-  document.addEventListener('visibilitychange', function() {
-    if (document.visibilityState == 'visible' && folder == 'downloads' && !selected && !playing) inca('Reload',2,index)})
-  myInca.addEventListener('mouseenter', () => {
-    const isAlt = myAlt.style.display === 'block'					// toggle context menus
-    myAlt.style.display = isAlt ? '' : 'block'
-    myDefault.style.display = isAlt ? 'block' : 'none'})
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'visible') refreshDownloads() })
+  addEventListener('pageshow', e => { if (e.persisted) refreshDownloads() })				// back/forward cache: the page was frozen while jobs ran
   searchHeader.addEventListener('wheel', nextMatch)
   searchHeader.addEventListener('mouseleave', () => {searchInput.placeholder='🔍︎'; const m = repl.at(-1)?.[0] || matchIndex > 0 && matches[matchIndex]; if (m) activateBlock(m, 0)})
   searchHeader.addEventListener('click', (e) => {
@@ -321,7 +316,7 @@
     if (id == 'myDelay') { editingBlock._delay = 0; editing = 1; return }
     if (id == 'myRate') { editingBlock._rate = 1; editing = captions; return }
     if (id == 'mySkinny') { updateCue('skinny',1); editing = captions; return }
-    if (id == 'myFlip') { Flip(); return }
+    if (id == 'myFlip') { if (type) Flip(); return }
     if (id == 'myHelp') { window.open('/inca/cache/icons/help.htm'); return }
     if (id == 'myThumbs' && lastClick == 1) { 
       longClick ? (thumbSheet ^= 1, inca('View', lastMedia)) : (sheets ^= 1, setThumbSize(), sheetPosters()); return }
@@ -359,7 +354,7 @@
         toast('indexing', 60000)
         Promise.resolve(inca('Thumb', '', index)).then(() => { toast('') })}
       if (!longClick && !myNav.style.display) {
-        myNav.style.display = 'block'; myNav.style.left = xPos-90+'px'; myNav.style.top = yPos-32+'px'; delay = 200; return}
+        placeContext(); delay = 200; return}
       if (longClick) return}
 
     if (lastClick == 2) {  								// Middle click
@@ -740,14 +735,15 @@
       mySpeed.innerHTML = currentRate == 1 ? 'Speed' : `Speed ${currentRate.toFixed(2)}`
       mySkinny.innerHTML = skinny == 1 ? 'Skinny' : `Skinny ${skinny.toFixed(2)}`
       mySelect.innerHTML = 'Select '+index
-      myFlip.innerHTML = 'Flip'}
+      myFlip.classList.remove('off')}
     else {
       mySpeed.style.color = defRate == 1 ? null : 'red'
       mySpeed.innerHTML = defRate === 1 ? 'Speed' : 'Speed ' + defRate
       mySelect.innerHTML = 'Select'
-      myFlip.innerHTML = mySelect.style.outline = null}
-    if (favicon.innerHTML.match('\u2764')) myFavorite.innerHTML = 'Fav &#x2764'
-    else myFavorite.innerHTML = 'Fav'
+      mySelect.style.outline = null
+      myFlip.classList.add('off')}					// Flip needs a media: faded, not hidden
+    if (favicon.innerHTML.match('\u2764')) myFavorite.innerHTML = 'fav &#x2764'
+    else myFavorite.innerHTML = 'fav'
     let qty = String(selected).split(',').length - 1 || 1
     if (selected || type) {myDelete.innerHTML = `Delete ${qty}`; myDelete.style.color = 'red'}
     else myDelete.innerHTML = null
@@ -823,7 +819,6 @@
       title.style.height = overTitle == 2 || (previewMode && !listView) ? '4em' : ''
       title.style.overflowY = previewMode || overTitle == 2 ? 'auto' : ''
       title.style.width = listView ? '100%' : ''
-      myInca.innerHTML = GEAR
       myMask.style.pointerEvents = null
       if (zoom > 1 && overMedia) myMask.style.opacity = 0.9				// strong mask while over a popped thumb
       else myMask.style.opacity = document.querySelector('.thumb-wrap.popped') ? 0.54 : 0}	// popped thumbs left out and mouse over none: 20% darker than 0.45
@@ -1673,8 +1668,20 @@
     Param()}
 
 
+  function refreshDownloads() {								// back on prof\Downloads (player closed, tab shown, page restored): re-list so job outputs show
+    if (folder != 'Downloads' || selected || playing || editing || incaBusy) return
+    inca('Reload', 2, 0, 'back')}									// Node checks the path, keeps the page's layout (keepOrder) and only reloads if the list changed
+
+
+  function placeContext() {								// open the one context menu at the cursor, kept fully inside the window
+    myNav.style.display = 'block'
+    const w = myNav.offsetWidth, h = myNav.offsetHeight
+    myNav.style.left = Math.max(4, Math.min(xPos - 90, innerWidth - w - 4)) + 'px'
+    myNav.style.top = Math.max(4, Math.min(yPos - 32, innerHeight - h - 4)) + 'px'}
+
+
   function closeContext() {
-    myNav.style.display = myDefault.style.display = myAlt.style.display = viewport.style.overflowY = null
+    myNav.style.display = viewport.style.overflowY = null
     if (overEditor && editingBlock && myPlayer.paused) {
       const b = editingBlock, t = myPlayer.currentTime, n = b.nextElementSibling
       if (b._atEnd || dur && t >= dur - 0.05) {
@@ -1773,6 +1780,7 @@
       const r = title.getBoundingClientRect();
       if (r.top < 0 + 40 || r.bottom > innerHeight - 180 || r.left < 0 || r.right > innerWidth) title.scrollIntoView({ block: 'center' })}
     if (savedOk) savedNote('saved')
+    setTimeout(refreshDownloads, 400)
     if (window._incaReloadLater && !playing) {								// the page reload that was held back while the player / editor was open
       const m = window._incaReloadLater; window._incaReloadLater = 0
       setTimeout(() => { if (!playing && !editing) goReload(m) }, 400)}}					// the player is gone now: 'saved' where it can be seen (searchbox or beside the cursor), not under the closing editor
