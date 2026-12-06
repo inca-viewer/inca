@@ -1100,6 +1100,27 @@
     if (/[\\/]/.test(msg) || /\.[a-z0-9]{2,4}$/i.test(msg)) return clip(msg.replace(/^.*[\\/]/, ''))
     return msg}
 
+  function countNote(n, done) {							// loading count in #incaPop: never 0 or 1; wait ~200 ms (or a real total) so a fast page doesn't flash a stale 1
+    n = Number(n)
+    if (!(n >= 2)) return
+    countNote._n = n
+    if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
+      toast(n, 800); return }
+    const wait = 200 - (Date.now() - countNote._t0)
+    const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
+    clearTimeout(countNote._w)
+    if (done || wait <= 0) show()
+    else countNote._w = setTimeout(show, wait)}
+  countNote.start = () => {								// a list is being rebuilt: poll /popup quickly, hold the first paint
+    countNote._t0 = Date.now(); countNote._n = 0; countNote._shown = 0
+    clearTimeout(countNote._w); watchPopup._fast = 1}
+  countNote.finish = () => {								// page about to reload: if we never painted a running count, carry the real total to the next page
+    watchPopup._fast = 0
+    const n = countNote._n; const shown = countNote._shown
+    if (n >= 2 && !shown) try { sessionStorage.setItem('incaCount', n) } catch (e) {}
+    if (n >= 2) countNote(n, 1)
+    countNote._t0 = 0; clearTimeout(countNote._w)}
+
   function toast(message, ms) {							// every popup: toasts, file operations, progress, saved, errors, live list/search counts
     const box = popBox(), el = document.getElementById('incaToast')
     clearTimeout(toast._t); clearTimeout(toast._c)
@@ -1158,7 +1179,7 @@
     let fast = 0
     const poll = () => {
       fetch(server + 'popup').then(r => r.json()).then(j => {
-        fast = j && j.sticky ? 1 : 0							// a scan / search is counting: ask again quickly so the count runs like a score
+        fast = watchPopup._fast || (j && j.sticky)					// a scan / search is counting: ask again quickly so the count runs like a score
         if (j && j.confirm && j.confirm.id !== watchPopup._conf && document.visibilityState === 'visible') {	// Node asks Yes / No (first-time voice tools download); a hidden tab would auto-dismiss it as No
           watchPopup._conf = j.confirm.id
           const yes = window.confirm(j.confirm.text)
@@ -1166,7 +1187,9 @@
         }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
-        if (j.text) toast(j.text, j.sticky ? 0 : 2000)
+        if (j.text) {
+          if (j.sticky && /^\d+$/.test(j.text)) countNote(j.text)
+          else toast(j.text, j.sticky ? 0 : 2000)}
         else if (!incaBusy && !window._incaNavGo) toast('')		// keep the loading count up while this page is being rebuilt (shuffle / sort / search / reload)
       }).catch(() => {}).finally(() => setTimeout(poll, fast ? 90 : 300))}
     poll()}
@@ -1179,7 +1202,7 @@
     if (!selected) navPending(pendingName(command, address))
     if (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
         || (command == 'Reload' && (address === 'force' || value == 2 || value == 3)))
-      toast(0, 0)							// loading count under the ribbon; Node's live total takes over
+      countNote.start()							// poll fast; don't flash 0 — the count appears once it is meaningful, or after 200 ms
     try {
         if (select) {select += ','} else select = ''
         if (selected) select = selected
@@ -1215,10 +1238,12 @@
             if (lastIndex === before) lastIndex = listSize
             Param(keep)}
           else if (type == 'address') {
+            countNote.finish()
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
           else if (type == 'reload') {
+            countNote.finish()
             if (playing || editing || mouseDown || (editor && editor.style.display === 'flex')) {
               window._incaReloadLater = content || 1
               setTimeout(() => { if (window._incaReloadLater && !playing && !editing && !mouseDown && editor.style.display !== 'flex') { const m = window._incaReloadLater; window._incaReloadLater = 0; window._incaNavGo = 1; if (m !== 1) sessionStorage.setItem('incaToast', m); location.reload() } }, 1500)
@@ -1308,6 +1333,7 @@
     lastMedia = index
     Param()									// initialise current media
     if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved') }
+    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 800) } } catch (e) {}
     const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 1500) }	// message from a Node file operation
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
