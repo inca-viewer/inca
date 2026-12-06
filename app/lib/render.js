@@ -841,7 +841,7 @@ function renderPage(state, list) {
     const folder_s = String(state.folder || '').split("'").join('&apos');	// no semicolon, as AHK
     const mute = 'no';								// Mute is the page's own memory now (localStorage incaMute)
     const wheelDir = ahkTrue(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
-    const keepSelected = state.command === 'View' ? (state.selected || state.keepSelected || '') : (state.keepSelected || '');
+    const keepSelected = state.command === 'View' ? (state.selected || '') : '';
 
     const vars = {
         sort: state.sort || '', toggles: state.toggles || '', listView: state.listView || 0,

@@ -94,7 +94,6 @@ function syncGlobals() {
     const html = readText(newest.f);
     mem.file = newest.f; mem.mtime = newest.t;
     const g = globalsOf(html);
-    if (g) mem.keepSelected = g.keepSelected;
     mem.lastSearch = lastSearchOf(html);
 }
 
@@ -336,8 +335,9 @@ async function renderPage(st, silent) {
     st.silent = silent;
     st.allFav = R.readAllFav();
     st.lastSearch = mem.lastSearch;
-    if (st.command === 'View') mem.keepSelected = st.selected;		// L2174
-    st.keepSelected = mem.keepSelected;
+    // L2174 kept the selection across a View toggle, but the AHK global then stuck to every later page
+    // (and Node recovered it from the last htm after a restart, so it never cleared). Keep it for View only.
+    st.keepSelected = st.command === 'View' ? (st.selected || '') : '';
     st.safeTitle = true;						// Phase 9: Titles always on (tab title is the folder name, literally)
     if (st.safeTitle && !R.titleRoundTrips(st.folder) && !mem.warned.has(st.folder)) {
         mem.warned.add(st.folder);
