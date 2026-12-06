@@ -1113,7 +1113,7 @@
     if (!(n >= 2)) return
     countNote._n = n
     if (!countNote._t0) {								// leftover final total from the previous page: show it briefly, not as a running count
-      toast(n, 3000); return }
+      toastHold(n, 4000); return }
     const wait = 200 - (Date.now() - countNote._t0)
     const show = () => { if (countNote._n >= 2) { countNote._shown = 1; toast(countNote._n, done || !incaBusy ? 800 : 0) } }
     clearTimeout(countNote._w)
@@ -1136,9 +1136,28 @@
     toast._c = setTimeout(() => { if (el.style.opacity === '0') el.textContent = '' }, 1000)}
 
   function popCancel() {							// a reload starts: drop any current popup at once (no fade, no leftover timer on this page)
+    toast._carry = 0
     const el = document.getElementById('incaToast')
     clearTimeout(toast._t); clearTimeout(toast._c)
     if (el) { el.style.transition = 'none'; el.style.opacity = '0'; el.textContent = '' }}
+
+  function afterPageVisible(fn) {						// body pageIn is 0.8s: a residual hold must not start until the page is actually visible
+    let done = 0
+    const go = () => { if (done) return; done = 1; requestAnimationFrame(() => requestAnimationFrame(fn)) }
+    const name = (document.body && getComputedStyle(document.body).animationName) || ''
+    if (name && name !== 'none') {
+      document.body.addEventListener('animationend', go, { once: true })
+      setTimeout(go, 900) }							// just after the 0.8s pageIn, in case animationend already fired
+    else go()}
+
+  function toastHold(message, ms) {						// residual / saved: full-opacity time starts after the page appears, then the 1s fade-out
+    toast(message, 0)								// paint now; stay until the hold clock starts
+    toast._carry = 1
+    const el = document.getElementById('incaToast')
+    afterPageVisible(() => {
+      if (!toast._carry) return
+      clearTimeout(toast._t)
+      toast._t = setTimeout(() => { toast._carry = 0; toastHide(el) }, ms || 4000)})}
 
   function goReload(msg, saved) {						// cancel the old popup, then reload; the new page shows only the residual stashed here
     popCancel()
@@ -1214,6 +1233,7 @@
           const yes = window.confirm(j.confirm.text)
           fetch(server + 'ai/answer?id=' + j.confirm.id + '&yes=' + (yes ? 1 : 0), { method: 'POST', headers: { 'X-Inca-Local': '1' } }).catch(() => {})
         }
+        if (toast._carry) return						// a residual / saved hold on this new page is not cut short by an empty poll or a 2s leftover
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
         if (j.text) {
@@ -1255,7 +1275,10 @@
     if (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
         || (command == 'Reload' && (address === 'force' || value == 2 || value == 3))) {
       countNote.start()							// poll fast; don't flash 0 — the count appears once it is meaningful, or after 200 ms
-      litFilter(command)}							// paint the filter at once so a click is never a dead wait before the page reloads
+      litFilter(command)							// paint the filter at once so a click is never a dead wait before the page reloads
+      if (command == 'Search' || command == 'SearchBox') {			// search-term click: show the term at once (the walk can sit ~0.8s on a recursive hidden-file dir)
+        const term = command == 'SearchBox' ? String(address || '') : pendingName(command, address)
+        if (term) toast(term, 0)}}
     try {
         if (select) {select += ','} else select = ''
         if (selected) select = selected
@@ -1383,9 +1406,9 @@
     else index = ix
     lastMedia = index
     Param()									// initialise current media
-    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 3000) }
-    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toast(c, 3000) } } catch (e) {}
-    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toast(t, 3000) }	// residual from the previous page: 3 s hold, then the 1 s fade-out
+    if (sessionStorage.getItem('incaSaved')) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 4000) }
+    try { const c = sessionStorage.getItem('incaCount'); if (c) { sessionStorage.removeItem('incaCount'); toastHold(c, 4000) } } catch (e) {}
+    const t = sessionStorage.getItem('incaToast'); if (t) { sessionStorage.removeItem('incaToast'); toastHold(t, 4000) }	// residual: 4 s full opacity after the page appears, then the 1 s fade-out
     try {									// keep the name shown on click if this page is that same folder / playlist
       const navName = sessionStorage.getItem('incaNavName')
       if (navName) {
@@ -1641,7 +1664,7 @@
         cue = 0}}}
 
 
-  function savedNote(msg, ms) { toast(msg, ms || 3000) }						// save confirmation: 3 s hold, then the 1 s fade-out
+  function savedNote(msg, ms) { toastHold(msg, ms || 4000) }						// save confirmation: 4 s full opacity after the page is visible, then the 1 s fade-out
 
   async function saveEdited(json) {						// true only when Node confirmed the file is on disk; never silent
     for (let n = 0; n < 40 && incaBusy; n++) await new Promise(r => setTimeout(r, 150))	// inca() drops a call while another is in flight: wait, don't lose the save
@@ -2335,19 +2358,76 @@ function openEditor(text) {
     matchCountSpan.textContent = repl.length + ' \u2713'}
 
 
+  function screenBelow(el) {							// a point just under the element, in screen pixels (for AHK WinMove)
+    const r = el.getBoundingClientRect()
+    const dx = (window.mozInnerScreenX != null) ? window.mozInnerScreenX : (window.screenX + Math.max(0, window.outerWidth - window.innerWidth))
+    const dy = (window.mozInnerScreenY != null) ? window.mozInnerScreenY : (window.screenY + Math.max(0, window.outerHeight - window.innerHeight))
+    return Math.round(dx + r.left) + ',' + Math.round(dy + r.bottom + 12)}
+
+  function oskSend(op, addr, then) {						// page -> Node -> AhkLink -> inca.exe; silent if inca.exe is not there
+    fetch(server + 'generate-html', { method: 'POST', headers: { 'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder) }, body: '#Osk#' + op + '##' + (addr || '') })
+      .then(r => r.text()).then(d => { then && then(String(d || '').replace(/^\uFEFF/, '')) })
+      .catch(() => { then && then('') })}
+
+  function placeCloneOsk(inp) {							// input above the OSK, both fully visible, no overlap
+    const gap = 12
+    const had = !!document.getElementById('osk')
+    osk()
+    newClone._madeOsk = !had && !!document.getElementById('osk')
+    const kb = document.getElementById('osk')
+    const inpH = inp.offsetHeight || 36
+    const kbH = kb ? (kb.getBoundingClientRect().height || 220) : 220
+    const kbW = kb ? (kb.getBoundingClientRect().width || 400) : 400
+    let top = Math.min(yPos, innerHeight - inpH - gap - kbH - 8)
+    if (top < 8) top = 8
+    let left = Math.max(8, Math.min(xPos, innerWidth - Math.max(inp.offsetWidth || 160, 80) - 8))
+    inp.style.left = left + 'px'
+    inp.style.top = top + 'px'
+    if (kb) {
+      let kbLeft = Math.max(8, Math.min(left, innerWidth - kbW - 8))
+      let kbTop = inp.getBoundingClientRect().bottom + gap
+      if (kbTop + kbH > innerHeight - 8) {					// not enough room below: OSK at the bottom, lift the input
+        kbTop = innerHeight - kbH - 8
+        inp.style.top = Math.max(8, kbTop - gap - inpH) + 'px'}
+      kb.style.left = kbLeft + 'px'
+      kb.style.top = kbTop + 'px'}
+    inp.focus(); inp.select()}
+
+  function closeCloneInput(inp) {
+    if (!inp || inp._done) return
+    inp._done = 1
+    if (newClone._madeOsk) closeOsk()
+    newClone._madeOsk = 0
+    if (newClone._opened) { oskSend('close'); newClone._opened = 0 }
+    inp.remove()}
+
   function newClone() {
+    const prev = document.getElementById('myVoiceInput')
+    if (prev) closeCloneInput(prev)
     let inp = document.createElement('input')
     inp.className = 'voice-input'
     inp.id = 'myVoiceInput'
     inp.value = editingBlock?._voiceName || ''
-    inp.onblur = () => inp.remove()
     inp.style.padding = '1em'
     inp.style.left = xPos+'px'
     inp.style.top  = yPos+'px'
     document.body.appendChild(inp)
-    inp.focus(); inp.select()
+    placeCloneOsk(inp)								// in-page OSK ready under the input at once
+    oskSend('open', screenBelow(inp), d => {					// Windows osk.exe, if Setting("osk"): move it below the input
+      if (!document.getElementById('myVoiceInput')) return
+      if (/^osk\|(on|already)/.test(d)) {
+        if (/^osk\|on/.test(d)) newClone._opened = 1
+        closeOsk()								// only one keyboard
+        newClone._madeOsk = 0
+        const r = inp.getBoundingClientRect(), band = Math.min(420, Math.max(260, innerHeight * 0.38))
+        if (r.bottom > innerHeight - band) inp.style.top = Math.max(8, innerHeight - band - r.height) + 'px'
+        inp.focus(); inp.select()}})
+    inp.onblur = () => setTimeout(() => {
+      if (inp._done || document.activeElement === inp) return
+      if (document.getElementById('osk')?.contains(document.activeElement) || document.getElementById('osk')?.contains(document.elementFromPoint(xPos, yPos))) return
+      closeCloneInput(inp)}, 200)
     inp.onkeydown = e => { 
-      if (e.key == 'F24') inp.remove()
+      if (e.key == 'F24' || e.key == 'Escape') { e.preventDefault(); closeCloneInput(inp); return }
       if (e.key != 'Enter') return
       e.preventDefault()
       e.stopPropagation()
@@ -2355,7 +2435,7 @@ function openEditor(text) {
       if (name = name.charAt(0).toUpperCase() + name.slice(1)) {
         if (editingBlock) { editingBlock._voiceName = name; activateBlock(editingBlock, 0) }
         inca('newClone', myPlayer.currentTime.toFixed(1), index, name)}
-      inp.remove()}}
+      closeCloneInput(inp)}}
 
 
   function nextMatch(e) {

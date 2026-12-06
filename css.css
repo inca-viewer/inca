@@ -14,7 +14,6 @@
   c {color: #826858cc; text-decoration: none; display: block; transition: 1s}	/* top panel text */
   c:hover {transition: 0.2s; transform: scale(1.1,1.1); color: pink}
   c:active {color: var(--bg); transform: scale(0.8,0.8)}
-  body:has(#myVoiceInput) #osk { transform: translateY(-80%) }
 
 
 #myRibbon1 {display: flex; align-items: center; width: 42rem; margin: auto; translate: 0.6rem; padding-bottom: calc(1em - 7px); font-size: 1.35em; font-weight: bold; line-height: 1.2em; white-space: nowrap}	/* 6 icon slots | search | add, count */

@@ -385,7 +385,12 @@ oskElement.prepend(suggestionRow);
     const kbWidth = kbRect.width || 400;
     let left = xPos - kbWidth / 3
     let top = yPos + 42
-    if (overBlock) {
+    const clone = document.getElementById('myVoiceInput')
+    if (clone) {
+      const r = clone.getBoundingClientRect()
+      left = Math.max(8, Math.min(r.left, innerWidth - kbWidth - 8))
+      top = r.bottom + 12}
+    else if (overBlock) {
       const block = overBlock?.getBoundingClientRect();
       left = block.left + block.width/2 - kbWidth / 2; 
       top = block.bottom + 12}

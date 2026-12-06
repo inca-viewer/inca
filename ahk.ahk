@@ -208,6 +208,8 @@
       {
       CutCopyPaste()
       }
+    else if (command == "Osk")
+      OskCmd()
     }
 
 
@@ -295,10 +297,50 @@
     if reload
       ShowPage()
     longClick =
-    if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited")	; these return data
+    if (!reload && command != "More" && command != "getVoices" && command != "createRef" && command != "addCue" && command != "Goto" && command != "Edited" && command != "Osk")	; these return data
       {
       AhkReply("done")						; the rest are commands, so allow server to close
       }
+    }
+
+
+  OskCmd()								; page asks to show / hide Windows osk.exe (clone-name input)
+    {
+    if (value == "close")
+      {
+      IfWinExist, ahk_class OSKMainClass
+        WinClose, ahk_class OSKMainClass
+      AhkReply("osk|off")
+      return
+      }
+    if !Setting("osk")
+      {
+      AhkReply("osk|off")
+      return
+      }
+    already := 0
+    IfWinExist, ahk_class OSKMainClass
+      already := 1
+    else run, osk.exe
+    SysGet, mon, MonitorWorkArea
+    x := monLeft + 40
+    y := monBottom - 360
+    if InStr(address, ",")
+      {
+      x := StrSplit(address, ",").1
+      y := StrSplit(address, ",").2
+      }
+    if (x < monLeft)
+      x := monLeft
+    if (y > monBottom - 180)
+      y := monBottom - 360
+    Loop, 100
+      {
+      sleep 5
+      IfWinExist, ahk_class OSKMainClass
+        WinMove, ahk_class OSKMainClass, , %x%, %y%
+      }
+    AhkReply(already ? "osk|already" : "osk|on")
     }
 
 
