@@ -537,6 +537,18 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
         // The .htm stays no-store so the new list is always fetched. no-store on the scripts made every Shuffle/Date
         // location.reload() re-download ~150 KB, a fixed lag even for a 2-item folder; Path felt instant because it
         // is address| (new URL, scripts often already in memory) not location.reload().
+        if (ext === '.css' && path.basename(filePath).toLowerCase() === 'css.css') {	// theme: settings.ini's BgHue/BgTint/FontSize appended as a :root block
+            const theme = require('./lib/theme').css(require('./lib/render').loadSettings().config);
+            const body = Buffer.from(await fsPromises.readFile(filePath, 'utf8') + '\n' + theme + '\n', 'utf8');
+            const etag = '"' + Math.round(stats.mtimeMs) + '-' + body.length + '-' + require('crypto').createHash('md5').update(theme).digest('hex').slice(0, 8) + '"';
+            headers['Cache-Control'] = 'private, max-age=0, must-revalidate';
+            headers['ETag'] = etag;
+            if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+            headers['Content-Length'] = body.length;
+            res.writeHead(200, headers);
+            res.end(body);
+            return;
+        }
         if (ext === '.js' || ext === '.css') {
             const origin = ext === '.js' ? requestOrigin(req) : '';
             const etag = '"' + Math.round(stats.mtimeMs) + '-' + stats.size + (origin ? '-' + origin : '') + '"';
