@@ -894,12 +894,11 @@
     }
 
 
-  TaskbarTop:								; first launch only: the taskbar stays blocked until the browser is minimised/restored (Keith: F11 or minimise fixes it), so do that once
+  TaskbarTop:								; first launch only: taskbar stays blocked until focus leaves the browser and comes back (Keith: click desktop, then browser), so do that once
     IfWinExist, ahk_group Browsers
       {
-      WinMinimize, ahk_group Browsers
-      Sleep, 150
-      WinRestore, ahk_group Browsers
+      WinActivate, ahk_class Progman					; the desktop
+      Sleep, 120
       WinActivate, ahk_group Browsers
       }
     return
