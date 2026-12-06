@@ -1,6 +1,6 @@
 ' Inca launcher: start Node hidden (no console window) with --launch, then exit.
 ' Node keeps writing cache\apps\node-trace.log. Close the session with Ctrl+Esc in the helper.
-' Double-click this file (preferred). inca.cmd just runs this and exits.
+' Double-click this file, or a shortcut to wscript.exe "...\inca.vbs" (pinnable).
 Option Explicit
 Dim sh, fso, here, node, script, cmd, i
 Set sh = CreateObject("WScript.Shell")
