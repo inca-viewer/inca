@@ -15,10 +15,8 @@ const DRIVE_ROOT = LAYOUT.INCA;				// /inca/... urls and the default drive lette
 // Phase 3: a line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
 // still runs, then returns null (AHK) if the sub-job is not enabled. voiceNorm is not a
 // browser command — it only switches /generate-voice's loudnorm off execSync.
-// Phase 4: a `shadow` line rebuilds the list + htm under data/shadow/ after AHK replies
-// and logs a diff to data/logs/node-shadow.log. It never overwrites AHK's files.
 // Phase 9: every command with a Node handler is always on. data/node-cmds.txt is optional:
-// if it is missing, nothing changes; if it is present, only `shadow` and `voiceNorm` are still read from it.
+// if it is missing, nothing changes; if it is present, only `voiceNorm` is still read from it.
 // inca.exe / the AutoHotkey helper only keep input hooks and text keystrokes.
 
 try { fs.mkdirSync(LAYOUT.LOGS, { recursive: true }); } catch (e) {}	// fresh install: data\logs may not exist yet
@@ -123,17 +121,6 @@ function parseMessage(body) {					// same split as Messages() in ahk.ahk
         selected: a[3],
         address: a.slice(4).join('#').trim()
     };
-}
-
-function startSearchShadow(msg, t0) {
-    const snap = { msg, reply: 'new-tab', t0, route: 'search-poll' };
-    setImmediate(() => {
-        const shadow = require('./lib/shadow');
-        shadow.watchAndCompare(snap).catch(err => {
-            shadow.logCompareError('watch', err);
-            logError('shadow', err);
-        });
-    });
 }
 
 function sendReply(res, content, fromNode) {			// fromNode: X-Inca-Node so java.js can arm a long-click follow-up
@@ -386,7 +373,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']);	// tab's folder, from java.js
                 if (req.headers['x-inca-open'] !== undefined) host.ahkSeen();		// only inca.exe's NodePost sends it
                 const cmd = msg ? msg.command : '(unparsed)';
-                const enabled = loadNodeCmds();				// optional file: only shadow / voiceNorm still care
+                const enabled = loadNodeCmds();				// optional file: only voiceNorm still cares
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = Object.hasOwn(handlers, cmd)
                     || (nav.SORTS && nav.SORTS.includes(cmd));		// Phase 9: every handler is always on
@@ -431,7 +418,6 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 if (!ahkOut.trim() || ahkOut.trim() === 'working') {
                     try { res.end(); } catch (e) {}
                     trace(route + (link.out === null ? '-link-timeout' : '-link'), cmd, Date.now() - t0, '');
-                    if (enabled.has('shadow') && (cmd === 'SearchBox' || cmd === 'Search')) startSearchShadow(msg, t0);
                     return;
                 }
                 if (msg && ahkOut.startsWith('render|')) {			// inca.exe changed files, Node rebuilds the page
@@ -444,23 +430,9 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 res.writeHead(200, { 'Content-Type': 'application/text' });
                 res.end(ahkOut);
                 trace(route + '-link', cmd, Date.now() - t0, ahkOut);
-                if (enabled.has('shadow')) {
-                    if (cmd === 'Search' || cmd === 'SearchBox') startSearchShadow(msg, t0);
-                    else {
-                        const snap = { msg, reply: ahkOut, t0, route: 'reply' };
-                        setImmediate(() => {
-                            const shadow = require('./lib/shadow');
-                            shadow.compare(snap).catch(err => {
-                                shadow.logCompareError('compare', err);
-                                logError('shadow', err);
-                            });
-                        });
-                    }
-                }
 
               } catch (err) {
                     logError('generate-html', err);
-                    try { require('./lib/shadow').logCompareError('generate-html', err); } catch (e) {}
                     try { res.end(); } catch (e) {}
               }
             });

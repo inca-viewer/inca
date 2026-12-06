@@ -1,5 +1,4 @@
-// CreateList / Spool / RenderPage / mediaList, ported from ahk.ahk for shadow mode.
-// Shadow writes only under cache/shadow/ — never into cache/temp or cache/html.
+// CreateList / Spool / RenderPage / mediaList, ported from ahk.ahk.
 
 const fs = require('fs');
 const path = require('path');
