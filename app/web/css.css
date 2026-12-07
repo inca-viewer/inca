@@ -738,8 +738,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 #voiceSub:hover {visibility: visible; opacity: 1; transition: opacity 0.34s;}
 #myEmotion:hover + #emotionSub,
 #emotionSub:hover {visibility: visible; opacity: 1; transition: opacity 0.34s;}
-#mySounds:hover + #soundsSub,
-#soundsSub:hover {visibility: visible; opacity: 1; transition: opacity 0.34s;}
+#emotionSub hr.sub-div {border: 0; border-top: 1px solid var(--fg-70); opacity: 0.45; margin: 0.35em 0.8em;}
 
 #myNav[style*="display: block"] {opacity: 1; pointer-events: auto;}
 .context a:hover {background: var(--fg-70);}

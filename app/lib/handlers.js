@@ -34,7 +34,7 @@ function speechUsedPath(m1) {
 }
 
 // Edited() must answer at once. On Windows every Recycle Bin move is a PowerShell start (1 to 15+ s when the
-// machine is busy), and the old code did one for the json, one for a .txt source and one per unused speech file
+// machine is busy), and the old code did one for the json, one for a .txt or .srt source and one per unused speech file
 // before replying. Now the new text is written directly, the old version is copied aside,
 // and the Recycle Bin moves happen after the reply, batched into one PowerShell. Nothing is lost if that fails:
 // the old copy stays in cache\temp\prev-*.
@@ -125,6 +125,45 @@ function saveTrace(what, info) {				// every Edited leaves its exact target path
     } catch (e) {}
 }
 function diskBytes(f) { try { return fs.statSync(f).size; } catch (e) { return -1; } }
+
+function srtTime(sec) {					// seconds -> HH:MM:SS,mmm
+    let n = Number(sec);
+    if (!isFinite(n) || n < 0) n = 0;
+    const ms = Math.round(n * 1000);
+    const pad = (v, w) => String(v).padStart(w, '0');
+    return pad(Math.floor(ms / 3600000), 2) + ':'
+        + pad(Math.floor((ms % 3600000) / 60000), 2) + ':'
+        + pad(Math.floor((ms % 60000) / 1000), 2) + ','
+        + pad(ms % 1000, 3);
+}
+function srtFromBlocks(blocks) {				// standard srt; last cue lasts 3s; a 1s gap if the next start is not later
+    let out = '';
+    for (let i = 0; i < blocks.length; i++) {
+        const start = Number(blocks[i].startTime);
+        const s = isFinite(start) ? start : 0;
+        let end = s + 3;
+        if (i + 1 < blocks.length) {
+            const n = Number(blocks[i + 1].startTime);
+            if (isFinite(n)) end = n;
+        }
+        if (end <= s) end = s + 1;
+        out += (i + 1) + '\n' + srtTime(s) + ' --> ' + srtTime(end) + '\n' + String(blocks[i].text).trim() + '\n\n';
+    }
+    return out;
+}
+function textsFromJson(json, parsed) {			// caption text in block order; JSON.parse when the body is valid JSON
+    if (parsed && Array.isArray(parsed.blocks)) return parsed.blocks.map(b => String(b.text ?? ''));
+    const texts = [];
+    const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g;	// AHK (?s)"text"\s*:\s*"(.*?)(?="\s*[,}])
+    let match;
+    while ((match = reText.exec(json))) {
+        let text = match[1].replace(/\\\\/g, '\\');	// first unescape backslashes
+        text = text.replace(/\\n/g, '\n');		// JSON \n → real newline
+        text = text.replace(/\\r/g, '\r');
+        texts.push(text);
+    }
+    return texts;
+}
 
 const handlers = {
 
@@ -220,25 +259,18 @@ const handlers = {
         return OUT('cues|' + updated);
     },
 
-    // Export in ProcessMessage() L237: write the caption text to Downloads\<media>.txt
-    async Export(msg) {
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
-        if (!m) return toast('page out of date - open the folder again');
-        const dest = P.downloads(m.media + '.txt');
-        await recycle(dest);
-        A.fileAppend(dest, msg.value);
-        return toast('\u2713');
-    },
-
-    // Edited() L873: save caption json (and the .txt source, if any); prune unused speech files
+    // Edited() L873: save caption json (and the .txt or .srt source, if any); prune unused speech files
     async Edited(msg) {
         const json = msg.value;
-        const mSrc = /"src"\s*:\s*"([^"]+)"/.exec(json);
-        if (!mSrc) { saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length); return toast('NOT saved - no source in the captions'); }
-        const jsonSrcWin = editedSrcPath(mSrc[1]);
+        let parsed = null;
+        try { parsed = JSON.parse(json); } catch (e) {}
+        const srcInJson = (parsed && parsed.defaultMedia && parsed.defaultMedia.src)
+            || ((/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1]);
+        if (!srcInJson) { saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length); return toast('NOT saved - no source in the captions'); }
+        const jsonSrcWin = editedSrcPath(srcInJson);
         const sp = A.splitPath(jsonSrcWin);
-        const ext = sp.ext, media = sp.nameNoExt;
-        if (!media || !ext || A.eq(ext, 'htm')) { saveTrace('EditedSave', 'FAILED bad src=' + mSrc[1]); return toast('NOT saved - cannot save captions for this page'); }
+        const media = sp.nameNoExt, ext = sp.ext;
+        if (!media || !ext || A.eq(ext, 'htm')) { saveTrace('EditedSave', 'FAILED bad src=' + srcInJson); return toast('NOT saved - cannot save captions for this page'); }
         const jsonFile = P.json(media);
         let existed = false;
         try { existed = fs.existsSync(jsonFile); } catch (e) {}
@@ -246,22 +278,24 @@ const handlers = {
         if (json) {
             let err = saveKeepingOld(jsonFile, json);
             const want = Buffer.byteLength(A.BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-            saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + mSrc[1] + ' folder=' + msg.folder + ' index=' + A.firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
+            saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + srcInJson + ' folder=' + msg.folder + ' index=' + A.firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
             if (err) { return toast('NOT saved - ' + err); }
-            if (A.eq(ext, 'txt')) {
-                const texts = [];
-                const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g;	// AHK (?s)"text"\s*:\s*"(.*?)(?="\s*[,}])
-                let match;
-                while ((match = reText.exec(json))) {
-                    let text = match[1].replace(/\\\\/g, '\\');	// first unescape backslashes
-                    text = text.replace(/\\n/g, '\n');		// JSON \n → real newline
-                    text = text.replace(/\\r/g, '\r');
-                    texts.push(text);
-                }
+            if (A.eq(ext, 'txt') || A.eq(ext, 'srt')) {
                 const srcLocal = toLocal(jsonSrcWin);
-                if (texts.length || fs.existsSync(srcLocal)) {
-                    err = saveKeepingOld(srcLocal, texts.map(t => t + '\n\n').join(''));
-                    if (err) return toast('NOT saved (text file) - ' + err);
+                if (A.eq(ext, 'txt')) {
+                    const texts = textsFromJson(json, parsed);
+                    if (texts.length || fs.existsSync(srcLocal)) {
+                        err = saveKeepingOld(srcLocal, texts.map(t => t + '\n\n').join(''));
+                        if (err) return toast('NOT saved (text file) - ' + err);
+                    }
+                } else {
+                    if (!parsed || !Array.isArray(parsed.blocks))
+                        return toast('NOT saved (srt file) - captions were not valid JSON');
+                    const cues = parsed.blocks.filter(b => String(b.text ?? '').trim());
+                    if (cues.length || fs.existsSync(srcLocal)) {
+                        err = saveKeepingOld(srcLocal, srtFromBlocks(cues));
+                        if (err) return toast('NOT saved (srt file) - ' + err);
+                    }
                 }
             }
         }
@@ -360,6 +394,6 @@ const handlers = {
 };
 
 // Phase 8 strip: these no longer have an inca.exe fallback (on even if commented out of node-cmds.txt).
-const ALWAYS = ['History', 'Goto', 'addCue', 'Export', 'newClone', 'loudNorm', 'Thumb', 'Ffmpeg'];
+const ALWAYS = ['History', 'Goto', 'addCue', 'newClone', 'loudNorm', 'Thumb', 'Ffmpeg'];
 module.exports = handlers;
 module.exports.ALWAYS = ALWAYS;

@@ -299,8 +299,7 @@
     overBlock = document.elementFromPoint(xPos, yPos)?.closest('.text-block') || 0
     let block = overBlock || editingBlock || document.querySelector('.text-block.editing')
     if (document.elementFromPoint(xPos, yPos)?.closest('#voice-faces')) { if (longClick != 1) newVoice(e); return }
-    if (e.target.closest('#emotionSub')) {document.execCommand('insertText', false, emotion); myNav.style.display = null; return}
-    if (e.target.closest('#soundsSub')) {document.execCommand('insertText', false, emotion); myNav.style.display = null; return}
+    if (e.target.closest('#emotionSub')) { if (e.target.dataset.tag) { document.execCommand('insertText', false, emotion); myNav.style.display = null } return}
     if (!playing && !listView && longClick && !gesture && overMedia && !overTitle) popThumb()	// pop thumb out of flow
     const act = e.target.dataset.act || id
     if (['myCut', 'myCopy', 'myPaste'].includes(act)) {
@@ -342,9 +341,6 @@
       else if (myCancel.innerHTML != 'Sure ?') myCancel.innerHTML = 'Sure ?' 
       else { editing = 0; closePlayer() }
       return}
-    if (id == 'myExport') {
-      let txt = blocks.map(b => b.innerText.trim()).filter(Boolean).join('\n\n').replaceAll('#', '𝌇')
-      inca('Export', txt, index)}
     if (lastClick == 4) {mouseBack(); return}						// Back Click
 
     if (lastClick == 3) {								// right click
@@ -573,7 +569,7 @@
       editor.style.width = Math.max(250, Math.min(innerWidth - 20, wheelDir * e.deltaY > 0 ? x * z : x / z)).toFixed(0) + 'px'
       editing = 1; wheel = 0; delay = 8; return}
     if (overEditor) {
-      if (e.target.closest('#voiceSub, #emotionSub, #soundsSub')) return
+      if (e.target.closest('#voiceSub, #emotionSub')) return
       if (e.target.closest('.dropdown-content')) return
       if (xm > 0.1 && !face && !myNav.style.display) return}
     e.preventDefault()									// stop default scroll
