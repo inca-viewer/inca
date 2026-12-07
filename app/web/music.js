@@ -32,6 +32,8 @@ const music = (() => {
   }
 
   let metaListen = null // loadedmetadata handler for the src play() last set
+  let playedAt = 0 // when play() last started a track (a double click's second press must not seek it)
+  const dbg = (...a) => console.log('[inca music]', ...a) // TEMP diagnostic (batch 26): remove once the 20s start is settled
 
   // ---------- playing ----------
 
@@ -47,6 +49,7 @@ const music = (() => {
     setupAudio()
     if (row) clearRow(row)
     row = r
+    playedAt = Date.now()
     row.classList.add('playing')
     buildViz(row)
     paintPlay()
@@ -60,6 +63,7 @@ const music = (() => {
       if (audio.src != wantSrc) return // a later play() has already set a new src
       // always set the start (0 unless the m3u/fav has one), so a previous track's time does not carry over
       audio.currentTime = start > 0 && isFinite(audio.duration) && start < audio.duration - 1 ? start : 0
+      dbg('loadedmetadata: set currentTime', audio.currentTime, 'start', start, nameOf(row))
       const d = row.querySelector('.mr-dur')
       if (!d.textContent && isFinite(audio.duration)) d.textContent = mmss(audio.duration)
     }
@@ -123,6 +127,7 @@ const music = (() => {
   }).observe(myView, { childList: true })
 
   audio.addEventListener('ended', playNext)
+  audio.addEventListener('seeking', () => dbg('seeking to', audio.currentTime))
   audio.addEventListener('error', () => {
     if (!row || !audio.getAttribute('src')) return
     if (typeof toast == 'function') toast('Cannot play ' + nameOf(row))
@@ -219,11 +224,18 @@ const music = (() => {
     if (!r || e.button > 1) return // right click: java.js's context menu (it knows the hovered track)
     e.stopPropagation() // java.js never sees it
     e.preventDefault() // no middle-click autoscroll, no text selection
+    dbg('press', nameOf(r), 'btn', e.button, 'detail', e.detail, 'new', r != row, 'ms', Date.now() - playedAt)
     if (r != row) return play(r) // a new row always starts at its start (or the m3u start-time)
+    // the second press of a double click (or a press right after the track started) is not a seek, or a double click
+    // on a new track would jump to wherever on the row the pointer was (about 20s in for a click near the title)
+    if (e.button == 0 && (e.detail > 1 || Date.now() - playedAt < 500)) return
     if (e.button == 1 || audio.paused) return toggle() // middle click, or a click on the paused current row: pause / resume
     if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
     const box = r.getBoundingClientRect() // only the already-playing row seeks
-    if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
+    if (audio.duration) {
+      audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
+      dbg('click-seek to', audio.currentTime)
+    }
     animate()
   })
   myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button < 2 && e.stopPropagation())
