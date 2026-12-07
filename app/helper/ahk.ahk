@@ -30,8 +30,6 @@
   Global incaTab				; browser tab title/folder only when tab open and active
   Global volume
   Global volEp					; cached IAudioEndpointVolume (0 = use SoundSet)
-  Global volUseSound				; 1 = Core Audio did not stick: SoundSet for the rest of this run
-  Global volLogN				; VolSet log count (first 30, plus failures)
   Global click					; mouse click type
   Global lastClick
   Global gesture
@@ -557,27 +555,7 @@
     return pad < 0 ? 0 : pad
     }
 
-  VolHx(n)							; HRESULT / pointer as hex for volume.log
-    {
-    return Format("0x{:08X}", n)
-    }
-
-
-  VolLog(msg)						; data\volume.log (rewritten at the first line of each run)
-    {
-    Global incaData
-    static file := ""
-    if (file = "")
-      {
-      file := (incaData ? incaData : A_ScriptDir) . "\volume.log"
-      FileDelete, %file%
-      }
-    FormatTime, now,, yyyy-MM-dd HH:mm:ss
-    FileAppend, %now%  %msg%`r`n, %file%, UTF-8-RAW
-    }
-
-
-  VolInit()							; cache IAudioEndpointVolume for the default render device
+  VolInit()							; cache IAudioEndpointVolume (eRender, eConsole)
     {
     Global volEp
     VolRelease()
@@ -585,38 +563,25 @@
     try
       enum := ComObjCreate("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
     catch
-      {
-      VolLog("init ComObjCreate threw")
       return
-      }
     if !enum
-      {
-      VolLog("init ComObjCreate returned 0")
       return
-      }
     device := 0
-    hr := DllCall(NumGet(NumGet(enum+0, "Ptr"), 4*A_PtrSize, "Ptr"), "Ptr", enum, "UInt", 0, "UInt", 0, "Ptr*", device, "UInt")	; eRender, eConsole (not eMultimedia: that can be a different device than the Windows flyout)
+    hr := DllCall(NumGet(NumGet(enum+0, "Ptr"), 4*A_PtrSize, "Ptr"), "Ptr", enum, "UInt", 0, "UInt", 0, "Ptr*", device, "UInt")
     if (hr != 0 || !device)
       {
-      VolLog("init GetDefaultAudioEndpoint(eConsole) hr=" . VolHx(hr) . " device=" . VolHx(device) . " enum=" . VolHx(enum))
       ObjRelease(enum)
       return
       }
     VarSetCapacity(iid, 16, 0)
-    hrIid := DllCall("ole32\CLSIDFromString", "WStr", "{5CDF2C82-841E-4546-9722-0CF74078229A}", "Ptr", &iid, "UInt")
+    DllCall("ole32\CLSIDFromString", "WStr", "{5CDF2C82-841E-4546-9722-0CF74078229A}", "Ptr", &iid)
     ep := 0
     hr := DllCall(NumGet(NumGet(device+0, "Ptr"), 3*A_PtrSize, "Ptr"), "Ptr", device, "Ptr", &iid, "UInt", 23, "Ptr", 0, "Ptr*", ep, "UInt")
     ObjRelease(device)
     ObjRelease(enum)
     if (hr != 0 || !ep)
-      {
-      VolLog("init Activate hr=" . VolHx(hr) . " CLSIDFromString=" . VolHx(hrIid) . " ep=" . VolHx(ep))
       return
-      }
     volEp := ep
-    level := -1
-    hrG := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 9*A_PtrSize, "Ptr"), "Ptr", volEp, "Float*", level, "UInt")
-    VolLog("init ok eConsole enum/device/ep non-zero Activate=" . VolHx(hr) . " ep=" . VolHx(volEp) . " getHr=" . VolHx(hrG) . " level=" . (level * 100) . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " ver=" . A_AhkVersion)
     }
 
 
@@ -631,47 +596,23 @@
 
   VolSet(pct)						; 0-100, Core Audio, else SoundSet
     {
-    Global volEp, volUseSound, volLogN
+    Global volEp
     if (pct < 0)
       pct := 0
     if (pct > 100)
       pct := 100
-    if volUseSound
-      {
-      SoundSet, %pct%
-      return
-      }
     Loop, 2
       {
       if volEp
         {
         level := pct / 100
         hr := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 7*A_PtrSize, "Ptr"), "Ptr", volEp, "Float", level, "Ptr", 0, "UInt")
-        got := -1
-        hrG := -1
         if (hr == 0)
-          hrG := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 9*A_PtrSize, "Ptr"), "Ptr", volEp, "Float*", got, "UInt")
-        gotPct := got * 100
-        if (hr == 0 && hrG == 0 && Abs(gotPct - pct) <= 1)
-          {
-          volLogN += 1
-          if (volLogN <= 30)
-            VolLog("set ok n=" . volLogN . " pct=" . pct . " hr=" . VolHx(hr) . " read=" . gotPct)
           return
-          }
-        if (hr == 0 && hrG == 0)
-          {
-          volUseSound := 1
-          VolLog("set readback mismatch pct=" . pct . " hr=" . VolHx(hr) . " read=" . gotPct . "  - SoundSet for the rest of this run")
-          SoundSet, %pct%
-          return
-          }
-        VolLog("set fail pct=" . pct . " hr=" . VolHx(hr) . " getHr=" . VolHx(hrG) . " read=" . gotPct . " ep=" . VolHx(volEp) . " try=" . A_Index)
         }
       if (A_Index = 1)
         VolInit()
       }
-    VolLog("set fallback SoundSet pct=" . pct)
     SoundSet, %pct%
     }
 
@@ -687,17 +628,16 @@
         hr := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 9*A_PtrSize, "Ptr"), "Ptr", volEp, "Float*", level, "UInt")
         if (hr == 0)
           return level * 100
-        VolLog("get fail hr=" . VolHx(hr) . " ep=" . VolHx(volEp) . " try=" . A_Index)
         }
       if (A_Index = 1)
         VolInit()
       }
     SoundGet, pct
-    VolLog("get fallback SoundGet pct=" . pct)
     return pct
     }
 
-  VolAwake(on := "")						; optional silent loop so the endpoint does not idle
+
+  VolAwake(on := "")						; silent loop so the endpoint does not idle (on by default)
     {
     Global inca
     DllCall("winmm\mciSendString", "Str", "close incaSilent", "Ptr", 0, "UInt", 0, "Ptr", 0)
