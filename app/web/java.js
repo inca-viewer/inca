@@ -477,6 +477,7 @@ async function clickEvent(e) {
   }
   if (longClick && !gesture && playing && !captions && !overMedia) myPlayer.currentTime = longClick == 1 ? defStart : 0
   if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) {
+    if (id === 'myMp4' && myMp4.classList.contains('done')) return
     Ffmpeg(id)
     cue = 0
     return
@@ -493,6 +494,7 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myLoudnorm') {
+    if (myLoudnorm.classList.contains('done')) return
     runJob('loudNorm', 0, index, '', 3)
     return
   }
@@ -2762,9 +2764,32 @@ function viewClick() {
   inca('View', lastMedia)
 }
 
+let mediaProbeGen = 0
+function probeMenuMedia() {
+  const gen = ++mediaProbeGen
+  myMp4.classList.remove('done')
+  myLoudnorm.classList.remove('done')
+  if (myNav.classList.contains('editor-mode')) return
+  const id = overMedia || (type ? index : 0)
+  if (!id) return
+  const cueSet = !!cue
+  fetch(server + 'media-probe?id=' + encodeURIComponent(id), {
+    cache: 'no-store',
+    headers: { 'X-Inca-Folder': encodeURIComponent(folder) }
+  })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      if (!j || gen !== mediaProbeGen || !myNav.style.display) return
+      if (j.inca && !cueSet) myMp4.classList.add('done')
+      if (j.loudnorm) myLoudnorm.classList.add('done')
+    })
+    .catch(() => {})
+}
+
 function placeContext() {
   // open the menu so the cursor lands on the top row (Select, or cut/copy/paste in the editor menu), clamped inside the window
   myNav.style.display = 'block'
+  probeMenuMedia() // menu is already open; paint red when ffprobe returns
   const ed = myNav.classList.contains('editor-mode')
   const target = ed ? myNav.querySelector('.menu.editor .nav-grid') : mySelect
   const w = myNav.offsetWidth,

@@ -154,6 +154,60 @@ async function probeMeta(src, stream) {
     return r;
 }
 
+function parseProbeJson(stdout) {
+    try {
+        return JSON.parse(stdout || '{}');
+    } catch (e) {
+        return {};
+    }
+}
+
+function streamHandlerName(stream) {
+    const tags = (stream && stream.tags) || {};
+    return String(tags.handler_name || tags.HANDLER_NAME || '').trim();
+}
+
+// true if the first video stream is already stamped handler_name=Inca (transcode token)
+async function videoHasInca(src) {
+    const r = await probeMeta(src, 'v:0');
+    if (r.code) return false;
+    const s = (parseProbeJson(r.stdout).streams || [])[0];
+    return streamHandlerName(s) === 'Inca';
+}
+
+// Fresh ffprobe for the context menu: Inca on the video stream, IncaLoud on audio or an mp3 ID3 TXXX.
+async function probeMenuTags(folder, id) {
+    const empty = { inca: false, loudnorm: false };
+    if (!folder || !/^\d+$/.test(String(id))) return empty;
+    const m = getMedia(folder, id);
+    if (!m || (m.type !== 'video' && m.type !== 'audio')) return empty;
+    if (!exists(m.src)) return empty;
+    const r = await ffmpeg.probe([
+        '-v',
+        'quiet',
+        '-print_format',
+        'json',
+        '-show_streams',
+        '-show_format',
+        toLocal(m.src)
+    ]);
+    if (r.code) return empty;
+    const j = parseProbeJson(r.stdout);
+    let inca = false,
+        loudnorm = false;
+    for (const s of j.streams || []) {
+        const h = streamHandlerName(s);
+        if (s.codec_type === 'video' && h === 'Inca') inca = true;
+        if (s.codec_type === 'audio' && h === 'IncaLoud') loudnorm = true;
+    }
+    const ft = (j.format && j.format.tags) || {};
+    for (const k of Object.keys(ft)) {
+        if (k.toLowerCase() === 'incaloud') loudnorm = true;
+        if (String(ft[k] || '').trim() === 'IncaLoud') loudnorm = true;
+    }
+    return { inca, loudnorm };
+}
+
 function ssToArgs(start, end) {
     const a = [];
     if (start) {
@@ -585,6 +639,7 @@ async function loudNormSelected(folder, selected, job) {
         deleteFile(tmp);
         let args;
         if (m.type === 'video') {
+            const keepInca = await videoHasInca(m.src);
             args = [
                 '-y',
                 '-i',
@@ -611,8 +666,13 @@ async function loudNormSelected(folder, selected, job) {
                 'mp4',
                 '-movflags',
                 '+faststart',
-                'file:' + tmp
+                '-metadata:s:a:0',
+                'handler_name=IncaLoud'
             ];
+            if (keepInca) {
+                args.push('-metadata:s:v:0', 'handler_name=Inca');
+            }
+            args.push('file:' + tmp);
         } else {
             args = [
                 '-y',
@@ -632,6 +692,10 @@ async function loudNormSelected(folder, selected, job) {
                 '0',
                 '-f',
                 'mp3',
+                '-id3v2_version',
+                '3',
+                '-metadata',
+                'IncaLoud=1',
                 'file:' + tmp
             ];
         }
@@ -929,5 +993,6 @@ module.exports = {
     parseDuration,
     aiReadyExists,
     ssToArgs,
-    verbFor
+    verbFor,
+    probeMenuTags
 };

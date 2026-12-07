@@ -448,6 +448,20 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify(queue.status(u.searchParams.get('id'))));
             return;
         }
+        if (req.method === 'GET' && (req.url === '/media-probe' || req.url.startsWith('/media-probe?'))) {
+            const u = new URL(req.url, 'http://127.0.0.1');
+            const folder = folderFromHeader(req.headers['x-inca-folder']);
+            const id = u.searchParams.get('id');
+            let tags = { inca: false, loudnorm: false };
+            try {
+                tags = await require('./lib/media').probeMenuTags(folder, id);
+            } catch (err) {
+                logError('media-probe', err);
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(tags));
+            return;
+        }
         if (req.method === 'GET' && (req.url === '/popup' || req.url.startsWith('/popup?'))) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify((popup || require('./lib/popup')).current()));

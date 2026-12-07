@@ -710,6 +710,7 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
 .context .nav-grid a:hover, .context .nav-grid2 a:hover { background: var(--fg-70) }
 .context .nav-grid a:active, .context .nav-grid2 a:active { border-left: 0; color: pink }
 .context .off { opacity: 0.3; pointer-events: none }	/* not applicable here (e.g. Flip with no media under the cursor): faded, not hidden */
+.context a.done { color: red; pointer-events: none }	/* already transcoded / volume-fixed: same red as #myMenu a.on, not clickable */
 
 .submenu {
     position: absolute;
