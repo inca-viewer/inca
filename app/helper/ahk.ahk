@@ -29,6 +29,7 @@
   Global incaData				; inca\data (user data, logs)
   Global incaTab				; browser tab title/folder only when tab open and active
   Global volume
+  Global volEp					; cached IAudioEndpointVolume (0 = use SoundSet)
   Global click					; mouse click type
   Global lastClick
   Global gesture
@@ -102,6 +103,8 @@
     return
 
   ExitInca:					; Ctrl+Esc and the tray Exit: stop Node, then this program
+    VolAwake(0)
+    VolRelease()
     if nodePid
       Process, Close, %nodePid%			; the Node this program started
     else Process, Close, node.exe		; started elsewhere (old inca.vbs / --launch): as Ctrl+Esc always did
@@ -433,7 +436,7 @@
     }
 
   volTimer:
-    SoundSet, volume
+    VolSet(volume)
     return
 
 
@@ -552,6 +555,102 @@
     return pad < 0 ? 0 : pad
     }
 
+  VolInit()							; cache IAudioEndpointVolume for the default render device
+    {
+    Global volEp
+    VolRelease()
+    enum := 0
+    try
+      enum := ComObjCreate("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+    catch
+      return
+    if !enum
+      return
+    device := 0
+    hr := DllCall(NumGet(NumGet(enum+0, "Ptr"), 4*A_PtrSize, "Ptr"), "Ptr", enum, "UInt", 0, "UInt", 1, "Ptr*", device, "UInt")
+    if (hr != 0 || !device)
+      {
+      ObjRelease(enum)
+      return
+      }
+    VarSetCapacity(iid, 16, 0)
+    DllCall("ole32\CLSIDFromString", "WStr", "{5CDF2C82-841E-4546-9722-0CF74078229A}", "Ptr", &iid)
+    ep := 0
+    hr := DllCall(NumGet(NumGet(device+0, "Ptr"), 3*A_PtrSize, "Ptr"), "Ptr", device, "Ptr", &iid, "UInt", 23, "Ptr", 0, "Ptr*", ep, "UInt")
+    ObjRelease(device)
+    ObjRelease(enum)
+    if (hr != 0 || !ep)
+      return
+    volEp := ep
+    }
+
+
+  VolRelease()
+    {
+    Global volEp
+    if volEp
+      ObjRelease(volEp)
+    volEp := 0
+    }
+
+
+  VolSet(pct)						; 0-100, Core Audio, else SoundSet
+    {
+    Global volEp
+    if (pct < 0)
+      pct := 0
+    if (pct > 100)
+      pct := 100
+    Loop, 2
+      {
+      if volEp
+        {
+        hr := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 7*A_PtrSize, "Ptr"), "Ptr", volEp, "Float", pct / 100, "Ptr", 0, "UInt")
+        if (hr == 0)
+          return
+        }
+      if (A_Index = 1)
+        VolInit()
+      }
+    SoundSet, %pct%
+    }
+
+
+  VolGet()
+    {
+    Global volEp
+    Loop, 2
+      {
+      if volEp
+        {
+        level := 0
+        hr := DllCall(NumGet(NumGet(volEp+0, "Ptr"), 9*A_PtrSize, "Ptr"), "Ptr", volEp, "Float*", level, "UInt")
+        if (hr == 0)
+          return level * 100
+        }
+      if (A_Index = 1)
+        VolInit()
+      }
+    SoundGet, pct
+    return pct
+    }
+
+
+  VolAwake(on := "")						; optional silent loop so the endpoint does not idle
+    {
+    Global inca
+    DllCall("winmm\mciSendString", "Str", "close incaSilent", "Ptr", 0, "UInt", 0, "Ptr", 0)
+    if (on = "")
+      on := Setting("AudioAwake")
+    if !on
+      return
+    wav := inca . "\app\helper\silent.wav"
+    if !FileExist(wav)
+      return
+    DllCall("winmm\mciSendString", "Str", "open """ . wav . """ type mpegvideo alias incaSilent", "Ptr", 0, "UInt", 0, "Ptr", 0)
+    DllCall("winmm\mciSendString", "Str", "play incaSilent repeat", "Ptr", 0, "UInt", 0, "Ptr", 0)
+    }
+
   Initialize()
     {
     Global
@@ -577,7 +676,9 @@
     ix := A_screenWidth * Setting("Status Bar")/100
     iy := A_ScreenHeight * 0.95
     WinMove,,,ix,iy
-    SoundGet, volume
+    VolInit()
+    volume := VolGet()
+    VolAwake()
     }
 
 
