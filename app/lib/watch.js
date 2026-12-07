@@ -347,6 +347,7 @@ function stop() {
 function init() {
     // Always on (inca.exe no longer watches Downloads)
     start().catch(e => log('error', (e && e.stack) || e)); // async tree walk; must not block listen
+    require('./indexall').schedule(); // AutoIndex on: full folder scan, delayed so startup stays quick
 }
 
 module.exports = { init, start, stop, ignored, IGNORE, _running: () => running };

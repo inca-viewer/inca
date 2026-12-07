@@ -101,6 +101,7 @@ function apply(f) {
     const s = R.loadSettings(),
         vals = current(s),
         errors = [];
+    const wasAuto = (Number(R.setting(s.config, 'AutoIndex')) || 0) === 1;
     let list = null,
         favs = null;
     if (!f.skip) {
@@ -158,6 +159,10 @@ function apply(f) {
         w('indexFolders', '');
     }
     if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, ''); // a missing key would read as "ERROR" in the helper
+    if (!f.skip) {
+        if (vals.AutoIndex === '1' && !wasAuto) require('./indexall').start();
+        else if (vals.AutoIndex !== '1' && wasAuto) require('./indexall').stop();
+    }
     return { ok: true };
 }
 
@@ -200,6 +205,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #ixBar {display: none; height: 3px; margin-top: .35em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
 #ixBar.on {display: block}
 #ixBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
+#ixMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -283,19 +289,16 @@ $('default').addEventListener('click', () => {
   document.querySelector('[name=awake]').checked = DEF.AudioAwake === '1';
   paint();
 });
-let ixTimer, ixOn = false;
-async function ixPoll() {						// Index all: show the server's scan, every second while it runs
+let ixTimer;
+async function ixPoll() {						// Auto index scan: show progress under the toggle while it runs, and Done when it finishes
   clearTimeout(ixTimer);
   let s; try { s = await (await fetch('/setup/index')).json(); } catch (e) { return; }
   const n = x => x.toLocaleString();
-  ixOn = s.running;
-  $('ixBtn').textContent = s.stopping ? 'Stopping' : s.running ? 'Stop' : 'Index all';
   $('ixBar').classList.toggle('on', s.running && s.total > 0);
   $('ixBar').firstChild.style.width = (s.total ? 100 * s.done / s.total : 0) + '%';
-  $('ixMsg').textContent = s.running ? (s.total ? n(s.done) + ' of ' + n(s.total) + ', ' + n(s.made) + ' made, now: ' + s.current : s.current + ' ...') : s.ran ? (s.stop ? 'Stopped: ' : 'Done: ') + n(s.made) + ' made' : '';
+  $('ixMsg').textContent = s.running ? (s.total ? n(s.done) + ' of ' + n(s.total) + ', ' + n(s.made) + ' made' + (s.failed ? ', ' + n(s.failed) + ' failed' : '') + ', now: ' + s.current : s.current + ' ...') : s.ran ? (s.stop ? 'Stopped: ' : 'Done: ') + n(s.made) + ' made' + (s.failed ? ', ' + n(s.failed) + ' failed' : '') : '';
   if (s.running) ixTimer = setTimeout(ixPoll, 1000);
 }
-$('ixBtn').addEventListener('click', async e => { e.preventDefault(); await fetch('/setup/index' + (ixOn ? '?stop' : ''), { method: 'POST' }); ixPoll(); });
 ixPoll();
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
@@ -329,8 +332,8 @@ function page(v, errors) {
         `<label class="f"><span>${label}</span><textarea name="${name}" rows="${rows}" spellcheck="false"${extra || ''}>${esc(val)}</textarea><small>${hint}</small></label>`;
     const cell = (label, input, hint) =>
         `<div class="cell"><span class="l">${label}</span>${input}<small>${hint}</small></div>`;
-    const tog = (name, key, label, hint) =>
-        `<div class="cell"><label class="toggle"><input type="checkbox" name="${name}" value="1"${chk(key)}><i></i>${label}</label><small>${hint}</small></div>`;
+    const tog = (name, key, label, hint, extra) =>
+        `<div class="cell"><label class="toggle"><input type="checkbox" name="${name}" value="1"${chk(key)}><i></i>${label}</label><small>${hint}</small>${extra || ''}</div>`;
     const first = v.first;
     return (
         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -353,7 +356,7 @@ function page(v, errors) {
         area(
             'media',
             'Media folders',
-            'One full path per line, e.g. D:\\Media. Used for search and indexing. <a class="reset" id="ixBtn" title="make any missing duration, poster and thumbsheet">Index all</a> <span id="ixMsg"></span><i id="ixBar"><b></b></i>',
+            'One full path per line, e.g. D:\\Media. Used for search and indexing.',
             2,
             v.media,
             ' autofocus'
@@ -391,7 +394,13 @@ function page(v, errors) {
         ) +
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
         tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.') +
-        tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.') +
+        tog(
+            'auto',
+            'AutoIndex',
+            'Auto index',
+            'Index all media folders in the background (duration, poster, thumbsheet) and convert finished webm downloads to mp4.',
+            '<span id="ixMsg"></span><i id="ixBar"><b></b></i>'
+        ) +
         tog('snap', 'EdgeAlign', 'Edge align', 'Snap a nearly full-height browser to the screen edges.') +
         tog('npback', 'NotepadBack', 'Notepad back button', 'Back button saves and closes Notepad.') +
         tog(

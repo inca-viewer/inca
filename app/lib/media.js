@@ -223,6 +223,17 @@ function ensureDir(file) {
     mkdirp(path.dirname(toLocal(file)));
 }
 
+async function writeOut(file, args) {
+    // if ffmpeg fails, drop a partial output so the next scan can try again
+    let r;
+    try {
+        r = await ffmpeg.run(args);
+    } catch (e) {
+        r = { code: 1 };
+    }
+    if (r.code || !sizeBytes(file)) deleteFile(file);
+}
+
 // Index: durations, poster and thumbs. Returns 1 on video success, otherwise undefined.
 async function index(src, force, doThumb, job) {
     if (force === undefined) force = 0;
@@ -238,21 +249,28 @@ async function index(src, force, doThumb, job) {
     const filen = parts.nameNoExt;
     const med = mediaType(parts.ext);
     if (med !== 'video' && med !== 'audio') return;
-    if (med === 'video' && sizeK(source) < 100) return;
 
     const durFile = path.join(DATA, 'durations', filen + '.txt');
     mkdirp(path.join(DATA, 'durations'));
+    if (med === 'video' && sizeK(source) < 100) {
+        if (!exists(durFile) || force) {
+            deleteFile(durFile);
+            appendText(durFile, '0');
+        }
+        return;
+    }
     let dur;
     if (!exists(durFile) || force) {
         const stream = med === 'video' ? 'v:0' : 'a:0';
         const r = await probeMeta(source, stream);
-        if (r.code) return;
-        dur = roundTo(parseDuration(r.stdout), 2);
+        dur = !r.code ? roundTo(parseDuration(r.stdout), 2) : 0;
+        if (!(dur > 0)) dur = 0;
         deleteFile(durFile);
         appendText(durFile, String(dur));
     } else {
         dur = Number(String(readText(durFile)).trim()) || 0;
     }
+    if (!(dur > 0)) return; // broken or empty: remember 0, skip poster and thumbsheet
 
     if (med === 'audio') return;
 
@@ -269,7 +287,7 @@ async function index(src, force, doThumb, job) {
     if (!exists(poster) || force) {
         stepMsg(job, 'making poster', filen);
         if (includesCI(String(src), '|'))
-            await ffmpeg.run([
+            await writeOut(poster, [
                 '-ss',
                 String(seek),
                 '-i',
@@ -282,7 +300,7 @@ async function index(src, force, doThumb, job) {
                 toLocal(poster)
             ]);
         else
-            await ffmpeg.run([
+            await writeOut(poster, [
                 '-ss',
                 String(t),
                 '-i',
@@ -304,7 +322,7 @@ async function index(src, force, doThumb, job) {
             stepMsg(job, 'making thumbsheet', filen);
             const out = toLocal(thumbPath);
             if (dur < 300) {
-                await ffmpeg.run([
+                await writeOut(thumbPath, [
                     '-ss',
                     String(t),
                     '-i',
@@ -340,7 +358,7 @@ async function index(src, force, doThumb, job) {
                     '-y',
                     out
                 );
-                await ffmpeg.run(args);
+                await writeOut(thumbPath, args);
             }
         }
     }

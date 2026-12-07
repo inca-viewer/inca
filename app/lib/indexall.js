@@ -1,15 +1,18 @@
-// Setup "Index all": walk every ini indexFolders folder, count the media, then index() each file (two at a time).
+// Auto index full scan: walk every ini indexFolders folder, count the media, then index() each file (two at a time).
 // index() skips what already exists, so a later run carries on where this one stopped. Runs on the server, so
 // it goes on when the setup page is left or the browser is closed. State is in memory: status() feeds the page.
+// Started ~20 s after Inca boots when AutoIndex is on, and when that toggle is switched on and saved.
 const fs = require('fs');
 const path = require('path');
 const { toLocal, asWin, DATA, splitWinPath } = require('./paths');
 const { mediaType } = require('./mediainfo');
+const { readText } = require('./textfile');
 const R = require('./render');
 const media = require('./media');
+const popup = require('./popup');
 const { ignored, IGNORE } = require('./watch');
 
-const S = { running: false, stop: false, ran: false, total: 0, done: 0, made: 0, current: '' };
+const S = { running: false, stop: false, ran: false, total: 0, done: 0, made: 0, failed: 0, current: '' };
 const status = () => ({ ...S, stopping: S.running && S.stop });
 
 async function list() {
@@ -41,7 +44,7 @@ async function list() {
     return out;
 }
 
-async function one(full) {
+function wantOf(full) {
     const src = asWin(full),
         sp = splitWinPath(src),
         audio = mediaType(sp.ext) === 'audio';
@@ -51,28 +54,65 @@ async function one(full) {
             ['poster', path.join(DATA, 'posters', sp.nameNoExt + '.jpg')],
             ['thumbsheet', path.join(DATA, 'thumbs', sp.nameNoExt + '.jpg')]
         );
-    const todo = want.filter(w => !fs.existsSync(w[1]));
-    if (todo.length) S.current = 'making ' + todo[0][0] + ' for ' + sp.nameNoExt;
+    return { src, want, todo: want.filter(w => !fs.existsSync(w[1])), name: sp.nameNoExt };
+}
+
+async function one(full) {
+    const { src, want, todo, name } = wantOf(full);
+    if (todo.length) S.current = 'making ' + todo[0][0] + ' for ' + name;
     try {
         await media.index(src, 0, 1);
     } catch (e) {}
-    if (todo.some(w => fs.existsSync(w[1]))) S.made++;
+    const zero = fs.existsSync(want[0][1]) && !(Number(readText(want[0][1]).trim()) > 0);
+    const missing = want.some(w => !fs.existsSync(w[1]));
+    if (zero || (todo.length && missing)) S.failed++;
+    else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
     S.done++;
 }
 
 async function start() {
-    if (S.running) return;
-    Object.assign(S, { running: true, stop: false, ran: true, total: 0, done: 0, made: 0, current: 'counting files' });
+    if (S.running) return; // a second start while a scan is running is ignored
+    Object.assign(S, {
+        running: true,
+        stop: false,
+        ran: true,
+        total: 0,
+        done: 0,
+        made: 0,
+        failed: 0,
+        current: 'counting files'
+    });
     try {
         const files = await list();
-        let i = 0;
+        const need = files.filter(f => wantOf(f).todo.length);
         S.total = files.length;
+        if (need.length) popup.set('indexing media - ' + need.length + ' to do', { ms: 3000 });
+        let i = 0;
         const worker = async () => {
             while (!S.stop && i < files.length) await one(files[i++]);
         };
         await Promise.all([worker(), worker()]);
+        if (need.length)
+            popup.set('indexing media - indexed ' + S.made + (S.failed ? ', ' + S.failed + ' failed' : ''), {
+                ms: 3000
+            });
     } catch (e) {}
     Object.assign(S, { running: false, current: '' });
 }
 
-module.exports = { start, stop: () => (S.stop = true), status };
+let scheduled = false;
+function schedule() {
+    // one delayed boot start per process, and only if no scan has run yet (Save off->on can start earlier)
+    if (scheduled) return;
+    scheduled = true;
+    const ms = Number(process.env.INCA_INDEXALL_DELAY_MS);
+    const t = setTimeout(
+        () => {
+            if (!S.ran && (Number(R.setting(R.loadSettings().config, 'AutoIndex')) || 0)) start();
+        },
+        Number.isFinite(ms) && ms >= 0 ? ms : 20000
+    );
+    t.unref && t.unref();
+}
+
+module.exports = { start, stop: () => (S.stop = true), status, schedule };
