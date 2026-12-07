@@ -6,6 +6,7 @@
   let index = 1								// thumb index (e.g. thumb14)
   let listView = 0							// list or thumb view
   let filt = 0								// media list filter
+  let sLet = 0								// search letter (0 = A), remembers the last opened letter
   let playlist								// full .m3u filepath
   let captions = 0							// captions enabled
   let type = ''								// audio, video, image, document...
@@ -1049,6 +1050,7 @@
     if (!pnl[s]?.length) { if (!pnlSec && s != 'Fol') panelOpen('Fol'); return }
     if (s != pnlSec || !keep) pnlPg = 0
     pnlSec = s; panelDraw()
+    if (/^[A-Z]$/.test(s)) sLet = s.charCodeAt(0) - 65
     searchIcon()}
 
   function searchIcon() {								
@@ -1056,15 +1058,15 @@
     mySearch.classList.toggle('letter', !!ch); mySearch.innerHTML = ch || '&#x1F50D;&#xFE0E;'}
 
   function searchWheel(up) {								// wheel over the search letter: step through the letter's pages first
-    const sec = String.fromCharCode(filt + 65)
+    const sec = String.fromCharCode(sLet + 65)
     const pages = Math.ceil((pnl[sec]?.length || 0) / PANEL)
     if (pnlSec == sec && pages > 1 && (up ? pnlPg + 1 < pages : pnlPg > 0)) { pnlPg += up ? 1 : -1; panelDraw(); return }
-    if (up) filt++
-    else if (filt) filt--
+    if (up) sLet++
+    else if (sLet) sLet--
     else return
-    if (filt > 26) filt = 26
+    if (sLet > 25) sLet = 25
     filter('mySearch')
-    const s2 = String.fromCharCode(filt + 65)
+    const s2 = String.fromCharCode(sLet + 65)
     if (!up && pnlSec == s2) { pnlPg = Math.max(0, Math.ceil((pnl[s2]?.length || 0) / PANEL) - 1); panelDraw() }}	// going back lands on the previous letter's last page
 
   function panelStep(d) {								// next or previous page, stops at section end
@@ -1080,7 +1082,7 @@
     myLength: f => f + ' minutes'}
 
   function filter(id) {									// for htm ribbon headings
-    if (id == 'mySearch') return panelOpen('my' + String.fromCharCode(filt + 65))
+    if (id == 'mySearch') return panelOpen('my' + String.fromCharCode(sLet + 65))
     const el = document.getElementById(id)
     el.style.color = filt ? 'red' : 'pink'
     if (FILT[id]) el.textContent = filt ? FILT[id](filt) : id.slice(2)
