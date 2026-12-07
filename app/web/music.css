@@ -81,14 +81,14 @@
   padding: 0.15em 0.45em;
   border-radius: 1em;
   text-align: center;
-  color: pink;
+  color: var(--fg);
   border: 0.1px solid #ffc0cb55;
   box-sizing: border-box;
   overflow: hidden;
   transition: 0.3s;
   flex-shrink: 0}
 #soundPanel a:hover {color: pink; transition: 0.2s}
-#soundPanel a.on {color: pink}
+#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb55} /* beats #myMenu a.on border: 0 */
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
 #soundPanel.off .sp-word {opacity: 0.4}
 #spCustom.flash {animation: spFlash 0.45s ease}
