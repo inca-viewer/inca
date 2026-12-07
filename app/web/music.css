@@ -1,7 +1,11 @@
 /* Music view (music.js): the track list (list view) and the sound ribbon (list and thumbs). Loaded on music pages. */
 
+/* ---------- Track list ---------- */
+
 /* list uses the same myContent/myView placement as every other page (no extra offsets, gap or fade). */
-.music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {display: none !important}
+.music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {
+  display: none !important;
+}
 
 .music-row {
   position: relative;
@@ -18,9 +22,15 @@
   border-radius: 1em;
   user-select: none;
   cursor: default;
-  transition: color 0.3s}
-.music-row:hover {background-color: var(--bg-e)}
-.music-row .mr-thumb {			/* hover preview: just above the row, far left, smallest thumb size (VIEW_MIN = 8em) */
+  transition: color 0.3s;
+}
+
+.music-row:hover {
+  background-color: var(--bg-e);
+}
+
+/* hover preview: just above the row, far left, smallest thumb size (VIEW_MIN = 8em) */
+.music-row .mr-thumb {
   pointer-events: none;
   position: absolute;
   left: 0;
@@ -32,34 +42,133 @@
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 0.5em}
-.music-row:hover .mr-thumb {display: block}
-.music-row .mr-thumb[src=""] {display: none !important}
-.music-row .mr-hide {display: none}
-.music-row .mr-num {opacity: 0.6}
-.music-row .mr-title {overflow: hidden; text-overflow: ellipsis; font-size: 1.1em}
-.music-row .mr-fold {overflow: hidden; text-overflow: ellipsis; max-width: 8em; padding-left: 1em; opacity: 0.6}
-.music-row .mr-dur {text-align: right; opacity: 0.8}
-.music-row[data-params^="image"], .music-row[data-params^="document"] {opacity: 0.4}
+  border-radius: 0.5em;
+}
+
+.music-row:hover .mr-thumb {
+  display: block;
+}
+
+.music-row .mr-thumb[src=""] {
+  display: none !important;
+}
+
+.music-row .mr-hide {
+  display: none;
+}
+
+.music-row .mr-num {
+  opacity: 0.6;
+}
+
+.music-row .mr-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 1.1em;
+}
+
+.music-row .mr-fold {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 8em;
+  padding-left: 1em;
+  opacity: 0.6;
+}
+
+.music-row .mr-dur {
+  text-align: right;
+  opacity: 0.8;
+}
+
+.music-row[data-params^="image"], .music-row[data-params^="document"] {
+  opacity: 0.4;
+}
 
 /* the playing row: the played part fills the row from the left, faintly */
 .music-row.playing {
   color: pink;
-  background: linear-gradient(to right, #ffc0cb1c calc(var(--pos, 0) * 100%), #ffc0cb07 calc(var(--pos, 0) * 100%))}
-.music-row.playing .mr-title {font-weight: bold}
-.music-row.paused {color: #ffc0cbaa}
+  background: linear-gradient(to right, #ffc0cb1c calc(var(--pos, 0) * 100%), #ffc0cb07 calc(var(--pos, 0) * 100%));
+}
+
+.music-row.playing .mr-title {
+  font-weight: bold;
+}
+
+.music-row.paused {
+  color: #ffc0cbaa;
+}
 
 /* live visualisation at the end of the playing row (click to cycle styles) */
-.mr-eq {display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 0.95em; padding-right: 0.2em; cursor: pointer}
-.mr-eq i {width: 3px; height: 100%; background: pink; border-radius: 1px; transform-origin: bottom; transform: scaleY(0.15); pointer-events: none}
-.mr-eq[data-viz=bars] i {transition: transform 0.06s linear}
-.mr-eq[data-viz=mirror] i {transform-origin: center; transition: transform 0.06s linear}
-.mr-eq[data-viz=dots] {align-items: flex-end}
-.mr-eq[data-viz=dots] i {width: 4px; height: 4px; border-radius: 50%; transform: none; margin-bottom: 0; transition: margin-bottom 0.06s linear}
-.mr-eq[data-viz=wave] {display: block; width: 2.6em; height: 0.95em; padding-right: 0}
-.mr-eq[data-viz=wave] svg {width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none}
-.mr-eq[data-viz=wave] polyline {fill: none; stroke: pink; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round}
-.music-row.paused .mr-eq i, .music-row.paused .mr-eq polyline {opacity: 0.5}
+.mr-eq {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.95em;
+  padding-right: 0.2em;
+  cursor: pointer;
+}
+
+.mr-eq i {
+  width: 3px;
+  height: 100%;
+  background: pink;
+  border-radius: 1px;
+  transform-origin: bottom;
+  transform: scaleY(0.15);
+  pointer-events: none;
+}
+
+.mr-eq[data-viz=bars] i {
+  transition: transform 0.06s linear;
+}
+
+.mr-eq[data-viz=mirror] i {
+  transform-origin: center;
+  transition: transform 0.06s linear;
+}
+
+.mr-eq[data-viz=dots] {
+  align-items: flex-end;
+}
+
+.mr-eq[data-viz=dots] i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  transform: none;
+  margin-bottom: 0;
+  transition: margin-bottom 0.06s linear;
+}
+
+.mr-eq[data-viz=wave] {
+  display: block;
+  width: 2.6em;
+  height: 0.95em;
+  padding-right: 0;
+}
+
+.mr-eq[data-viz=wave] svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mr-eq[data-viz=wave] polyline {
+  fill: none;
+  stroke: pink;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.music-row.paused .mr-eq i, .music-row.paused .mr-eq polyline {
+  opacity: 0.5;
+}
+
+/* ---------- Sound ribbon ---------- */
 
 /* sound ribbon: under #myRibbon2, same 9px gap; every entry is the On pill */
 #soundPanel.ribbon {
@@ -84,7 +193,9 @@
   color: var(--fg);
   background: none;
   user-select: none;
-  overflow: hidden}
+  overflow: hidden;
+}
+
 #soundPanel a {
   cursor: pointer;
   position: relative;
@@ -101,31 +212,90 @@
   box-sizing: border-box;
   overflow: hidden;
   transition: 0.3s;
-  flex-shrink: 0}
-#soundPanel a:hover {color: pink; transition: 0.2s}
-#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb26} /* beats #myMenu a.on border: 0 */
-#soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
-#soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault, #soundPanel.off #spPlay {opacity: 0.4}
-#spCustom.flash {animation: spFlash 0.45s ease}
-@keyframes spFlash {0%, 100% {background: transparent} 35% {background: #ffc0cb66; color: pink}}
-#spPlay {width: 1.8em; height: 1.5em; padding: 0}
-#spPlay::before, #spPlay::after {content: ''; box-sizing: border-box}
-#spPlay:not(.is-playing)::before {width: 0; height: 0; border-style: solid; border-width: 0.48em 0 0.48em 0.825em; border-color: transparent transparent transparent currentColor; margin-left: 0.12em}
-#spPlay.is-playing::before, #spPlay.is-playing::after {width: 0.27em; height: 0.96em; background: currentColor; border-radius: 0.03em; margin: 0 0.105em}
+  flex-shrink: 0;
+}
+
+#soundPanel a:hover {
+  color: pink;
+  transition: 0.2s;
+}
+
+/* beats #myMenu a.on border: 0 */
+#soundPanel a.on {
+  color: var(--fg);
+  border: 0.1px solid #ffc0cb26;
+}
+
+#soundPanel.off #spOn {
+  color: var(--fg-80);
+  border-color: var(--fg-70);
+}
+
+#soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault, #soundPanel.off #spPlay {
+  opacity: 0.4;
+}
+
+#spCustom.flash {
+  animation: spFlash 0.45s ease;
+}
+
+@keyframes spFlash {
+  0%, 100% {
+    background: transparent;
+  }
+
+  35% {
+    background: #ffc0cb66;
+    color: pink;
+  }
+}
+
+#spPlay {
+  width: 1.8em;
+  height: 1.5em;
+  padding: 0;
+}
+
+#spPlay::before, #spPlay::after {
+  content: '';
+  box-sizing: border-box;
+}
+
+#spPlay:not(.is-playing)::before {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.48em 0 0.48em 0.825em;
+  border-color: transparent transparent transparent currentColor;
+  margin-left: 0.12em;
+}
+
+#spPlay.is-playing::before, #spPlay.is-playing::after {
+  width: 0.27em;
+  height: 0.96em;
+  background: currentColor;
+  border-radius: 0.03em;
+  margin: 0 0.105em;
+}
+
 #soundPanel .sp-word {
   color: var(--fg);
   cursor: default;
-  background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%))}
-#soundPanel .sp-word:hover {color: pink; transition: 0.2s}
+  background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%));
+}
+
+#soundPanel .sp-word:hover {
+  color: pink;
+  transition: 0.2s;
+}
+
 #soundPanel .sp-eqw {
   font-size: 0.85em;
-  padding-inline: 1.65em;	/* EQ pills wide (Chrome: ~49-52px) */
+  padding-inline: 1.65em;  /* EQ pills wide (Chrome: ~49-52px) */
   /* bipolar fill: empty at 0 dB, grows left for cut and right for boost, inside the pill */
-  background: linear-gradient(to right,
-    transparent calc(50% - var(--cut, 0) * 0.5%),
-    #ffc0cb22 calc(50% - var(--cut, 0) * 0.5%),
-    #ffc0cb22 calc(50% + var(--boost, 0) * 0.5%),
-    transparent calc(50% + var(--boost, 0) * 0.5%))}
+  background: linear-gradient(to right, transparent calc(50% - var(--cut, 0) * 0.5%), #ffc0cb22 calc(50% - var(--cut, 0) * 0.5%), #ffc0cb22 calc(50% + var(--boost, 0) * 0.5%), transparent calc(50% + var(--boost, 0) * 0.5%));
+}
+
 #soundPanel .sp-eqw::after {
   content: '';
   position: absolute;
@@ -135,4 +305,5 @@
   width: 1px;
   margin-left: -0.5px;
   background: #ffc0cb44;
-  pointer-events: none}
+  pointer-events: none;
+}
