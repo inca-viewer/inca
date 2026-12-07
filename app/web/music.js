@@ -25,6 +25,14 @@ const music = (() => {
     return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s
   }
 
+  function applyRate() {
+    // Keith's default speed (settings.defRate, per folder, 0.2–5, usually 1), already loaded into defRate by globals()
+    const r = Number(defRate)
+    audio.playbackRate = Number.isFinite(r) && r >= 0.2 && r <= 5 ? r : 1
+  }
+
+  let metaListen = null // loadedmetadata handler for the src play() last set
+
   // ---------- playing ----------
 
   function play(r) {
@@ -43,16 +51,20 @@ const music = (() => {
     buildViz(row)
     paintPlay()
     const start = Number(params(r)[1]) || 0 // the m3u start-time (#EXTVLCOPT:start-time) or the fav start
+    if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
-    audio.addEventListener(
-      'loadedmetadata',
-      () => {
-        if (start > 0 && start < audio.duration - 1) audio.currentTime = start
-        const d = row.querySelector('.mr-dur')
-        if (!d.textContent && isFinite(audio.duration)) d.textContent = mmss(audio.duration)
-      },
-      { once: true }
-    )
+    const wantSrc = audio.src
+    applyRate()
+    const onMeta = () => {
+      if (audio.src != wantSrc) return // a later play() has already set a new src
+      // always set the start (0 unless the m3u/fav has one), so a previous track's time does not carry over
+      audio.currentTime = start > 0 && isFinite(audio.duration) && start < audio.duration - 1 ? start : 0
+      const d = row.querySelector('.mr-dur')
+      if (!d.textContent && isFinite(audio.duration)) d.textContent = mmss(audio.duration)
+    }
+    metaListen = onMeta
+    audio.addEventListener('loadedmetadata', onMeta, { once: true })
+    if (audio.readyState >= 1) onMeta()
     audio.play().catch(() => {})
     row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     mediaSession()
@@ -119,6 +131,7 @@ const music = (() => {
     row?.classList.remove('paused')
     if (ctx?.state == 'suspended') ctx.resume()
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+    applyRate()
     paintPlay()
     animate()
   })
@@ -205,16 +218,29 @@ const music = (() => {
     if (!r || e.button > 1) return // right click: java.js's context menu (it knows the hovered track)
     e.stopPropagation() // java.js never sees it
     e.preventDefault() // no middle-click autoscroll, no text selection
-    if (r != row) return play(r)
-    if (e.button == 1) return toggle() // middle click the playing row: pause / resume
+    if (r != row) return play(r) // a new row always starts at its start (or the m3u start-time)
+    if (e.button == 1 || audio.paused) return toggle() // middle click, or a click on the paused current row: pause / resume
     if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
-    const box = r.getBoundingClientRect() // left click on the playing row: seek to that point
+    const box = r.getBoundingClientRect() // only the already-playing row seeks
     if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
-    if (audio.paused) audio.play().catch(() => {})
     animate()
   })
   myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button < 2 && e.stopPropagation())
   myView.addEventListener('auxclick', e => e.target.closest('.music-row') && e.preventDefault())
+
+  // click on the page background (not a row, not the ribbons/menus) toggles play/pause
+  document.addEventListener(
+    'mousedown',
+    e => {
+      if (e.button != 0) return
+      if (e.target.closest('.music-row, #soundPanel, #myMenu, #myNav, input, textarea, select, a')) return
+      if (!['myContent', 'myView', 'myBody'].includes(e.target.id) && e.target !== document.documentElement) return
+      e.stopPropagation()
+      e.preventDefault()
+      toggle()
+    },
+    true
+  )
 
   // hover: tell java.js which track is under the pointer (its context menu, list count and selection use it)
   myView.addEventListener('mouseover', e => {
@@ -289,9 +315,8 @@ const music = (() => {
   // ---------- sound processor ----------
 
   const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-  const SLIDERS = ['volume', 'clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
+  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
   const LABELS = {
-    volume: 'Volume',
     clarity: 'Clarity',
     sparkle: 'Sparkle',
     ambience: 'Ambience',
@@ -333,15 +358,15 @@ const music = (() => {
   }
   const PRESET_LABEL = { Voice: 'Voice', Bass: 'Bass' }
 
-  let sound = { on: true, preset: 'Default', eqOpen: false, volume: 100, ...structuredClone(PRESETS.Default) }
+  let sound = { on: true, preset: 'Default', eqOpen: false, ...structuredClone(PRESETS.Default) }
   try {
     const saved = JSON.parse(localStorage.getItem('incaSound') || 'null')
     if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) {
       sound = { ...sound, ...saved }
       if (sound.preset == 'Off' || !PRESETS[sound.preset]) sound.preset = sound.preset == 'Default' ? 'Default' : ''
-      if (!Number.isFinite(+sound.volume)) sound.volume = 100
     }
   } catch (e) {}
+  delete sound.volume // Volume left the ribbon; don't keep a saved level stuck below 1
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
 
   function setupAudio() {
@@ -433,7 +458,7 @@ const music = (() => {
   }
 
   function apply(now) {
-    audio.volume = Math.max(0, Math.min(1, (+sound.volume || 0) / 100))
+    audio.volume = 1
     if (!fx) return
     const t = ctx.currentTime,
       tc = now ? 0.001 : 0.06
@@ -476,7 +501,7 @@ const music = (() => {
   myPanel.append(panel) // last child of a column-reverse flex: visually above the icon ribbon
 
   function fitBar() {
-    // --bar-h is the ribbon's top, so the 10px fade (#z2) sits just above it, as on a normal page
+    // --bar-h is the ribbon's top, so the 20px fade (#z2) sits just above it, as on a normal page
     const top = panel.getBoundingClientRect().top
     document.body.style.setProperty('--bar-h', Math.max(0, innerHeight - top) + 'px')
   }
@@ -505,6 +530,7 @@ const music = (() => {
       s.previousElementSibling.textContent = x > 0 ? '+' + x : x || ''
     })
     paintPlay()
+    fitBar()
   }
 
   panel.addEventListener('mousedown', e => e.stopPropagation()) // java.js: no long-click, no gestures in here
@@ -553,7 +579,7 @@ const music = (() => {
       if (word) {
         const k = word.dataset.k
         sound[k] = Math.max(0, Math.min(100, (+sound[k] || 0) + (up ? 5 : -5)))
-        if (k != 'volume') sound.preset = ''
+        sound.preset = ''
       } else {
         const i = +eq.dataset.eq
         sound.eq[i] = Math.max(-12, Math.min(12, Math.round((+sound.eq[i] || 0) + (up ? 1 : -1))))
@@ -571,8 +597,8 @@ const music = (() => {
     const word = e.target.closest('.sp-word')
     const eq = e.target.closest('input[data-eq]')
     if (word) {
-      sound[word.dataset.k] = word.dataset.k == 'volume' ? 100 : 0
-      if (word.dataset.k != 'volume') sound.preset = ''
+      sound[word.dataset.k] = 0
+      sound.preset = ''
     } else if (eq) {
       sound.eq[+eq.dataset.eq] = 0
       sound.preset = ''

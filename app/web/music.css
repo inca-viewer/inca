@@ -1,9 +1,10 @@
 /* Music view (music.js): the track list and the sound ribbon. Loaded only on music pages. */
 
-body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top, so the 10px fade (#z2) sits just above it */
+body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top */
 .music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {display: none !important}
-.music-page .mycontent {top: 0; bottom: calc(var(--bar-h) + 10px); height: auto}	/* list ends 10px above the ribbon, also when EQ is open */
+.music-page .mycontent {top: 0; bottom: calc(var(--bar-h) + 20px); height: auto}	/* list ends 20px above the ribbon, also when EQ is open */
 .music-page .myview {padding-bottom: 0}
+.music-page #z2 {height: 20px}		/* the bottom fade fills that 20px gap, as on a normal page */
 
 .music-row {
   position: relative;
@@ -50,9 +51,12 @@ body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top, so 
 
 /* sound ribbon: above the icon ribbon, no background of its own, tight like the other ribbons */
 #soundPanel.ribbon {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  justify-content: center;
   align-items: center;
+  gap: 0.45em;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -64,10 +68,11 @@ body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top, so 
   line-height: 1.1;
   color: var(--fg);
   background: none;
-  user-select: none}
-#soundPanel .sp-side {display: flex; align-items: center; gap: 0.25em; min-width: 0}
-#soundPanel .sp-left {justify-content: flex-start; flex-wrap: wrap}
-#soundPanel .sp-right {justify-content: flex-end; flex-wrap: wrap}
+  user-select: none;
+  overflow: hidden}
+#soundPanel .sp-side {display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 0.25em; flex: 0 0 auto}
+#soundPanel .sp-left {justify-content: flex-end}
+#soundPanel .sp-right {justify-content: flex-start}
 #soundPanel a {cursor: pointer; padding: 0 0.35em; border-radius: 1em; transition: 0.3s; flex-shrink: 0}
 #soundPanel a:hover {color: pink; transition: 0.2s}
 #soundPanel a.on {color: pink; border-bottom: 0.1px solid pink}
@@ -79,14 +84,14 @@ body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top, so 
 #spPlay::before, #spPlay::after {content: ''; box-sizing: border-box}
 #spPlay:not(.is-playing)::before {width: 0; height: 0; border-style: solid; border-width: 0.32em 0 0.32em 0.55em; border-color: transparent transparent transparent currentColor; margin-left: 0.08em}
 #spPlay.is-playing::before, #spPlay.is-playing::after {width: 0.18em; height: 0.64em; background: currentColor; border-radius: 0.03em; margin: 0 0.07em}
-#soundPanel .sp-words {display: flex; align-items: center; gap: 0.2em; min-width: 0; flex-wrap: wrap; justify-content: flex-end}
+#soundPanel .sp-words {display: flex; align-items: center; gap: 0.2em; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-start}
 #soundPanel .sp-word {
   position: relative;
   padding: 0.15em 0.5em;
   border-radius: 1em;
   cursor: default;
   flex-shrink: 0;
-  background: linear-gradient(to right, #ffc0cb28 calc(var(--lvl, 0) * 1%), #ffc0cb0a calc(var(--lvl, 0) * 1%))}
+  background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%))}
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
 #soundPanel .sp-eq {display: none; align-items: flex-end; gap: 0.15em; min-width: 0; flex: 1}
 #soundPanel.eq-open .sp-words {display: none}
