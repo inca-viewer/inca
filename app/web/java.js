@@ -1104,7 +1104,7 @@
       box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:19.2px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
       const t = document.createElement('span')
       t.id = 'incaToast'
-      t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;display:inline-block;transform-origin:50% 0'
+      t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;display:inline-block;transform-origin:50% 50%'
       box.append(t)
       ;(document.documentElement || document.body).appendChild(box)			// not on body: body stays opacity 0 until onload (images), which hid the residual for ~1.5s or left it on the old page
       if (typeof mySelected !== 'undefined' && mySelected) box.prepend(mySelected)}		// the selected count lives in the same place
@@ -1214,11 +1214,11 @@
     if (!(toast._carry && message)) { clearTimeout(toast._t); clearTimeout(toast._c) }	// a carry re-paint must not clear the 2.5s hold
     else clearTimeout(toast._c)
     if (message == null || message === '') { toastHide(el); return }
-    const fresh = el.style.opacity !== '1' || toast._fading			// a popup that wasn't showing starts 4x big and shrinks to normal
+    const fresh = el.style.opacity !== '1' || toast._fading			// a popup that wasn't showing starts 3x big and shrinks to normal
     toast._fading = 0
     popPlace(box)
     el.style.transition = 'opacity 0.2s'					// fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
-    if (fresh) el.style.transform = 'scale(4)'
+    if (fresh) el.style.transform = 'scale(3)'
     void el.offsetWidth
     el.textContent = toastClip(message)
     el.style.opacity = '1'
