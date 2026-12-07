@@ -24,6 +24,7 @@ const DEF = {
     FgTint: '51'
 };
 const OWN = Object.keys(DEF);
+const NEED_RESTART = ['Status Bar', 'Ambiance', 'osk', 'EdgeAlign', 'NotepadBack', 'AudioAwake'];
 const esc = s =>
     String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -101,6 +102,8 @@ function apply(f) {
     const s = R.loadSettings(),
         vals = current(s),
         errors = [];
+    const was = {};
+    for (const k of NEED_RESTART) was[k] = vals[k];
     const wasAuto = (Number(R.setting(s.config, 'AutoIndex')) || 0) === 1;
     let list = null,
         favs = null;
@@ -163,7 +166,8 @@ function apply(f) {
         if (vals.AutoIndex === '1' && !wasAuto) require('./indexall').start();
         else if (vals.AutoIndex !== '1' && wasAuto) require('./indexall').stop();
     }
-    return { ok: true };
+    const restart = !f.skip && NEED_RESTART.some(k => String(vals[k]) !== String(was[k]));
+    return { ok: true, restart };
 }
 
 const STYLE = `
@@ -273,7 +277,6 @@ $('fs').addEventListener('blur', applyFs);
 $('reset').addEventListener('click', () => { $('hue').value = D.BgHue; $('tint').value = D.BgTint; $('fs').value = D.FontSize; paint(); });
 $('resetFg').addEventListener('click', () => { $('fghue').value = D.FgHue; $('fgtint').value = D.FgTint; paint(); });
 $('default').addEventListener('click', () => {
-  if (!confirm('Reset the look and options to their defaults? Folders and search terms are not changed.')) return;
   $('fs').value = DEF.FontSize;
   $('hue').value = DEF.BgHue;
   $('tint').value = DEF.BgTint;
@@ -409,7 +412,7 @@ function page(v, errors) {
             'Audio awake',
             'Keeps the sound device awake so the volume gesture does not stall.'
         ) +
-        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back, Audio awake and the keyboard apply the next time Inca starts.<br>Look changes apply when a page is reloaded.</p></div>' +
+        '</div><p class="lead" style="margin-top:.7em">Save restarts Inca if Status bar, Ambiance, Edge align, Notepad back, Audio awake or the keyboard have changed.<br>Look changes apply when a page is reloaded.</p></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
         '<a id="default">Default</a><a id="cancel">' +
@@ -533,6 +536,21 @@ function fontSize(req, res) {
     return true;
 }
 
+function restartPage(back) {
+    const to = JSON.stringify(back || '/');
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title>' +
+        '<style>body{background:#0a0804;color:pink;font:16px sans-serif;padding:2em}</style></head>' +
+        '<body>Restarting Inca...<script>(function(){const to=' +
+        to +
+        ';const t0=Date.now();function go(){location.href=to;}' +
+        'function ping(down){fetch("/ping",{cache:"no-store"}).then(function(){' +
+        'if(down) go(); else if(Date.now()-t0>8000) go(); else setTimeout(function(){ping(false);},300);' +
+        '}).catch(function(){setTimeout(function(){ping(true);},400);});}' +
+        'setTimeout(function(){ping(false);},400);})();</script></body></html>'
+    );
+}
+
 function route(req, res, nav) {
     if (req.url === '/setup/fontsize') return fontSize(req, res);
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
@@ -570,6 +588,22 @@ function route(req, res, nav) {
             return;
         }
         const back = safeReturn(f.return, req);
+        if (r.restart) {
+            let to = back;
+            if (!to) {
+                try {
+                    const st = await require('./host').ensureStart(nav);
+                    if (st) to = st.path;
+                } catch (e) {}
+            }
+            send(200, restartPage(to || '/'));
+            setTimeout(() => {
+                require('./ahklink')
+                    .send('#Restart###')
+                    .catch(() => {});
+            }, 300);
+            return;
+        }
         if (back) {
             send(303, '', { Location: back });
             return;

@@ -46,13 +46,19 @@
   Global nodeUrl := "http://127.0.0.1:3000/"		; inca.exe -> Node requests only (page urls keep localhost)
   Global ahkOut					; reply to Node for the message Messages() is running (was out.txt)
   Global nodePid := 0				; the Node this inca.exe started (0 = it was already running)
+  Global restartArg				; 1 = started as `inca.exe restart` (Setup Save)
 
 
   ; inca.exe is the one launcher. Double-click it: it starts Node hidden (when nothing answers on port 3000), Node opens the
   ; browser, and this program is the input helper (mouse hooks, gestures, wheel, tray). A second inca.exe only opens the browser.
   ; `inca.exe helper` (old Node --launch path) is still accepted: it never starts Node.
+  ; `inca.exe restart` (Setup Save): wait for the old instance to exit, then start Node without opening a new tab.
   if 1 = helper
     helperArg := 1
+  else if 1 = restart
+    restartArg := 1
+  if restartArg
+    WaitForRestart()
   DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\IncaLauncher", "Ptr")
   if (!helperArg && A_LastError = 183)		; ERROR_ALREADY_EXISTS: Inca is already running
     {
@@ -109,6 +115,15 @@
       Process, Close, %nodePid%			; the Node this program started
     else Process, Close, node.exe		; started elsewhere (old inca.vbs / --launch): as Ctrl+Esc always did
     ExitApp
+    return
+
+  RestartInca:					; Setup Save: start a fresh inca.exe, then stop Node and this program
+    if A_IsCompiled
+      Run, "%A_ScriptFullPath%" restart, %inca%, UseErrorLevel
+    else if FileExist(inca . "\inca.exe")
+      Run, "%inca%\inca.exe" restart, %inca%, UseErrorLevel
+    else Run, "%A_AhkPath%" "%A_ScriptFullPath%" restart, %inca%, UseErrorLevel
+    Gosub, ExitInca
     return
 
   RButton::
@@ -218,6 +233,12 @@
       CutCopyPaste()
     else if (command == "Osk")
       OskCmd()
+    else if (command == "Restart")
+      {
+      AhkReply("done")
+      SetTimer, RestartInca, -100			; after AhkLink posts the reply
+      return
+      }
     if (command != "Osk")
       AhkReply("done")						; OskCmd answers for itself
     }
@@ -466,6 +487,30 @@
     }
 
 
+  MutexHeld()								; is Local\IncaLauncher still held by a previous inca.exe?
+    {
+    h := DllCall("OpenMutex", "UInt", 0x100000, "Int", 0, "Str", "Local\IncaLauncher", "Ptr")	; SYNCHRONIZE
+    if !h
+      return 0
+    DllCall("CloseHandle", "Ptr", h)
+    return 1
+    }
+
+
+  WaitForRestart()							; poll up to 5s for the old mutex and port 3000 to be free
+    {
+    t := A_TickCount + 5000
+    loop
+      {
+      if (!MutexHeld() && !NodeUp())
+        return
+      if (A_TickCount > t)
+        return
+      Sleep, 100
+      }
+    }
+
+
   NodeUp()								; does anything answer on port 3000? (any http reply, an unknown path is fine)
     {
     try
@@ -488,6 +533,8 @@
     if FileExist(node)
       cmd = "%node%" "%inca%\app\server.js" --launch --no-helper
     else cmd = node "%inca%\app\server.js" --launch --no-helper	; --no-helper: this program is the helper
+    if restartArg
+      cmd = %cmd% --no-browser				; existing Inca tab reconnects; do not open a second one
     Run, %cmd%, %inca%, Hide UseErrorLevel, nodePid
     if ErrorLevel
       {
