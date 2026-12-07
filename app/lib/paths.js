@@ -7,7 +7,7 @@ const path = require('path');
 //                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\settings.ini (with fav, music)
 const APP = path.dirname(__dirname); // inca\app (holds server.js and lib)
 const INCA = path.dirname(APP); // Inca root: inca.exe, settings.ini, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
-const WEB = path.join(APP, 'web'); // java.js, css.css, osk.js, pitch.js
+const WEB = path.join(APP, 'web'); // java.js, css.css, osk.js, pitch.js, music.js, music.css
 const HELPER = path.join(APP, 'helper'); // ahk.ahk, compile.cmd, inca.exe
 const TOOLS = path.join(APP, 'tools'); // third-party programs (was cache\apps)
 const DATA = path.join(INCA, 'data'); // user data (was cache\), never replaced by an update
@@ -45,7 +45,7 @@ const P = {
 //   <inca>\cache\<x>        -> data\<x>
 //   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\settings.ini stays in the Inca root (with fav, music)
 // Anything else is returned unchanged.
-const WEB_FILES = new Set(['java.js', 'css.css', 'osk.js', 'pitch.js']);
+const WEB_FILES = new Set(['java.js', 'css.css', 'osk.js', 'pitch.js', 'music.js', 'music.css']);
 const DATA_FILES = new Set(['node-cmds.txt', 'node-ready.txt', 'ahk-helper.pid', 'elevenlabs_api.txt']);
 function physical(p) {
     const s = String(p ?? '');

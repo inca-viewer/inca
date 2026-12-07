@@ -353,7 +353,10 @@ function mouseUp(e) {
     longClick = gesture = mouseDown = 0
     return
   }
-  if (!longClick) clickEvent(e)
+  if (fontWheel.used)
+    fontWheel.used = 0 // the wheel changed the text size while held over the zoom icon: no click
+  else if (!longClick) clickEvent(e)
+  else if (lastClick == 1 && e.target.id == 'myThumbs') clickEvent(e) // its long click waits for the release
   if (window.navHold) {
     window.navHold()
     window.navHold = null
@@ -571,6 +574,7 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
+    if (longClick && e.type == 'mousedown') return // still held: the wheel may be changing the text size (mouseUp)
     longClick ? ((thumbSheet ^= 1), viewClick()) : ((sheets ^= 1), setThumbSize(), sheetPosters())
     return
   }
@@ -988,6 +992,14 @@ function wheelEvent(e) {
   wheel += Math.ceil(Math.abs(e.deltaY))
   if (wheel < delay) return
   let wheelUp = wheelDir * e.deltaY > 0
+  if ((id == 'myThumbs' || fontWheel.used) && mouseDown) {
+    // either button held over the zoom icon: text size (setup's Font size); the icon moves as the text grows,
+    // so the rest of the same hold stays on text size wherever the pointer is
+    fontWheel(wheelUp)
+    wheel = 0
+    delay = 100 // one step per wheel notch
+    return
+  }
   if (!mouseDown && overEditor && !myNav.style.display && xm < 0.1) {
     // scroll blocks
     scrollUntilBlock(e.deltaY)
@@ -1472,6 +1484,23 @@ function storePageWidth(x) {
 function applyPageWidth(x) {
   // load path: clamp to the same fixed ends, no layout read-back
   storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || 720)))
+}
+
+let fontSave = 0 // timer: save the text size once the wheel stops
+
+function fontWheel(up) {
+  // the page's --fs (settings.ini FontSize, px) in steps of 0.1em of the normal 16px, saved through setup
+  const root = document.documentElement
+  const was = parseFloat(getComputedStyle(root).getPropertyValue('--fs')) || 16
+  const fs = Math.round(Math.max(10, Math.min(32, was + (up ? 1.6 : -1.6))) * 10) / 10
+  root.style.setProperty('--fs', fs + 'px')
+  fontWheel.used = 1
+  toast('Text ' + fs + 'px')
+  clearTimeout(fontSave)
+  fontSave = setTimeout(
+    () => fetch(server + 'setup/fontsize', { method: 'POST', body: String(fs) }).catch(() => {}),
+    600
+  )
 }
 
 function setThumbSize() {

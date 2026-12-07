@@ -31,6 +31,18 @@ function fillTemplate(tpl, vars) {
     });
 }
 
+// The music view (music.js, music.css): a playlist or folder inside <inca>\music\, but not a search.
+function isMusicPage(state) {
+    const norm = p => lowerAscii(String(p || '').replace(/[\\/]+/g, '\\'));
+    return !state.searchTerm && (norm(state.path) + '\\').startsWith(norm(INCA) + '\\music\\');
+}
+
+const escHtml = s =>
+    String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
 function loadSettings() {
     const iniPath = ensureSettings();
     let raw = '';
@@ -835,7 +847,12 @@ function mediaList(state, j, input, start, fold) {
         durT,
         fold
     };
-    const tpl = truthy(state.listView) ? T.ROW : T.GRID;
+    if (state._music) {
+        vars.media_t = escHtml(media);
+        vars.fold_t = fo ? escHtml(fold) : '';
+        vars.durM = dur ? durT : '';
+    }
+    const tpl = state._music ? T.MUSIC_ROW : truthy(state.listView) ? T.ROW : T.GRID;
     state.mediaList = (state.mediaList || '') + fillTemplate(tpl, vars);
 }
 
@@ -878,6 +895,7 @@ function renderPage(state, list) {
     if (!state.path) return { htm: '', mediaList: '', skipped: 'no-path' };
     if (!truthy(state.index)) state.index = 0;
     state.mediaList = '';
+    state._music = isMusicPage(state);
     noIndex = '';
     const pathParts = String(state.path).split('\\').filter(Boolean);
     let heading = pathParts[pathParts.length - 1] || '';
@@ -1016,7 +1034,10 @@ function renderPage(state, list) {
         pdSearch,
         pdCur,
         pdTerm,
-        mediaList: state.mediaList || ''
+        mediaList: state.mediaList || '',
+        musicClass: state._music ? ' music-page' : '',
+        musicCss: state._music ? '<link rel="stylesheet" href="' + SERVER + INCA + '/music.css">\n' : '',
+        musicScript: state._music ? '<script src="' + SERVER + INCA + '/music.js"></script>\n' : ''
     };
     const header = fillTemplate(T.HEADER, vars).split('\\').join('/');
     const body = fillTemplate(T.BODY, vars).split('\\').join('/');
@@ -1044,6 +1065,7 @@ module.exports = {
     spool,
     renderPage,
     mediaList,
+    isMusicPage,
     sortEntries,
     fillTemplate,
     writeUtf8Bom,

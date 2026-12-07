@@ -13,11 +13,11 @@ const HEADER = `<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="%server%%inca%/css.css">
-</head>
+%musicCss%</head>
 
 `;
 
-const BODY = `<body id='myBody' class='myBody' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">
+const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">
 
 <div id="editor">
   <div id="ribbon">
@@ -134,7 +134,7 @@ const BODY = `<body id='myBody' class='myBody' data-sort="%sort%" data-toggles="
 const SCRIPTS = `<script src="%server%%inca%/cache/apps/pitch.js"></script>
 <script src="%server%%inca%/cache/apps/osk.js"></script>
 <script src="%server%%inca%/java.js"></script>
-`;
+%musicScript%`;
 
 // One media entry in list view. The text after <textarea> (a newline, which the browser drops, then a space) is kept as it was.
 const ROW = `<div id='entry%j%' class='entry-row' data-params='%type%,%start%,%dur%,%size%' onmouseenter='if (gesture) sel(%j%)' onmouseover='Param(%j%); thumb%j%.style.opacity=1'
@@ -162,4 +162,12 @@ const GRID = `<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%
  %caption%
 `;
 
-module.exports = { HEADER, BODY, SCRIPTS, ROW, GRID };
+// One track in the music view (music.js). Only the number, title, folder and length show; the hidden part keeps the
+// ids java.js's Param() reads (thumb, vid, title, favicon, cues), so the context menu still knows the hovered track.
+const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-src=%src%>
+ <span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
+ %media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
+ <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-eq'></span></div>
+`;
+
+module.exports = { HEADER, BODY, SCRIPTS, ROW, GRID, MUSIC_ROW };

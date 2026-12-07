@@ -1,0 +1,495 @@
+// Music view: a plain track list that plays inline, and a sound processor (Web Audio) under it.
+// Loaded only on music pages (render.js isMusicPage: a playlist or folder in <inca>\music\, not a search).
+// java.js still runs the ribbons, the panel, lazy loading and the right-click menu. Left and middle clicks on a
+// track row stop here and never reach java.js, so its player, mask and editor stay out of the way.
+
+const music = (() => {
+  const audio = new Audio()
+  audio.preload = 'auto'
+  let row = null // the playing (or paused) row
+  let ctx = null // AudioContext, made on the first play (needs a user click)
+  let fx = null // the sound chain nodes
+  let raf = 0
+  let wantNext = 0 // waiting for lazy-loaded rows to continue the list
+
+  const PLAYABLE = ['audio', 'video']
+  const rows = () => [...myView.querySelectorAll('.music-row')]
+  const params = r => r.dataset.params.split(',') // type, start, dur, size
+  const typeOf = r => params(r)[0]
+  const nameOf = r => r.querySelector('.mr-title').textContent
+  const mmss = t => {
+    t = Math.max(0, Math.round(t || 0))
+    const h = Math.floor(t / 3600),
+      m = Math.floor((t % 3600) / 60),
+      s = String(t % 60).padStart(2, '0')
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s
+  }
+
+  // ---------- playing ----------
+
+  function play(r) {
+    if (!r) return
+    if (typeOf(r) == 'm3u') {
+      // a playlist inside a music folder: open it, as History does
+      const p = decodeURIComponent(r.dataset.src.replace(server, ''))
+      inca('Path', '', '', p.replace(/\//g, '\\'))
+      return
+    }
+    if (!PLAYABLE.includes(typeOf(r))) return
+    setupAudio()
+    if (row) clearRow(row)
+    row = r
+    row.classList.add('playing')
+    row.querySelector('.mr-eq').innerHTML = '<i></i>'.repeat(6)
+    const start = Number(params(r)[1]) || 0 // the m3u start-time (#EXTVLCOPT:start-time) or the fav start
+    audio.src = r.dataset.src
+    audio.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (start > 0 && start < audio.duration - 1) audio.currentTime = start
+        const d = row.querySelector('.mr-dur')
+        if (!d.textContent && isFinite(audio.duration)) d.textContent = mmss(audio.duration)
+      },
+      { once: true }
+    )
+    audio.play().catch(() => {})
+    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    mediaSession()
+    loadMoreIfNear()
+  }
+
+  function clearRow(r) {
+    r.classList.remove('playing', 'paused')
+    r.style.removeProperty('--pos')
+    r.querySelector('.mr-eq').innerHTML = ''
+  }
+
+  function toggle() {
+    if (!row) return play(next(null))
+    if (audio.paused) audio.play().catch(() => {})
+    else audio.pause()
+  }
+
+  // the next playable row in page order (the order as rendered: shuffle, alpha ...)
+  function next(r, step = 1) {
+    const list = rows()
+    let i = r ? list.indexOf(r) : step > 0 ? -1 : list.length
+    for (i += step; i >= 0 && i < list.length; i += step) if (PLAYABLE.includes(typeOf(list[i]))) return list[i]
+    return null
+  }
+
+  function playNext() {
+    const n = next(row)
+    if (n) return play(n)
+    if (lastIndex < listSize) {
+      wantNext = 1 // the rest of the list is not on the page yet: ask java.js for more and carry on when it lands
+      inca('More', lastIndex)
+      return
+    }
+    if (row) clearRow(row)
+    row = null
+  }
+
+  function playPrevious() {
+    if (audio.currentTime > 3) audio.currentTime = 0
+    else play(next(row, -1) || row)
+  }
+
+  function loadMoreIfNear() {
+    const list = rows()
+    if (list.length - list.indexOf(row) < 4 && lastIndex < listSize && !more) inca('More', lastIndex)
+  }
+
+  new MutationObserver(() => {
+    if (!wantNext) return
+    wantNext = 0
+    const n = next(row)
+    if (n) play(n)
+  }).observe(myView, { childList: true })
+
+  audio.addEventListener('ended', playNext)
+  audio.addEventListener('error', () => {
+    if (!row || !audio.getAttribute('src')) return
+    if (typeof toast == 'function') toast('Cannot play ' + nameOf(row))
+    setTimeout(playNext, 800)
+  })
+  audio.addEventListener('play', () => {
+    row?.classList.remove('paused')
+    if (ctx?.state == 'suspended') ctx.resume()
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+    animate()
+  })
+  audio.addEventListener('pause', () => {
+    row?.classList.add('paused')
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+  })
+
+  // ---------- the row: played part as a background fill, live bars at the end ----------
+
+  function animate() {
+    cancelAnimationFrame(raf)
+    const data = new Uint8Array(fx ? fx.analyser.frequencyBinCount : 0)
+    const frame = () => {
+      if (!row) return
+      if (audio.duration) row.style.setProperty('--pos', audio.currentTime / audio.duration)
+      const bars = row.querySelectorAll('.mr-eq i')
+      if (audio.paused) {
+        bars.forEach(b => (b.style.transform = 'scaleY(0.15)'))
+        return // stops the loop; play starts it again
+      }
+      if (fx) {
+        fx.analyser.getByteFrequencyData(data)
+        // log spaced bands from ~60 Hz to ~12 kHz
+        const hz = ctx.sampleRate / 2 / data.length
+        bars.forEach((b, k) => {
+          const lo = Math.floor((60 * Math.pow(200, k / bars.length)) / hz),
+            hi = Math.max(lo + 1, Math.floor((60 * Math.pow(200, (k + 1) / bars.length)) / hz))
+          let sum = 0
+          for (let i = lo; i < hi; i++) sum += data[i]
+          b.style.transform = 'scaleY(' + Math.max(0.15, sum / (hi - lo) / 255).toFixed(2) + ')'
+        })
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    frame()
+  }
+
+  // ---------- clicks and keys ----------
+
+  myView.addEventListener('mousedown', e => {
+    const r = e.target.closest('.music-row')
+    if (!r || e.button > 1) return // right click: java.js's context menu (it knows the hovered track)
+    e.stopPropagation() // java.js never sees it
+    e.preventDefault() // no middle-click autoscroll, no text selection
+    if (r != row) return play(r)
+    if (e.button == 1 || e.target.closest('.mr-eq')) return toggle() // middle click or the bars: pause / resume
+    const box = r.getBoundingClientRect() // left click on the playing row: seek to that point
+    if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
+    if (audio.paused) audio.play().catch(() => {})
+    animate()
+  })
+  myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button < 2 && e.stopPropagation())
+  myView.addEventListener('auxclick', e => e.target.closest('.music-row') && e.preventDefault())
+
+  // hover: tell java.js which track is under the pointer (its context menu, list count and selection use it)
+  myView.addEventListener('mouseover', e => {
+    const r = e.target.closest('.music-row')
+    if (!r) return
+    const j = +r.id.slice(5)
+    if (index != j) Param(j)
+    document.getElementById('thumb' + j).style.opacity = 1
+  })
+  myView.addEventListener('mouseout', e => {
+    const r = e.target.closest('.music-row')
+    if (r && !r.contains(e.relatedTarget)) document.getElementById('thumb' + r.id.slice(5)).style.opacity = 0
+  })
+
+  // the plain wheel over the zoom icon zooms thumbs, and there are none here (a held button still sets the text size)
+  myThumbs.addEventListener(
+    'wheel',
+    e => {
+      if (mouseDown) return
+      e.stopPropagation()
+      e.preventDefault()
+    },
+    { passive: false }
+  )
+
+  let swallowF23 = 0
+  document.addEventListener(
+    'keydown',
+    e => {
+      const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
+      if (e.key == 'F22' && myNav.style.display) {
+        // a second right click with the menu open would start java.js's player on the last media: just close the menu
+        myNav.style.display = null
+        swallowF23 = 1
+        e.stopImmediatePropagation()
+      } else if (e.key == 'F23' && swallowF23) {
+        swallowF23 = 0
+        e.stopImmediatePropagation()
+      } else if (typing && e.target.type != 'range') return
+      else if (e.code == 'Space') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        toggle()
+      } else if (row && (e.code == 'ArrowRight' || e.code == 'ArrowLeft')) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        audio.currentTime += e.code == 'ArrowRight' ? 10 : -10
+      }
+    },
+    true
+  )
+
+  // media keys, headphone buttons and the Windows media overlay
+  function mediaSession() {
+    if (!('mediaSession' in navigator)) return
+    navigator.mediaSession.metadata = new MediaMetadata({ title: nameOf(row), artist: folder, album: 'Inca' })
+  }
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession
+    const on = (action, fn) => {
+      try {
+        ms.setActionHandler(action, fn)
+      } catch (e) {}
+    }
+    on('play', () => (row ? audio.play() : toggle()))
+    on('pause', () => audio.pause())
+    on('nexttrack', playNext)
+    on('previoustrack', playPrevious)
+    on('seekto', d => (audio.currentTime = d.seekTime))
+  }
+
+  // ---------- sound processor ----------
+
+  const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
+  const LABELS = {
+    clarity: 'Clarity',
+    sparkle: 'Sparkle',
+    ambience: 'Ambience',
+    width: 'Width',
+    boost: 'Dynamic boost',
+    bass: 'Bass'
+  }
+  const flat = () => EQ_HZ.map(() => 0)
+  const PRESETS = {
+    Off: { clarity: 0, sparkle: 0, ambience: 0, width: 0, boost: 0, bass: 0, eq: flat() },
+    Default: { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() },
+    Voice: {
+      clarity: 65,
+      sparkle: 15,
+      ambience: 0,
+      width: 0,
+      boost: 60,
+      bass: 0,
+      eq: [-6, -4, -1, 0, 0, 1, 2, 2, 0, -1]
+    },
+    Bass: {
+      clarity: 25,
+      sparkle: 20,
+      ambience: 10,
+      width: 20,
+      boost: 40,
+      bass: 75,
+      eq: [4, 3, 1, 0, 0, 0, 0, 0, 0, 0]
+    },
+    Bright: {
+      clarity: 55,
+      sparkle: 60,
+      ambience: 10,
+      width: 30,
+      boost: 35,
+      bass: 15,
+      eq: [0, 0, 0, 0, 0, 0, 1, 2, 3, 3]
+    },
+    'Late night': { clarity: 45, sparkle: 15, ambience: 5, width: 10, boost: 90, bass: 10, eq: flat() }
+  }
+  const PRESET_LABEL = { Voice: 'Voice / podcast', Bass: 'Bass boost' }
+
+  let sound = { on: true, preset: 'Default', eqOpen: false, ...structuredClone(PRESETS.Default) }
+  try {
+    const saved = JSON.parse(localStorage.getItem('incaSound') || 'null')
+    if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) sound = { ...sound, ...saved }
+  } catch (e) {}
+  const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
+
+  function setupAudio() {
+    if (ctx) return
+    ctx = new AudioContext()
+    const g = (v = 1) => new GainNode(ctx, { gain: v })
+    const filter = (type, frequency, Q = 1) => new BiquadFilterNode(ctx, { type, frequency, Q, gain: 0 })
+    fx = { src: ctx.createMediaElementSource(audio), analyser: new AnalyserNode(ctx, { fftSize: 1024 }) }
+    fx.analyser.smoothingTimeConstant = 0.7
+
+    fx.trim = g(0.8) // input trim: headroom for the boosts below
+    fx.clarity = filter('peaking', 3500, 0.9)
+    // sparkle: the highs above 5 kHz through a soft clipper add a little new harmonic sheen, mixed back in
+    fx.sparkleHp = filter('highpass', 5000, 0.7)
+    fx.shaper = new WaveShaperNode(ctx, { curve: softClip(4), oversample: '2x' })
+    fx.sparkle = g(0)
+    fx.sum1 = g()
+    fx.bass = filter('lowshelf', 100)
+    fx.eq = EQ_HZ.map(f => filter('peaking', f, 1.4))
+    // width: mid/side. A forced-stereo gain first, so mono files come out on both sides at full level
+    fx.stereo = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
+    fx.split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
+    fx.mid = g(0.5)
+    fx.sideL = g(0.5)
+    fx.sideR = g(-0.5)
+    fx.side = g(1)
+    fx.sideInv = g(-1)
+    fx.merge = new ChannelMergerNode(ctx, { numberOfInputs: 2 })
+    // ambience: a short synthetic room, wet mix
+    fx.room = new ConvolverNode(ctx, { buffer: impulse(1.3) })
+    fx.wet = g(0)
+    fx.sum2 = g()
+    // dynamic boost: compressor and make-up gain
+    fx.comp = new DynamicsCompressorNode(ctx, { threshold: 0, ratio: 1, knee: 20, attack: 0.01, release: 0.25 })
+    fx.makeup = g()
+    // output: gain trim and a fast limiter so nothing clips
+    fx.out = g(0.95)
+    fx.limit = new DynamicsCompressorNode(ctx, { threshold: -2, knee: 0, ratio: 20, attack: 0.002, release: 0.1 })
+
+    const chain = (...n) => n.reduce((a, b) => (a.connect(b), b))
+    chain(fx.trim, fx.clarity, fx.sum1)
+    chain(fx.clarity, fx.sparkleHp, fx.shaper, fx.sparkle, fx.sum1)
+    chain(fx.sum1, fx.bass, ...fx.eq, fx.stereo, fx.split)
+    fx.split.connect(fx.mid, 0)
+    fx.split.connect(fx.mid, 1)
+    fx.split.connect(fx.sideL, 0)
+    fx.split.connect(fx.sideR, 1)
+    fx.sideL.connect(fx.side)
+    fx.sideR.connect(fx.side)
+    fx.mid.connect(fx.merge, 0, 0)
+    fx.mid.connect(fx.merge, 0, 1)
+    fx.side.connect(fx.merge, 0, 0)
+    chain(fx.side, fx.sideInv)
+    fx.sideInv.connect(fx.merge, 0, 1)
+    chain(fx.merge, fx.sum2)
+    chain(fx.merge, fx.room, fx.wet, fx.sum2)
+    chain(fx.sum2, fx.comp, fx.makeup, fx.out, fx.limit, fx.analyser)
+    fx.analyser.connect(ctx.destination)
+    route()
+    apply(true)
+  }
+
+  function softClip(k) {
+    const n = 2048,
+      c = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1
+      c[i] = Math.tanh(k * x) / Math.tanh(k)
+    }
+    return c
+  }
+
+  function impulse(seconds) {
+    const rate = ctx.sampleRate,
+      len = Math.floor(rate * seconds),
+      pre = Math.floor(rate * 0.012),
+      b = ctx.createBuffer(2, len, rate)
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch)
+      for (let i = pre; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - (i - pre) / (len - pre), 3.5)
+    }
+    return b
+  }
+
+  // true bypass: the file goes straight to the output (A/B compare with the On button)
+  function route() {
+    fx.src.disconnect()
+    fx.src.connect(sound.on ? fx.trim : fx.analyser)
+  }
+
+  function apply(now) {
+    if (!fx) return
+    const t = ctx.currentTime,
+      tc = now ? 0.001 : 0.06
+    const set = (param, v) => param.setTargetAtTime(v, t, tc)
+    const v = k => (+sound[k] || 0) / 100
+    set(fx.clarity.gain, v('clarity') * 7) // dB
+    set(fx.sparkle.gain, v('sparkle') * 0.35)
+    set(fx.bass.gain, v('bass') * 10) // dB
+    fx.eq.forEach((f, i) => set(f.gain, +sound.eq[i] || 0))
+    set(fx.side.gain, 1 + v('width')) // 0 = as recorded, 100 = twice the side signal
+    set(fx.wet.gain, v('ambience') * 0.3)
+    const b = v('boost')
+    set(fx.comp.threshold, -b * 34)
+    set(fx.comp.ratio, 1 + b * 5)
+    set(fx.makeup.gain, Math.pow(10, (b * 9) / 20))
+  }
+
+  // ---------- the panel ----------
+
+  const panel = document.createElement('div')
+  panel.id = 'soundPanel'
+  panel.innerHTML =
+    "<div class='sp-top'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
+    Object.keys(PRESETS)
+      .map(p => "<a class='sp-preset' data-preset='" + p + "'>" + (PRESET_LABEL[p] || p) + '</a>')
+      .join('') +
+    "<a id='spEqToggle'>EQ</a></div><div class='sp-sliders'>" +
+    SLIDERS.map(
+      k => '<label>' + LABELS[k] + "<input type='range' min='0' max='100' data-k='" + k + "'><span></span></label>"
+    ).join('') +
+    "</div><div class='sp-eq'>" +
+    EQ_HZ.map(
+      (f, i) =>
+        "<label><span></span><input type='range' min='-12' max='12' step='0.5' data-eq='" +
+        i +
+        "'>" +
+        (f < 1000 ? f : f / 1000 + 'k') +
+        '</label>'
+    ).join('') +
+    "<a id='spEqFlat'>flat</a></div>"
+  document.body.append(panel)
+
+  function paint() {
+    panel.classList.toggle('off', !sound.on)
+    panel.classList.toggle('eq-open', !!sound.eqOpen)
+    spOn.textContent = sound.on ? 'On' : 'Off'
+    panel.querySelectorAll('.sp-preset').forEach(a => a.classList.toggle('on', a.dataset.preset == sound.preset))
+    panel.querySelectorAll('[data-k]').forEach(s => {
+      s.value = sound[s.dataset.k]
+      s.nextElementSibling.textContent = sound[s.dataset.k]
+    })
+    panel.querySelectorAll('[data-eq]').forEach(s => {
+      s.value = sound.eq[s.dataset.eq]
+      const x = +sound.eq[s.dataset.eq]
+      s.previousElementSibling.textContent = x > 0 ? '+' + x : x
+    })
+  }
+
+  panel.addEventListener('mousedown', e => e.stopPropagation()) // java.js: no long-click, no gestures in here
+  panel.addEventListener('mouseup', e => e.stopPropagation())
+  panel.addEventListener('click', e => {
+    const a = e.target.closest('a')
+    if (!a) return
+    if (a.id == 'spOn') {
+      sound.on = !sound.on
+      if (fx) route()
+    } else if (a.id == 'spEqToggle') sound.eqOpen = !sound.eqOpen
+    else if (a.id == 'spEqFlat') {
+      sound.eq = flat()
+      sound.preset = ''
+    } else if (a.dataset.preset) {
+      Object.assign(sound, structuredClone(PRESETS[a.dataset.preset]), { preset: a.dataset.preset })
+    }
+    apply()
+    paint()
+    save()
+  })
+  panel.addEventListener('input', e => {
+    const s = e.target
+    if (s.dataset.k) sound[s.dataset.k] = +s.value
+    else if (s.dataset.eq) sound.eq[s.dataset.eq] = +s.value
+    sound.preset = ''
+    apply()
+    paint()
+    save()
+  })
+  panel.addEventListener('dblclick', e => {
+    // double click a slider: back to 0
+    const s = e.target.closest('input[type=range]')
+    if (!s) return
+    s.value = 0
+    s.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  paint()
+
+  return {
+    audio,
+    play,
+    toggle,
+    playNext,
+    playPrevious,
+    get row() {
+      return row
+    },
+    get sound() {
+      return sound
+    }
+  }
+})()

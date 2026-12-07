@@ -431,7 +431,36 @@ function safeReturn(u, req) {
 }
 
 // -> true when /setup was answered here
+// POST /setup/fontsize, body = px: the zoom icon's held-button wheel in java.js sets just the FontSize token.
+function fontSize(req, res) {
+    const send = (code, text) => {
+        res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+        res.end(text);
+    };
+    if (!local(req) || req.method !== 'POST') {
+        send(403, 'no');
+        return true;
+    }
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', c => {
+        body += c;
+        if (body.length > 64) req.destroy();
+    });
+    req.on('end', () => {
+        const fo = require('./fileops');
+        if (!fo.iniWritable()) return send(409, 'settings.ini is UTF-16');
+        const s = R.loadSettings(),
+            vals = current(s);
+        vals.FontSize = String(theme.clamp('FontSize', body));
+        fo.iniWrite('Settings', 'config', mergeConfig(s.config, vals));
+        send(200, vals.FontSize);
+    });
+    return true;
+}
+
 function route(req, res, nav) {
+    if (req.url === '/setup/fontsize') return fontSize(req, res);
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
     const send = (code, body, h) => {
         res.writeHead(

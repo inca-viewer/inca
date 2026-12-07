@@ -1,0 +1,76 @@
+/* Music view (music.js): the track list and the sound panel. Loaded only on music pages. */
+
+body.music-page {--snd-h: 6.2em; --bar-h: calc(50mm + var(--snd-h))}		/* the sound panel sits on top of the bottom bar */
+body.music-page:has(#soundPanel.eq-open) {--snd-h: 10.4em}
+.music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {display: none !important}
+
+.music-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) auto 4.5em 3em;
+  align-items: center;
+  width: 100%;
+  height: 1.7em;
+  padding: 0 0.6em;
+  box-sizing: border-box;
+  font-size: 0.8em;
+  color: var(--fg);
+  white-space: nowrap;
+  border-radius: 1em;
+  user-select: none;
+  cursor: default;
+  transition: color 0.3s}
+.music-row:hover {background-color: var(--bg-e)}
+.music-row .mr-hide {display: none}
+.music-row .mr-num {opacity: 0.6}
+.music-row .mr-title {overflow: hidden; text-overflow: ellipsis; font-size: 1.1em}
+.music-row .mr-fold {overflow: hidden; text-overflow: ellipsis; max-width: 8em; padding-left: 1em; opacity: 0.6}
+.music-row .mr-dur {text-align: right; opacity: 0.8}
+.music-row[data-params^="image"], .music-row[data-params^="document"] {opacity: 0.4}
+
+/* the playing row: the played part fills the row from the left, faintly */
+.music-row.playing {
+  color: pink;
+  background: linear-gradient(to right, #ffc0cb1c calc(var(--pos, 0) * 100%), #ffc0cb07 calc(var(--pos, 0) * 100%))}
+.music-row.playing .mr-title {font-weight: bold}
+.music-row.paused {color: #ffc0cbaa}
+
+/* live bars at the end of the playing row */
+.mr-eq {display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 0.95em; padding-right: 0.2em}
+.mr-eq i {width: 3px; height: 100%; background: pink; border-radius: 1px; transform-origin: bottom; transform: scaleY(0.15); transition: transform 0.06s linear}
+.music-row.paused .mr-eq i {opacity: 0.5}
+
+/* sound panel */
+#soundPanel {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(50mm + 0.4em);
+  z-index: 3000;
+  width: 46em;
+  max-width: 96vw;
+  box-sizing: border-box;
+  padding: 0.4em 1em 0.3em;
+  font-size: 0.8em;
+  color: var(--fg);
+  background: var(--bg-b);
+  border-radius: 1em;
+  user-select: none}
+#soundPanel a {cursor: pointer; padding: 0 0.6em; border-radius: 1em; transition: 0.3s}
+#soundPanel a:hover {color: pink}
+#soundPanel a.on {color: pink; border-bottom: 0.1px solid pink}
+.sp-top {display: flex; align-items: center; justify-content: space-between; font-weight: bold; margin-bottom: 0.3em}
+#spOn {color: pink; min-width: 2.2em; text-align: center; border: 0.1px solid #ffc0cb55}
+#soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
+#soundPanel.off .sp-sliders, #soundPanel.off .sp-eq, #soundPanel.off .sp-preset {opacity: 0.4}
+#soundPanel.eq-open #spEqToggle {color: pink}
+.sp-sliders {display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.1em 1.4em}
+.sp-sliders label {display: grid; grid-template-columns: 6.5em 1fr 2em; align-items: center}
+.sp-sliders span {text-align: right; opacity: 0.7}
+.sp-eq {display: none; grid-template-columns: repeat(10, 1fr) 3em; gap: 0.5em; align-items: end; margin-top: 0.4em; text-align: center}
+#soundPanel.eq-open .sp-eq {display: grid}
+.sp-eq label {display: flex; flex-direction: column; align-items: center; font-size: 0.9em}
+#soundPanel .sp-eq input[type=range] {writing-mode: vertical-lr; direction: rtl; width: 1.1em; height: 3.2em}
+.sp-eq span {opacity: 0.7; font-size: 0.9em}
+#soundPanel input[type=range] {accent-color: pink; height: 0.9em; margin: 0; min-width: 0; opacity: 0.8}
+#soundPanel input[type=range]:hover {opacity: 1}
