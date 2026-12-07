@@ -874,8 +874,9 @@ function getStart(id) {
     return
   }
   if (longClick && longClick != 2 && !title.matches(':hover')) return
+  const picked = start != defStart // a point chosen on the seekbar or a zoomed thumb beats the saved position
   start = defaultStart(start)
-  const saved = loadResume(mediaSrc() || (thumb && thumb.src))
+  const saved = picked ? 0 : loadResume(mediaSrc() || (thumb && thumb.src))
   if (saved) start = saved
   if (!playing && !longClick && overMedia && !dur) return 1 // show image or text files
   if (myPlayer.currentTime > dur - 0.5) myPlayer.load() // restart media
