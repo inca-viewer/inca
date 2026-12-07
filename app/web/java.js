@@ -805,30 +805,12 @@ function mediaSrc(i) {
   return (e && e.dataset.src) || (v && v.src) || ''
 }
 
-function loadResume(src) {
+function saveResume(src, t) {
+  // each page remembers its last media and time, for the background right-click resume
+  if (!src || !folder) return
+  t = +t > 0 && !(dur && t >= dur - 0.5) ? +(+t).toFixed(1) : 0
   try {
-    return +JSON.parse(localStorage.getItem('incaPos') || '{}')[src] || 0
-  } catch (e) {
-    return 0
-  }
-}
-
-function saveResume(src, t, d) {
-  // a saved position wins over the usual default start; at or past the end is forgotten
-  if (!src) return
-  t = +t
-  if (d == null) d = dur
-  try {
-    const map = JSON.parse(localStorage.getItem('incaPos') || '{}')
-    if (!(t > 0) || (d && t >= d - 0.5)) delete map[src]
-    else {
-      delete map[src]
-      map[src] = +t.toFixed(1)
-      const keys = Object.keys(map)
-      while (keys.length > 400) delete map[keys.shift()]
-    }
-    localStorage.setItem('incaPos', JSON.stringify(map))
-    if (folder) localStorage.setItem('incaLast:' + folder, JSON.stringify({ src, t: map[src] || 0 }))
+    localStorage.setItem('incaLast:' + folder, JSON.stringify({ src, t }))
   } catch (e) {}
 }
 
@@ -874,10 +856,7 @@ function getStart(id) {
     return
   }
   if (longClick && longClick != 2 && !title.matches(':hover')) return
-  const picked = start != defStart // a point chosen on the seekbar or a zoomed thumb beats the saved position
   start = defaultStart(start)
-  const saved = picked ? 0 : loadResume(mediaSrc() || (thumb && thumb.src))
-  if (saved) start = saved
   if (!playing && !longClick && overMedia && !dur) return 1 // show image or text files
   if (myPlayer.currentTime > dur - 0.5) myPlayer.load() // restart media
   if (!longClick && (thumbSheet || (sheets && !playing && overMedia && type == 'video')) && id != 'myPic') {
@@ -914,7 +893,7 @@ function Play() {
   document.querySelector('.current')?.classList.remove('current')
   entry.classList.add('current')
   if (playlist.match('/inca/music/') && !thumbSheet) {
-    if (lastClick != 3 && !loadResume(mediaSrc() || thumb.src)) start = 0
+    if (lastClick != 3) start = 0
     myPlayer.muted = 0
   }
   if (type == 'audio' && !captions) myPlayer.style.borderBottom = '1px solid pink'
