@@ -71,7 +71,7 @@
   white-space: nowrap;
   justify-content: center;
   align-items: center;
-  gap: 1.04em;
+  gap: 0.25em;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -119,7 +119,7 @@
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
 #soundPanel .sp-eqw {
   font-size: 0.85em;
-  padding-inline: 1.2em;	/* EQ pills wider (Chrome: ~25-27px at 0.45em -> ~39-42px) */
+  padding-inline: 1.65em;	/* EQ pills wide (Chrome: ~49-52px) */
   /* bipolar fill: empty at 0 dB, grows left for cut and right for boost, inside the pill */
   background: linear-gradient(to right,
     transparent calc(50% - var(--cut, 0) * 0.5%),
