@@ -68,8 +68,7 @@
 
   initialize()				; overlays, settings, clock, volume
   if WinExist("ahk_exe chrome.exe")
-    WinActivate, ahk_exe chrome.exe
-  else WinActivate, ahk_group Browsers
+    WinActivate, ahk_exe chrome.exe	; leftover Firefox must not come to the front
   GetBrowser()					; incaTab detection
   NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " compiled=" . A_IsCompiled . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
   WinGetTitle, helperTitle, A
@@ -362,7 +361,7 @@
     StringReplace, htm, htm, \,/, All
     run, %htm%
     sleep 200
-    WinActivate, ahk_group Browsers
+    WinActivate, ahk_exe chrome.exe
     }
 
 
@@ -492,11 +491,11 @@
     }
 
 
-  OpenInca()								; show an open Inca tab, else open the start page in the default browser
+  OpenInca()								; show an open Inca tab in Chrome, else open the start page
     {
     Global
     SetTitleMatchMode, 2
-    if WinExist("Inca - ahk_group Browsers")
+    if WinExist("Inca - ahk_exe chrome.exe")
       WinActivate
     else Run, %server%
     }
@@ -549,9 +548,9 @@
     Gui, background:Show, x0 y0 w%A_ScreenWidth% h%h% NA
     WinSet, Transparent, 0
     WinSet, ExStyle, +0x20
-    WinSet, Bottom							; keep the black mask behind the browser Node already opened
-    IfWinExist, ahk_group Browsers
-      WinActivate, ahk_group Browsers
+    WinSet, Bottom							; keep the black mask behind the browser; Node may not have opened Chrome yet
+    IfWinExist, ahk_exe chrome.exe
+      WinActivate, ahk_exe chrome.exe
     gui, vol: +lastfound -Caption +ToolWindow +AlwaysOnTop -DPIScale
     gui, vol: color, ffb6c1
     Gui Status:+lastfound +AlwaysOnTop -Caption +ToolWindow
@@ -742,10 +741,10 @@
     AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
     Gui, background:+LastFound
     Gui, background:Color, Black
-    if (incaTab && !fullscreen && !WinActive("ahk_group Browsers") && !maskFixed && WinExist("ahk_group Browsers"))
+    if (incaTab && !fullscreen && !WinActive("ahk_exe chrome.exe") && !maskFixed && WinExist("ahk_exe chrome.exe"))
       {
       maskFixed := 1
-      WinActivate, ahk_group Browsers			; startup: browser opened by Node is not foreground yet
+      WinActivate, ahk_exe chrome.exe			; startup: Chrome opened by Node is not foreground yet
       }
     if (incaTab && !fullscreen)
       {
