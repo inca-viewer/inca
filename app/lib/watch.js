@@ -349,4 +349,4 @@ function init() {
     start().catch(e => log('error', (e && e.stack) || e)); // async tree walk; must not block listen
 }
 
-module.exports = { init, start, stop, _running: () => running };
+module.exports = { init, start, stop, ignored, IGNORE, _running: () => running };

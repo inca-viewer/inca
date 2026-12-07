@@ -197,6 +197,9 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 .sw:hover {color: pink}
 #setup a.reset {margin-left: .3em; font-size: .75em; color: var(--fg-80); cursor: pointer}
 #setup a.reset:hover {color: pink}
+#ixBar {display: none; height: 3px; margin-top: .35em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
+#ixBar.on {display: block}
+#ixBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -280,6 +283,20 @@ $('default').addEventListener('click', () => {
   document.querySelector('[name=awake]').checked = DEF.AudioAwake === '1';
   paint();
 });
+let ixTimer, ixOn = false;
+async function ixPoll() {						// Index all: show the server's scan, every second while it runs
+  clearTimeout(ixTimer);
+  let s; try { s = await (await fetch('/setup/index')).json(); } catch (e) { return; }
+  const n = x => x.toLocaleString();
+  ixOn = s.running;
+  $('ixBtn').textContent = s.stopping ? 'Stopping' : s.running ? 'Stop' : 'Index all';
+  $('ixBar').classList.toggle('on', s.running && s.total > 0);
+  $('ixBar').firstChild.style.width = (s.total ? 100 * s.done / s.total : 0) + '%';
+  $('ixMsg').textContent = s.running ? (s.total ? n(s.done) + ' of ' + n(s.total) + ', ' + n(s.made) + ' made, now: ' + s.current : s.current + ' ...') : s.ran ? (s.stop ? 'Stopped: ' : 'Done: ') + n(s.made) + ' made' : '';
+  if (s.running) ixTimer = setTimeout(ixPoll, 1000);
+}
+$('ixBtn').addEventListener('click', async e => { e.preventDefault(); await fetch('/setup/index' + (ixOn ? '?stop' : ''), { method: 'POST' }); ixPoll(); });
+ixPoll();
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -336,7 +353,7 @@ function page(v, errors) {
         area(
             'media',
             'Media folders',
-            'One full path per line, e.g. D:\\Media. Used for search and indexing.',
+            'One full path per line, e.g. D:\\Media. Used for search and indexing. <a class="reset" id="ixBtn" title="make any missing duration, poster and thumbsheet">Index all</a> <span id="ixMsg"></span><i id="ixBar"><b></b></i>',
             2,
             v.media,
             ' autofocus'
@@ -465,6 +482,19 @@ function safeReturn(u, req) {
     }
 }
 
+// GET /setup/index: the Index all scan status as json. POST starts it, POST ?stop stops it after the current files.
+function indexAll(req, res) {
+    const ia = require('./indexall');
+    const ok = local(req);
+    if (ok && req.method === 'POST') {
+        if (req.url.endsWith('?stop')) ia.stop();
+        else ia.start();
+    }
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(ok ? JSON.stringify(ia.status()) : '{}');
+    return true;
+}
+
 // -> true when /setup was answered here
 // POST /setup/fontsize, body = px: the zoom icon's held-button wheel in java.js sets just the FontSize token.
 function fontSize(req, res) {
@@ -496,6 +526,7 @@ function fontSize(req, res) {
 
 function route(req, res, nav) {
     if (req.url === '/setup/fontsize') return fontSize(req, res);
+    if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
     const send = (code, body, h) => {
         res.writeHead(
