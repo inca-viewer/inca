@@ -205,13 +205,13 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #setupBar #myBack {padding-left: 0; font-size: 1.15em}
 #setupBar .lbl {color: pink; padding: 0 .35em}
 #setupBar .sp {flex: 1}
-#setupBar #cancel {color: var(--fg-b0)}
+#setupBar #cancel, #setupBar #default {color: var(--fg-b0)}
 #setupBar #save {color: pink}
 `;
 
 const SCRIPT = `
 ${theme.PURE}
-const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)};
+const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)}, DEF = ${JSON.stringify(DEF)};
 document.addEventListener('pointerdown', e => {					// the helper searches on a long click over text; don't do that in text fields
   const f = e.target.closest && e.target.closest('input,textarea'); if (!f) return;
   f.style.cursor = 'default';
@@ -263,6 +263,23 @@ $('fs').addEventListener('change', applyFs);
 $('fs').addEventListener('blur', applyFs);
 $('reset').addEventListener('click', () => { $('hue').value = D.BgHue; $('tint').value = D.BgTint; $('fs').value = D.FontSize; paint(); });
 $('resetFg').addEventListener('click', () => { $('fghue').value = D.FgHue; $('fgtint').value = D.FgTint; paint(); });
+$('default').addEventListener('click', () => {
+  if (!confirm('Reset the look and options to their defaults? Folders and search terms are not changed.')) return;
+  $('fs').value = DEF.FontSize;
+  $('hue').value = DEF.BgHue;
+  $('tint').value = DEF.BgTint;
+  $('fghue').value = DEF.FgHue;
+  $('fgtint').value = DEF.FgTint;
+  document.querySelector('[name=sb]').value = DEF['Status Bar'];
+  document.querySelector('[name=amb]').value = DEF.Ambiance;
+  document.querySelector('[name=osk]').checked = DEF.osk === '1';
+  document.querySelector('[name=wheel]').checked = DEF.WheelDir === '1';
+  document.querySelector('[name=auto]').checked = DEF.AutoIndex === '1';
+  document.querySelector('[name=snap]').checked = DEF.EdgeAlign === '1';
+  document.querySelector('[name=npback]').checked = DEF.NotepadBack === '1';
+  document.querySelector('[name=awake]').checked = DEF.AudioAwake === '1';
+  paint();
+});
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -364,7 +381,7 @@ function page(v, errors) {
         '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back, Audio awake and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
-        '<a id="cancel">' +
+        '<a id="default">Default</a><a id="cancel">' +
         (first ? 'Skip (defaults)' : 'Cancel') +
         '</a><a id="save">' +
         (first ? 'Start' : 'Save') +

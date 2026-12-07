@@ -475,7 +475,10 @@ async function clickEvent(e) {
     inca('Move', overMedia)
     return
   }
-  if (longClick && !gesture && playing && !captions && !overMedia) myPlayer.currentTime = longClick == 1 ? defStart : 0
+  if (longClick && !gesture && playing && !captions && (id == 'myPlayer' || e.target.closest?.('#myPlayerWrap'))) {
+    myPlayer.currentTime = defaultStart(defStart)
+    return
+  }
   if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) {
     if (id === 'myMp4' && myMp4.classList.contains('done')) return
     Ffmpeg(id)
@@ -794,6 +797,12 @@ async function clickEvent(e) {
   if (lastClick) Play()
 }
 
+function defaultStart(t) {
+  // the start getStart uses for a fresh play: clips under 200s start at 0, except playlists and favourites
+  if (dur < 200 && t < defStart + 2 && !playlist && !favicon.textContent.includes('\u2764')) return 0
+  return t
+}
+
 function getStart(id) {
   if (lastClick == 3) {
     if (!playing && !overMedia) {
@@ -823,7 +832,7 @@ function getStart(id) {
     return
   }
   if (longClick && longClick != 2 && !title.matches(':hover')) return
-  if (dur < 200 && start < defStart + 2 && !playlist && !favicon.textContent.includes('\u2764')) start = 0
+  start = defaultStart(start)
   if (!playing && !longClick && overMedia && !dur) return 1 // show image or text files
   if (myPlayer.currentTime > dur - 0.5) myPlayer.load() // restart media
   if (!longClick && (thumbSheet || (sheets && !playing && overMedia && type == 'video')) && id != 'myPic') {
@@ -1971,11 +1980,11 @@ function toast(message, ms) {
     toastHide(el)
     return
   }
-  const fresh = el.style.opacity !== '1' || toast._fading // a popup that wasn't showing starts 2.5x big and shrinks to normal
+  const fresh = el.style.opacity !== '1' || toast._fading // a popup that wasn't showing starts 2x big and shrinks to normal
   toast._fading = 0
   popPlace(box)
   el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
-  if (fresh) el.style.transform = 'scale(2.5)'
+  if (fresh) el.style.transform = 'scale(2)'
   void el.offsetWidth
   el.textContent = toastClip(message)
   el.style.opacity = '1'

@@ -265,11 +265,6 @@ const music = (() => {
     if (!r) return
     const j = +r.id.slice(5)
     if (index != j) Param(j)
-    document.getElementById('thumb' + j).style.opacity = 1
-  })
-  myView.addEventListener('mouseout', e => {
-    const r = e.target.closest('.music-row')
-    if (r && !r.contains(e.relatedTarget)) document.getElementById('thumb' + r.id.slice(5)).style.opacity = 0
   })
 
   // the plain wheel over the zoom icon zooms thumbs, and there are none here (a held button still sets the text size)

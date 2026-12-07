@@ -20,6 +20,21 @@
   cursor: default;
   transition: color 0.3s}
 .music-row:hover {background-color: var(--bg-e)}
+.music-row .mr-thumb {			/* hover preview: just above the row, far left, smallest thumb size (VIEW_MIN = 8em) */
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 2px);
+  z-index: 2;
+  display: none;
+  max-width: 8em;
+  max-height: 8em;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.5em}
+.music-row:hover .mr-thumb {display: block}
+.music-row .mr-thumb[src=""] {display: none !important}
 .music-row .mr-hide {display: none}
 .music-row .mr-num {opacity: 0.6}
 .music-row .mr-title {overflow: hidden; text-overflow: ellipsis; font-size: 1.1em}
@@ -82,13 +97,13 @@
   border-radius: 1em;
   text-align: center;
   color: var(--fg);
-  border: 0.1px solid #ffc0cb33;
+  border: 0.1px solid #ffc0cb26;
   box-sizing: border-box;
   overflow: hidden;
   transition: 0.3s;
   flex-shrink: 0}
 #soundPanel a:hover {color: pink; transition: 0.2s}
-#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb33} /* beats #myMenu a.on border: 0 */
+#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb26} /* beats #myMenu a.on border: 0 */
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
 #soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault, #soundPanel.off #spPlay {opacity: 0.4}
 #spCustom.flash {animation: spFlash 0.45s ease}
@@ -104,6 +119,7 @@
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
 #soundPanel .sp-eqw {
   font-size: 0.85em;
+  padding-inline: 0.8em;	/* 25% wider than the 0.45em pill (Chrome: ~25-27px -> ~31-35px) */
   /* bipolar fill: empty at 0 dB, grows left for cut and right for boost, inside the pill */
   background: linear-gradient(to right,
     transparent calc(50% - var(--cut, 0) * 0.5%),

@@ -842,6 +842,7 @@ function mediaList(state, j, input, start, fold) {
     const media_s = String(media).split("'").join('&apos;');
     if (!Number(size)) size = 0; // "0.0" counts as zero
     src = '"' + SERVER + src + '"';
+    const posterSrc = poster ? SERVER + poster : '';
     poster = 'poster = "' + SERVER + poster + '"';
     data = '"' + SERVER + data + '"';
     const favj = existsLocal(path.join(DATA, 'json', media + '.json')) ? 'fj' : '';
@@ -873,6 +874,7 @@ function mediaList(state, j, input, start, fold) {
         vars.fold_t = fo ? escHtml(fold) : '';
         vars.durM = dur ? durT : '';
         vars.m3uStart = m3uStart;
+        vars.posterSrc = posterSrc ? '"' + posterSrc + '"' : '""';
     }
     const tpl = state._music ? T.MUSIC_ROW : truthy(state.listView) ? T.ROW : T.GRID;
     state.mediaList = (state.mediaList || '') + fillTemplate(tpl, vars);

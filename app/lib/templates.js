@@ -46,7 +46,6 @@ const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" da
 
 <div id="myNav" class="context">
   <div class="menu main">
-    <a id="myInca">&#9881;&#xFE0E;</a>
     <a id="mySelect">Select</a>
     <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
     <a id="myDelete">Delete</a>
@@ -122,6 +121,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" da
     <a id='myPause2' style='width: 1em; color: red'></a>
     <a id='myMute2' style='width: 1em; color: red'></a>
     <a id='myPitch2' style='width: 1em; color: red'></a>
+    <a id='myInca'>&#9881;&#xFE0E;</a>
     <a id='myHelp'>?</a>
   </div></div></div>
 
@@ -165,7 +165,7 @@ const GRID = `<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%
 // One track in the music view (music.js). Only the number, title, folder and length show; the hidden part keeps the
 // ids java.js's Param() reads (thumb, vid, title, favicon, cues), so the context menu still knows the hovered track.
 const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-m3u-start='%m3uStart%' data-src=%src%>
- <span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
+ <img class='mr-thumb' src=%posterSrc% alt="" draggable="false"><span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
  %media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
  <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-eq'></span></div>
 `;
