@@ -1,7 +1,8 @@
 // First-run / settings page, served by Node at /setup (works on any OS).
 // Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
-// Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed
-// on save). Every other key and token (Fol, Search, Fav, Music, anything else, even old Mute/Pause) is left as it is, via iniWrite.
+// Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack,
+// FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed on save). Every other key and token (Fol, Search, Fav, Music, anything
+// else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
 const { toLocal, ensureSettings, SETTINGS, SETTINGS_LEGACY, INCA } = require('./paths');
 const R = require('./render');
@@ -13,6 +14,8 @@ const DEF = {
     osk: '1',
     WheelDir: '1',
     AutoIndex: '1',
+    EdgeAlign: '1',
+    NotepadBack: '1',
     FontSize: '16',
     BgHue: '40',
     BgTint: '4',
@@ -89,7 +92,7 @@ function folder(raw) {
     return null;
 }
 
-// fields: media, fol (one path per line), terms (one per line), sb, amb, osk, wheel, auto (checkbox present = on), skip. -> { ok } | { errors }
+// fields: media, fol (one path per line), terms (one per line), sb, amb, osk, wheel, auto, snap, npback (checkbox present = on), skip. -> { ok } | { errors }
 function apply(f) {
     const fo = require('./fileops');
     if (!fo.iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
@@ -129,6 +132,8 @@ function apply(f) {
         vals.osk = f.osk ? '1' : '0';
         vals.WheelDir = f.wheel ? '1' : '0';
         vals.AutoIndex = f.auto ? '1' : '0';
+        vals.EdgeAlign = f.snap ? '1' : '0';
+        vals.NotepadBack = f.npback ? '1' : '0';
         if (errors.length) return { errors };
     } else if (fresh) Object.assign(vals, DEF);
     const w = (k, v) => fo.iniWrite('Settings', k, v);
@@ -351,7 +356,9 @@ function page(v, errors) {
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
         tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.') +
         tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.') +
-        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
+        tog('snap', 'EdgeAlign', 'Edge align', 'Snap a nearly full-height browser to the screen edges.') +
+        tog('npback', 'NotepadBack', 'Notepad back button', 'Back button saves and closes Notepad.') +
+        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
         '<a id="cancel">' +
@@ -406,7 +413,9 @@ function view(fields) {
         for (const [k, n] of [
             ['osk', 'osk'],
             ['WheelDir', 'wheel'],
-            ['AutoIndex', 'auto']
+            ['AutoIndex', 'auto'],
+            ['EdgeAlign', 'snap'],
+            ['NotepadBack', 'npback']
         ])
             vals[k] = fields[n] ? '1' : '0';
     }

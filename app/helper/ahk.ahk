@@ -136,7 +136,11 @@
     IfWinExist, ahk_class OSKMainClass
       WinClose, ahk_class OSKMainClass		; close onscreen keyboard
     else if WinActive("ahk_class Notepad")
-      Send, {Esc}^s^{F4}
+      {
+      if Setting("NotepadBack")
+        Send, {Esc}^s^{F4}
+      else send, {XButton1}
+      }
     else if incaTab
       send, {F24}				; close java media player
     else send, {XButton1}
@@ -535,6 +539,19 @@
         return StrSplit(A_LoopField, "/").2
     }
 
+
+  DwmPad(hwnd)							; invisible left/right DWM border, so WinMove width stays stable
+    {
+    WinGetPos, x,, w,, ahk_id %hwnd%
+    VarSetCapacity(rect, 16, 0)
+    if DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 9, "Ptr", &rect, "UInt", 16)
+      return Round(7 * A_ScreenDPI / 96)			; DWMWA_EXTENDED_FRAME_BOUNDS unavailable: 7px at 96 DPI
+    padL := NumGet(rect, 0, "Int") - x
+    padR := x + w - NumGet(rect, 8, "Int")
+    pad := padL > padR ? padL : padR
+    return pad < 0 ? 0 : pad
+    }
+
   Initialize()
     {
     Global
@@ -726,16 +743,23 @@
     if (w == A_ScreenWidth)
       fullscreen := 1
     else fullscreen := 0
-    if (Setting("Ambiance"))
+    if (Setting("EdgeAlign"))
       {
       y := A_ScreenHeight+16
       z := A_ScreenWidth-600
       if (!GetKeyState("LButton", "P"))
         IfWinActive, ahk_group Browsers
-          if (h <= A_ScreenHeight - 4 && h >= A_ScreenHeight - 120)
-            WinMove, ahk_group Browsers,, %wx%, -2, %w%, %y%
+          {
+          WinGet, hwnd, ID, A
+          pad := DwmPad(hwnd)
+          tx := -pad
+          tw := A_ScreenWidth + 2 * pad
+          if ((h <= A_ScreenHeight - 4 && h >= A_ScreenHeight - 120) || (wy == -2 && h == y))
+            if (wx != tx || wy != -2 || w != tw || h != y)
+              WinMove, ahk_id %hwnd%,, %tx%, -2, %tw%, %y%
+          }
       IfWinActive, Notepad
-        if (wx != 622)
+        if (wx != 622 || wy != -2 || w != z || h != y)
           WinMove, ahk_class Notepad,, 622, -2, %z%, %y%
       }
     AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
