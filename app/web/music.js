@@ -1,13 +1,16 @@
-// Music view: a plain track list that plays inline, and a sound processor (Web Audio) in a ribbon above the icons.
-// Loaded only on music pages (render.js isMusicPage: a playlist or folder in <inca>\music\, not a search).
+// Music view: a track list that plays inline, and a sound processor (Web Audio) in a ribbon above the icons.
+// Loaded on music pages (render.js isMusicPage: a folder in <inca>\music\, not a search), in list and thumbs.
+// List (body.music-page): the track rows play through a dedicated <audio>. Thumbs (body.music-thumbs): the
+// same ribbon and FX chain attach to java.js's myPlayer. Thumb hover previews stay muted and are not hooked.
 // java.js still runs the ribbons, the panel, lazy loading, the right-click menu and the view cycle.
-// Left clicks on a track row stop here. Middle click is left to java.js so it can cycle list/thumbs/sheets.
+// Left clicks on a list row stop here. Middle click is left to java.js so it can cycle list/thumbs/sheets.
 
 const music = (() => {
+  const isList = document.body.classList.contains('music-page')
   const audio = new Audio()
   audio.preload = 'auto'
-  let row = null // the playing (or paused) row
-  let ctx = null // AudioContext, made on the first play (needs a user click)
+  let row = null // the playing (or paused) row (list view)
+  let ctx = null // AudioContext, made on the first play or ribbon use (needs a user click)
   let fx = null // the sound chain nodes
   let raf = 0
   let wantNext = 0 // waiting for lazy-loaded rows to continue the list
@@ -79,6 +82,19 @@ const music = (() => {
   }
 
   function toggle() {
+    if (!isList) {
+      // thumbs: pause / resume java.js's player; leave Play() itself to java.js
+      if (typeof playing === 'undefined' || !playing) return
+      if (myPlayer.paused) {
+        userPlay = syncPlay = 1
+        myPlayer.play().catch(() => {})
+      } else {
+        userPlay = syncPlay = 0
+        myPlayer.pause()
+      }
+      paintPlay()
+      return
+    }
     if (!row) return play(next(null))
     if (audio.paused) audio.play().catch(() => {})
     else audio.pause()
@@ -212,9 +228,9 @@ const music = (() => {
     frame()
   }
 
-  // ---------- clicks and keys ----------
+  // ---------- clicks and keys (list view only; thumbs keeps java.js's player) ----------
 
-  myView.addEventListener('mousedown', e => {
+  if (isList) myView.addEventListener('mousedown', e => {
     const r = e.target.closest('.music-row')
     if (!r || e.button != 0) return // right click: java.js context menu; middle click: java.js cycles list/thumbs/sheets
     e.stopPropagation() // java.js never sees a left click on a row
@@ -228,13 +244,13 @@ const music = (() => {
     if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
     animate()
   })
-  myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button == 0 && e.stopPropagation())
+  myView.addEventListener('mouseup', e => isList && e.target.closest('.music-row') && e.button == 0 && e.stopPropagation())
 
   // click on the page background (not a row, not the ribbons/menus) toggles play/pause
   document.addEventListener(
     'mousedown',
     e => {
-      if (e.button != 0) return
+      if (!isList || e.button != 0) return
       if (e.target.closest('.music-row, #soundPanel, #myMenu, #myNav, input, textarea, select, a')) return
       if (!['myContent', 'myView', 'myBody'].includes(e.target.id) && e.target !== document.documentElement) return
       e.stopPropagation()
@@ -258,20 +274,22 @@ const music = (() => {
   })
 
   // the plain wheel over the zoom icon zooms thumbs, and there are none here (a held button still sets the text size)
-  myThumbs.addEventListener(
-    'wheel',
-    e => {
-      if (mouseDown) return
-      e.stopPropagation()
-      e.preventDefault()
-    },
-    { passive: false }
-  )
+  if (isList)
+    myThumbs.addEventListener(
+      'wheel',
+      e => {
+        if (mouseDown) return
+        e.stopPropagation()
+        e.preventDefault()
+      },
+      { passive: false }
+    )
 
   let swallowF23 = 0
   document.addEventListener(
     'keydown',
     e => {
+      if (!isList) return
       const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
       if (e.key == 'F22' && myNav.style.display) {
         // a second right click with the menu open would start java.js's player on the last media: just close the menu
@@ -300,7 +318,7 @@ const music = (() => {
     if (!('mediaSession' in navigator)) return
     navigator.mediaSession.metadata = new MediaMetadata({ title: nameOf(row), artist: folder, album: 'Inca' })
   }
-  if ('mediaSession' in navigator) {
+  if (isList && 'mediaSession' in navigator) {
     const ms = navigator.mediaSession
     const on = (action, fn) => {
       try {
@@ -316,8 +334,8 @@ const music = (() => {
 
   // ---------- sound processor ----------
 
-  const EQ_HZ = [63, 160, 400, 1000, 2500, 6000, 15000] // 7 peaking bands; Bass stays a low shelf at 100 Hz
-  const EQ_LAB = ['63', '160', '400', '1k', '2.5k', '6k', '15k']
+  const EQ_HZ = [100, 220, 500, 1100, 2400, 5400, 12000] // log-even 100 Hz–12 kHz; Bass stays a low shelf at 100 Hz
+  const EQ_LAB = ['100', '220', '500', '1.1k', '2.4k', '5.4k', '12k']
   const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
   const LABELS = {
     clarity: 'Clarity',
@@ -329,6 +347,7 @@ const music = (() => {
   }
   const flat = () => EQ_HZ.map(() => 0)
   const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() }
+  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, width: 0, boost: 0, bass: 0, eq: flat() }
   const snap = () => {
     const o = { on: !!sound.on }
     for (const k of SLIDERS) o[k] = +sound[k] || 0
@@ -356,7 +375,7 @@ const music = (() => {
     ctx = new AudioContext()
     const g = (v = 1) => new GainNode(ctx, { gain: v })
     const filter = (type, frequency, Q = 1) => new BiquadFilterNode(ctx, { type, frequency, Q, gain: 0 })
-    fx = { src: ctx.createMediaElementSource(audio), analyser: new AnalyserNode(ctx, { fftSize: 1024 }) }
+    fx = { analyser: new AnalyserNode(ctx, { fftSize: 1024 }) }
     fx.analyser.smoothingTimeConstant = 0.7
 
     fx.trim = g(0.8) // input trim: headroom for the boosts below
@@ -367,7 +386,7 @@ const music = (() => {
     fx.sparkle = g(0)
     fx.sum1 = g()
     fx.bass = filter('lowshelf', 100)
-    fx.eq = EQ_HZ.map(f => filter('peaking', f, 1)) // slightly wider, the 7 bands sit ~1.3 octaves apart
+    fx.eq = EQ_HZ.map(f => filter('peaking', f, 1.2)) // ~1.15 octave spacing
     // width: mid/side. A forced-stereo gain first, so mono files come out on both sides at full level
     fx.stereo = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
     fx.split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
@@ -433,10 +452,42 @@ const music = (() => {
     return b
   }
 
+  // attach once per media element (createMediaElementSource can only be called once)
+  function mediaEl() {
+    return isList ? audio : typeof myPlayer !== 'undefined' ? myPlayer : null
+  }
+  function attachMedia() {
+    const el = mediaEl()
+    if (!ctx || !el) return
+    if (el.mediaElementSource) {
+      fx.src = el.mediaElementSource
+      return
+    }
+    try {
+      el.mediaElementSource = ctx.createMediaElementSource(el)
+      el.context = ctx // so pitch.js setupContext reuses this context and source
+      fx.src = el.mediaElementSource
+    } catch (err) {
+      if (el.mediaElementSource) fx.src = el.mediaElementSource
+    }
+  }
+
   // true bypass: the file goes straight to the output (A/B compare with the On button)
   function route() {
-    fx.src.disconnect()
-    fx.src.connect(sound.on ? fx.trim : fx.analyser)
+    if (!fx) return
+    attachMedia()
+    if (!fx.src) return
+    try {
+      fx.src.disconnect()
+    } catch (e) {}
+    const el = mediaEl()
+    if (el && el.jungle) {
+      try {
+        el.jungle.output.disconnect()
+      } catch (e) {}
+      fx.src.connect(el.jungle.input)
+      el.jungle.output.connect(sound.on ? fx.trim : fx.analyser)
+    } else fx.src.connect(sound.on ? fx.trim : fx.analyser)
   }
 
   function apply(now) {
@@ -465,7 +516,8 @@ const music = (() => {
   panel.className = 'ribbon'
   panel.innerHTML =
     "<div class='sp-side sp-left'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
-    "<a id='spCustom' title='Custom: click to recall, long click to save'>Custom</a></div>" +
+    "<a id='spCustom' title='Custom: click to recall, long click to save'>Custom</a>" +
+    "<a id='spDefault' title='Default: reset all sound controls to zero'>Default</a></div>" +
     "<a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-words'>" +
     SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
     EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('') +
@@ -480,7 +532,8 @@ const music = (() => {
   new ResizeObserver(fitBar).observe(panel)
 
   function paintPlay() {
-    const on = !!(row && !audio.paused)
+    const el = isList ? audio : typeof myPlayer !== 'undefined' ? myPlayer : null
+    const on = !!(el && !el.paused && (isList ? row : typeof playing !== 'undefined' && playing))
     spPlay.classList.toggle('is-playing', on)
     spPlay.textContent = ''
     spPlay.title = on ? 'Pause' : 'Play'
@@ -497,7 +550,9 @@ const music = (() => {
     })
     panel.querySelectorAll('.sp-word[data-eq]').forEach(el => {
       const x = Math.max(-12, Math.min(12, +sound.eq[el.dataset.eq] || 0))
-      el.style.setProperty('--lvl', (Math.abs(x) / 12) * 100) // empty at 0 dB, fill is the cut or boost
+      const amt = (Math.abs(x) / 12) * 100
+      el.style.setProperty('--cut', x < 0 ? amt : 0)
+      el.style.setProperty('--boost', x > 0 ? amt : 0)
       el.title = el.textContent + ' ' + (x > 0 ? '+' + x : x) + ' dB'
     })
     paintPlay()
@@ -513,7 +568,9 @@ const music = (() => {
       const keep = sound.custom
       Object.assign(sound, structuredClone(keep))
       sound.custom = keep
-      if (fx) route()
+      setupAudio()
+      if (ctx.state === 'suspended') ctx.resume()
+      route()
       apply()
       paint()
       save()
@@ -547,7 +604,16 @@ const music = (() => {
     if (a.id == 'spPlay') return toggle()
     if (a.id == 'spOn') {
       sound.on = !sound.on
-      if (fx) route()
+      setupAudio()
+      if (ctx.state === 'suspended') ctx.resume()
+      route()
+    } else if (a.id == 'spDefault') {
+      const keep = sound.custom
+      Object.assign(sound, { ...NULLS, eq: flat() })
+      sound.custom = keep // Default does not overwrite the Custom snapshot
+      setupAudio()
+      if (ctx.state === 'suspended') ctx.resume()
+      route()
     } else return
     apply()
     paint()
@@ -560,6 +626,8 @@ const music = (() => {
       if (!word) return
       e.preventDefault()
       e.stopPropagation()
+      setupAudio()
+      if (ctx.state === 'suspended') ctx.resume()
       // same accumulation as java.js wheelEvent: count delta, then one step once it passes delay
       wheel += Math.ceil(Math.abs(e.deltaY))
       if (wheel < delay) return
@@ -582,6 +650,8 @@ const music = (() => {
   panel.addEventListener('dblclick', e => {
     const word = e.target.closest('.sp-word')
     if (!word) return
+    setupAudio()
+    if (ctx.state === 'suspended') ctx.resume()
     if (word.dataset.eq != null) sound.eq[+word.dataset.eq] = 0
     else sound[word.dataset.k] = 0
     apply()
@@ -590,6 +660,32 @@ const music = (() => {
   })
   paint()
   fitBar()
+
+  // thumbs: shape myPlayer; reuse our source if pitch.js later calls setupContext
+  if (!isList) {
+    if (typeof setupContext === 'function') {
+      const _setupContext = setupContext
+      setupContext = function (input) {
+        if (input !== myPlayer) return _setupContext(input)
+        setupAudio()
+        if (ctx.state === 'suspended') ctx.resume()
+        if (!input.jungle && typeof Jungle === 'function') input.jungle = new Jungle(ctx)
+        if (input.jungle && typeof semiToneTranspose === 'function')
+          input.jungle.setPitchOffset(semiToneTranspose(pitch))
+        route()
+        apply(true)
+      }
+    }
+    myPlayer.addEventListener('play', () => {
+      setupAudio()
+      if (ctx.state === 'suspended') ctx.resume()
+      route()
+      apply()
+      paintPlay()
+    })
+    myPlayer.addEventListener('pause', paintPlay)
+    myPlayer.addEventListener('ended', paintPlay)
+  }
 
   // Speed on the icon ribbon writes defRate in updateCue; apply it to the track that is already playing
   const _updateCue = updateCue

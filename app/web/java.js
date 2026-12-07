@@ -2744,8 +2744,8 @@ function refreshDownloads() {
 
 function cycleView() {
   // list -> thumbs (sheets off) -> thumbs with sheets on -> list.
-  // View reloads the page, which resets the `sheets` var to 0; that is what we want:
-  // leaving list always lands on thumbs with sheets off, and leaving sheets always goes to list.
+  // list vs thumbs is remembered per folder in the cached page header (inca('View') toggles it).
+  // sheets is not: it always starts off after a reload, so a folder left on sheets reopens as thumbs.
   if (listView) viewClick()
   else if (!sheets) {
     sheets = 1

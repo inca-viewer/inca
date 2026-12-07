@@ -917,7 +917,8 @@ function renderPage(state, list) {
     if (!state.path) return { htm: '', mediaList: '', skipped: 'no-path' };
     if (!truthy(state.index)) state.index = 0;
     state.mediaList = '';
-    state._music = isMusicPage(state) && truthy(state.listView); // music list only; thumbs view is the normal page
+    state._music = isMusicPage(state) && truthy(state.listView); // music list rows only; thumbs is the normal page
+    state._musicUi = isMusicPage(state); // sound ribbon on list and thumbs of a music folder
     noIndex = '';
     const pathParts = String(state.path).split('\\').filter(Boolean);
     let heading = pathParts[pathParts.length - 1] || '';
@@ -1057,9 +1058,9 @@ function renderPage(state, list) {
         pdCur,
         pdTerm,
         mediaList: state.mediaList || '',
-        musicClass: state._music ? ' music-page' : '',
-        musicCss: state._music ? '<link rel="stylesheet" href="' + SERVER + INCA + '/music.css">\n' : '',
-        musicScript: state._music ? '<script src="' + SERVER + INCA + '/music.js"></script>\n' : ''
+        musicClass: state._music ? ' music-page' : state._musicUi ? ' music-thumbs' : '',
+        musicCss: state._musicUi ? '<link rel="stylesheet" href="' + SERVER + INCA + '/music.css">\n' : '',
+        musicScript: state._musicUi ? '<script src="' + SERVER + INCA + '/music.js"></script>\n' : ''
     };
     const header = fillTemplate(T.HEADER, vars).split('\\').join('/');
     const body = fillTemplate(T.BODY, vars).split('\\').join('/');
