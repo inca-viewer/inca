@@ -7,10 +7,32 @@ const { toLocal, ensureSettings, SETTINGS, SETTINGS_LEGACY, INCA } = require('./
 const R = require('./render');
 const theme = require('./theme');
 
-const DEF = { 'Status Bar': '2', Ambiance: '0', osk: '1', WheelDir: '1', AutoIndex: '1', FontSize: '16', BgHue: '40', BgTint: '4', FgHue: '23', FgTint: '51' };
+const DEF = {
+    'Status Bar': '2',
+    Ambiance: '0',
+    osk: '1',
+    WheelDir: '1',
+    AutoIndex: '1',
+    FontSize: '16',
+    BgHue: '40',
+    BgTint: '4',
+    FgHue: '23',
+    FgTint: '51'
+};
 const OWN = Object.keys(DEF);
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const has = f => { try { return fs.existsSync(f); } catch (e) { return false; } };
+const esc = s =>
+    String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+const has = f => {
+    try {
+        return fs.existsSync(f);
+    } catch (e) {
+        return false;
+    }
+};
 
 function needsSetup() {
     ensureSettings();
@@ -18,31 +40,52 @@ function needsSetup() {
     return /(^|\|)firstRun\/1(\||$)/i.test(R.loadSettings().config || '');
 }
 
-function current(s) {						// token values now, else the defaults
+function current(s) {
+    // token values now, else the defaults
     const map = {};
-    for (const t of String(s.config || '').split('|')) { const i = t.indexOf('/'); if (i > 0) map[t.slice(0, i).toLowerCase()] = t.slice(i + 1); }
+    for (const t of String(s.config || '').split('|')) {
+        const i = t.indexOf('/');
+        if (i > 0) map[t.slice(0, i).toLowerCase()] = t.slice(i + 1);
+    }
     const vals = {};
     for (const k of OWN) vals[k] = map[k.toLowerCase()] ?? DEF[k];
     return vals;
 }
 
-function mergeConfig(config, vals) {				// replace our tokens in place, keep the rest in order, drop firstRun, add what is missing
-    const seen = new Set(), out = [];
-    for (const t of String(config || '').split('|').filter(x => x !== '')) {
+function mergeConfig(config, vals) {
+    // replace our tokens in place, keep the rest in order, drop firstRun, add what is missing
+    const seen = new Set(),
+        out = [];
+    for (const t of String(config || '')
+        .split('|')
+        .filter(x => x !== '')) {
         const k = t.split('/')[0];
         if (/^firstRun$/i.test(k)) continue;
         const own = OWN.find(o => o.toLowerCase() === k.toLowerCase());
-        if (!own) { out.push(t); continue; }
-        if (!seen.has(own)) { seen.add(own); out.push(own + '/' + vals[own]); }
+        if (!own) {
+            out.push(t);
+            continue;
+        }
+        if (!seen.has(own)) {
+            seen.add(own);
+            out.push(own + '/' + vals[own]);
+        }
     }
     for (const o of OWN) if (!seen.has(o)) out.push(o + '/' + vals[o]);
     return out.join('|');
 }
 
-function folder(raw) {						// typed path -> 'D:\Media' (no trailing \), or null when it is not an existing folder
-    let p = String(raw || '').trim().replace(/^"(.*)"$/, '$1').replace(/\//g, '\\').replace(/\\+$/, '');
-    if (/^[a-z]:$/i.test(p)) p += '\\';				// drive root keeps its separator
-    try { if (p && fs.statSync(toLocal(p + '\\')).isDirectory()) return p.replace(/\\$/, ''); } catch (e) {}
+function folder(raw) {
+    // typed path -> 'D:\Media' (no trailing \), or null when it is not an existing folder
+    let p = String(raw || '')
+        .trim()
+        .replace(/^"(.*)"$/, '$1')
+        .replace(/\//g, '\\')
+        .replace(/\\+$/, '');
+    if (/^[a-z]:$/i.test(p)) p += '\\'; // drive root keeps its separator
+    try {
+        if (p && fs.statSync(toLocal(p + '\\')).isDirectory()) return p.replace(/\\$/, '');
+    } catch (e) {}
     return null;
 }
 
@@ -51,32 +94,63 @@ function apply(f) {
     const fo = require('./fileops');
     if (!fo.iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
     const fresh = !has(ensureSettings());
-    const s = R.loadSettings(), vals = current(s), errors = [];
-    let list = null, favs = null;
+    const s = R.loadSettings(),
+        vals = current(s),
+        errors = [];
+    let list = null,
+        favs = null;
     if (!f.skip) {
-        const paths = raw => { const out = []; for (const line of String(raw || '').split(/\r?\n/)) {
-            if (!line.trim()) continue;
-            const p = folder(line);
-            if (p === null) errors.push('Folder not found: ' + line.trim());
-            else if (!out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p);
-        } return out; };
+        const paths = raw => {
+            const out = [];
+            for (const line of String(raw || '').split(/\r?\n/)) {
+                if (!line.trim()) continue;
+                const p = folder(line);
+                if (p === null) errors.push('Folder not found: ' + line.trim());
+                else if (!out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p);
+            }
+            return out;
+        };
         list = paths(f.media);
         if (!list.length && !errors.length) errors.push('Enter at least one media folder.');
         favs = paths(f.fol);
-        const num = (v, max, name) => { const n = String(v ?? '').trim(); if (/^\d+$/.test(n) && +n <= max) return String(+n); errors.push(name + ' must be a number from 0 to ' + max + '.'); return vals[name]; };
+        const num = (v, max, name) => {
+            const n = String(v ?? '').trim();
+            if (/^\d+$/.test(n) && +n <= max) return String(+n);
+            errors.push(name + ' must be a number from 0 to ' + max + '.');
+            return vals[name];
+        };
         vals['Status Bar'] = num(f.sb, 100, 'Status Bar');
         vals.Ambiance = num(f.amb, 999, 'Ambiance');
-        vals.FontSize = String(theme.clamp('FontSize', f.fs)); vals.BgHue = String(theme.clamp('BgHue', f.hue)); vals.BgTint = String(theme.clamp('BgTint', f.tint));
-        vals.FgHue = String(theme.clamp('FgHue', f.fghue)); vals.FgTint = String(theme.clamp('FgTint', f.fgtint));
-        vals.osk = f.osk ? '1' : '0'; vals.WheelDir = f.wheel ? '1' : '0'; vals.AutoIndex = f.auto ? '1' : '0';
+        vals.FontSize = String(theme.clamp('FontSize', f.fs));
+        vals.BgHue = String(theme.clamp('BgHue', f.hue));
+        vals.BgTint = String(theme.clamp('BgTint', f.tint));
+        vals.FgHue = String(theme.clamp('FgHue', f.fghue));
+        vals.FgTint = String(theme.clamp('FgTint', f.fgtint));
+        vals.osk = f.osk ? '1' : '0';
+        vals.WheelDir = f.wheel ? '1' : '0';
+        vals.AutoIndex = f.auto ? '1' : '0';
         if (errors.length) return { errors };
     } else if (fresh) Object.assign(vals, DEF);
     const w = (k, v) => fo.iniWrite('Settings', k, v);
     w('config', mergeConfig(s.config, vals));
-    if (list) { const t = []; for (const x of String(f.terms || '').split(/\r?\n/)) { const y = x.replace(/\|/g, '').trim(); if (y && !t.some(z => z.toLowerCase() === y.toLowerCase())) t.push(y); } w('Search', t.join('|')); }
-    if (list) { const v = list.map(x => x + '\\').join('|'); w('searchFolders', v); w('indexFolders', v); w('Fol', favs.map(x => x + '\\').join('|')); }
-    else if (fresh) { w('searchFolders', ''); w('indexFolders', ''); }
-    if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, '');	// a missing key would read as "ERROR" in the helper
+    if (list) {
+        const t = [];
+        for (const x of String(f.terms || '').split(/\r?\n/)) {
+            const y = x.replace(/\|/g, '').trim();
+            if (y && !t.some(z => z.toLowerCase() === y.toLowerCase())) t.push(y);
+        }
+        w('Search', t.join('|'));
+    }
+    if (list) {
+        const v = list.map(x => x + '\\').join('|');
+        w('searchFolders', v);
+        w('indexFolders', v);
+        w('Fol', favs.map(x => x + '\\').join('|'));
+    } else if (fresh) {
+        w('searchFolders', '');
+        w('indexFolders', '');
+    }
+    if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, ''); // a missing key would read as "ERROR" in the helper
     return { ok: true };
 }
 
@@ -208,91 +282,204 @@ paint();
 `;
 
 function page(v, errors) {
-    const chk = k => (v.vals[k] && v.vals[k] !== '0') ? ' checked' : '';
+    const chk = k => (v.vals[k] && v.vals[k] !== '0' ? ' checked' : '');
     const css = ('/' + INCA.replace(/\\/g, '/').replace(/^\//, '') + '/css.css').replace(/ /g, '%20');
-    const area = (name, label, hint, rows, val, extra) => `<label class="f"><span>${label}</span><textarea name="${name}" rows="${rows}" spellcheck="false"${extra || ''}>${esc(val)}</textarea><small>${hint}</small></label>`;
-    const cell = (label, input, hint) => `<div class="cell"><span class="l">${label}</span>${input}<small>${hint}</small></div>`;
-    const tog = (name, key, label, hint) => `<div class="cell"><label class="toggle"><input type="checkbox" name="${name}" value="1"${chk(key)}><i></i>${label}</label><small>${hint}</small></div>`;
+    const area = (name, label, hint, rows, val, extra) =>
+        `<label class="f"><span>${label}</span><textarea name="${name}" rows="${rows}" spellcheck="false"${extra || ''}>${esc(val)}</textarea><small>${hint}</small></label>`;
+    const cell = (label, input, hint) =>
+        `<div class="cell"><span class="l">${label}</span>${input}<small>${hint}</small></div>`;
+    const tog = (name, key, label, hint) =>
+        `<div class="cell"><label class="toggle"><input type="checkbox" name="${name}" value="1"${chk(key)}><i></i>${label}</label><small>${hint}</small></div>`;
     const first = v.first;
-    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">'
-        + '<link rel="stylesheet" href="' + css + '"><style>' + STYLE + '</style></head>'
-        + '<body id="myBody" class="myBody setup" onload="myBody.style.opacity=1">'
-        + '<form id="f" method="post" action="/setup" autocomplete="off"' + (first ? ' data-first="1"' : '') + '><input type="hidden" name="skip" id="skip" value="1" disabled><input type="hidden" name="return" id="return" value="">'
-        + '<div id="setup"><h1>Inca settings</h1><p class="lead">' + (first ? 'Welcome. Tell Inca where your media is. Everything else can wait, and can be changed here any time.' : 'Change what you like, then Save. Other lines in settings.ini are left alone.') + '</p>'
-        + (errors || []).map(e => '<div class="err">' + esc(e) + '</div>').join('')
-        + '<h2>Folders</h2><div class="cols">'
-        + area('media', 'Media folders', 'One full path per line, e.g. D:\\Media. Used for search and indexing.', 2, v.media, ' autofocus')
-        + area('fol', 'Favorite folders', 'Optional. Opened often, one per line.', 2, v.fol)
-        + area('terms', 'Search terms', 'Optional. Searched often, one per line.', 2, v.terms) + '</div>'
-        + '<h2>Look and options</h2><div id="grid">'
-        + cell('Font size', `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`, 'Whole page text. 16 is normal.')
-        + cell('Background', `<span class="sw" id="hueBox" title="wheel: colour"><b id="hueSw"></b><em id="hueN" style="font-style:normal"></em></span><span class="sw" id="tintBox" title="wheel: strength"><b id="tintSw"></b><em id="tintN" style="font-style:normal"></em></span><a class="reset" id="reset">reset</a>`
-            + `<input type="hidden" id="hue" name="hue" value="${esc(v.vals.BgHue)}"><input type="hidden" id="tint" name="tint" value="${esc(v.vals.BgTint)}">`, 'Wheel over the colour, then over the strength.')
-        + cell('Text colour', `<span class="sw" id="fgHueBox" title="wheel: colour"><b id="fgHueSw"></b><em id="fgHueN" style="font-style:normal"></em></span><span class="sw" id="fgTintBox" title="wheel: strength"><b id="fgTintSw"></b><em id="fgTintN" style="font-style:normal"></em></span><a class="reset" id="resetFg">reset</a>`
-            + `<input type="hidden" id="fghue" name="fghue" value="${esc(v.vals.FgHue)}"><input type="hidden" id="fgtint" name="fgtint" value="${esc(v.vals.FgTint)}">`, 'Wheel over the colour, then over the strength.')
-        + cell('Status bar', `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`, 'Clock and volume position, % from left.')
-        + cell('Ambiance', `<input type="number" name="amb" min="0" max="999" value="${esc(v.vals.Ambiance)}">`, 'Darkens the desktop. 0 = off.')
-        + tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.')
-        + tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.')
-        + tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.')
-        + '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>'
-        + '</form>'
-        + '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>'
-        + '<a id="cancel">' + (first ? 'Skip (defaults)' : 'Cancel') + '</a><a id="save">' + (first ? 'Start' : 'Save') + '</a></div>'
-        + '<script>' + SCRIPT + '</script></body></html>';
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<link rel="stylesheet" href="' +
+        css +
+        '"><style>' +
+        STYLE +
+        '</style></head>' +
+        '<body id="myBody" class="myBody setup" onload="myBody.style.opacity=1">' +
+        '<form id="f" method="post" action="/setup" autocomplete="off"' +
+        (first ? ' data-first="1"' : '') +
+        '><input type="hidden" name="skip" id="skip" value="1" disabled><input type="hidden" name="return" id="return" value="">' +
+        '<div id="setup"><h1>Inca settings</h1><p class="lead">' +
+        (first
+            ? 'Welcome. Tell Inca where your media is. Everything else can wait, and can be changed here any time.'
+            : 'Change what you like, then Save. Other lines in settings.ini are left alone.') +
+        '</p>' +
+        (errors || []).map(e => '<div class="err">' + esc(e) + '</div>').join('') +
+        '<h2>Folders</h2><div class="cols">' +
+        area(
+            'media',
+            'Media folders',
+            'One full path per line, e.g. D:\\Media. Used for search and indexing.',
+            2,
+            v.media,
+            ' autofocus'
+        ) +
+        area('fol', 'Favorite folders', 'Optional. Opened often, one per line.', 2, v.fol) +
+        area('terms', 'Search terms', 'Optional. Searched often, one per line.', 2, v.terms) +
+        '</div>' +
+        '<h2>Look and options</h2><div id="grid">' +
+        cell(
+            'Font size',
+            `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`,
+            'Whole page text. 16 is normal.'
+        ) +
+        cell(
+            'Background',
+            `<span class="sw" id="hueBox" title="wheel: colour"><b id="hueSw"></b><em id="hueN" style="font-style:normal"></em></span><span class="sw" id="tintBox" title="wheel: strength"><b id="tintSw"></b><em id="tintN" style="font-style:normal"></em></span><a class="reset" id="reset">reset</a>` +
+                `<input type="hidden" id="hue" name="hue" value="${esc(v.vals.BgHue)}"><input type="hidden" id="tint" name="tint" value="${esc(v.vals.BgTint)}">`,
+            'Wheel over the colour, then over the strength.'
+        ) +
+        cell(
+            'Text colour',
+            `<span class="sw" id="fgHueBox" title="wheel: colour"><b id="fgHueSw"></b><em id="fgHueN" style="font-style:normal"></em></span><span class="sw" id="fgTintBox" title="wheel: strength"><b id="fgTintSw"></b><em id="fgTintN" style="font-style:normal"></em></span><a class="reset" id="resetFg">reset</a>` +
+                `<input type="hidden" id="fghue" name="fghue" value="${esc(v.vals.FgHue)}"><input type="hidden" id="fgtint" name="fgtint" value="${esc(v.vals.FgTint)}">`,
+            'Wheel over the colour, then over the strength.'
+        ) +
+        cell(
+            'Status bar',
+            `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`,
+            'Clock and volume position, % from left.'
+        ) +
+        cell(
+            'Ambiance',
+            `<input type="number" name="amb" min="0" max="999" value="${esc(v.vals.Ambiance)}">`,
+            'Darkens the desktop. 0 = off.'
+        ) +
+        tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
+        tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.') +
+        tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.') +
+        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
+        '</form>' +
+        '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
+        '<a id="cancel">' +
+        (first ? 'Skip (defaults)' : 'Cancel') +
+        '</a><a id="save">' +
+        (first ? 'Start' : 'Save') +
+        '</a></div>' +
+        '<script>' +
+        SCRIPT +
+        '</script></body></html>'
+    );
 }
 
 function view(fields) {
-    const s = R.loadSettings(), vals = current(s), first = !has(SETTINGS) || /(^|\|)firstRun\/1(\||$)/i.test(s.config || '');
-    const parts = [];							// every folder from both lines, search first, so saving never drops one
+    const s = R.loadSettings(),
+        vals = current(s),
+        first = !has(SETTINGS) || /(^|\|)firstRun\/1(\||$)/i.test(s.config || '');
+    const parts = []; // every folder from both lines, search first, so saving never drops one
     for (const x of (String(s.searchFolders || '') + '|' + String(s.indexFolders || '')).split('|')) {
         const y = x.trim().replace(/\\+$/, '');
         if (y && !parts.some(z => z.toLowerCase() === y.toLowerCase())) parts.push(y);
     }
-    const lines = x => String(x || '').split('|').map(y => y.trim().replace(/\\+$/, '')).filter(Boolean).join('\n');
-    const fol = String(s.fol || '').split('|').slice(2).join('|');	// loadSettings puts Pictures and Downloads in front; only the ini's own Fol is edited here
-    const v = { vals, first, media: parts.join('\n'), fol: lines(fol), terms: String(s.search || '').split('|').filter(Boolean).join('\n') };
-    if (fields) { Object.assign(v, { media: fields.media || '', fol: fields.fol || '', terms: fields.terms || '' });
-        vals.FontSize = String(theme.clamp('FontSize', fields.fs)); vals.BgHue = String(theme.clamp('BgHue', fields.hue)); vals.BgTint = String(theme.clamp('BgTint', fields.tint));
-        vals.FgHue = String(theme.clamp('FgHue', fields.fghue)); vals.FgTint = String(theme.clamp('FgTint', fields.fgtint));
-        vals['Status Bar'] = fields.sb ?? vals['Status Bar']; vals.Ambiance = fields.amb ?? vals.Ambiance;
-        for (const [k, n] of [['osk', 'osk'], ['WheelDir', 'wheel'], ['AutoIndex', 'auto']]) vals[k] = fields[n] ? '1' : '0'; }
+    const lines = x =>
+        String(x || '')
+            .split('|')
+            .map(y => y.trim().replace(/\\+$/, ''))
+            .filter(Boolean)
+            .join('\n');
+    const fol = String(s.fol || '')
+        .split('|')
+        .slice(2)
+        .join('|'); // loadSettings puts Pictures and Downloads in front; only the ini's own Fol is edited here
+    const v = {
+        vals,
+        first,
+        media: parts.join('\n'),
+        fol: lines(fol),
+        terms: String(s.search || '')
+            .split('|')
+            .filter(Boolean)
+            .join('\n')
+    };
+    if (fields) {
+        Object.assign(v, { media: fields.media || '', fol: fields.fol || '', terms: fields.terms || '' });
+        vals.FontSize = String(theme.clamp('FontSize', fields.fs));
+        vals.BgHue = String(theme.clamp('BgHue', fields.hue));
+        vals.BgTint = String(theme.clamp('BgTint', fields.tint));
+        vals.FgHue = String(theme.clamp('FgHue', fields.fghue));
+        vals.FgTint = String(theme.clamp('FgTint', fields.fgtint));
+        vals['Status Bar'] = fields.sb ?? vals['Status Bar'];
+        vals.Ambiance = fields.amb ?? vals.Ambiance;
+        for (const [k, n] of [
+            ['osk', 'osk'],
+            ['WheelDir', 'wheel'],
+            ['AutoIndex', 'auto']
+        ])
+            vals[k] = fields[n] ? '1' : '0';
+    }
     return v;
 }
 
-const local = req => /^(localhost|127\.0\.0\.1)$/i.test(String(req.headers.host || '').replace(/:\d+$/, ''))
-    && (!req.headers.origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.origin));	// no cross-site writes
+const local = req =>
+    /^(localhost|127\.0\.0\.1)$/i.test(String(req.headers.host || '').replace(/:\d+$/, '')) &&
+    (!req.headers.origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.origin)); // no cross-site writes
 
-function safeReturn(u, req) {					// same host only, never /setup (no open redirect)
+function safeReturn(u, req) {
+    // same host only, never /setup (no open redirect)
     try {
         const host = String(req.headers.host || 'localhost');
         const x = new URL(String(u || ''), 'http://' + host);
         if (x.host !== host) return '';
         if (/^\/setup(\/|\?|$)/.test(x.pathname)) return '';
         return x.pathname + x.search + x.hash;
-    } catch (e) { return ''; }
+    } catch (e) {
+        return '';
+    }
 }
 
 // -> true when /setup was answered here
 function route(req, res, nav) {
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
-    const send = (code, body, h) => { res.writeHead(code, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, h)); res.end(body); };
-    if (!local(req)) { send(403, 'off'); return true; }
-    if (req.method === 'GET') { send(200, page(view())); return true; }
-    if (req.method !== 'POST') { send(405, 'no'); return true; }
+    const send = (code, body, h) => {
+        res.writeHead(
+            code,
+            Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, h)
+        );
+        res.end(body);
+    };
+    if (!local(req)) {
+        send(403, 'off');
+        return true;
+    }
+    if (req.method === 'GET') {
+        send(200, page(view()));
+        return true;
+    }
+    if (req.method !== 'POST') {
+        send(405, 'no');
+        return true;
+    }
     let body = '';
     req.setEncoding('utf8');
-    req.on('data', c => { body += c; if (body.length > 16384) req.destroy(); });
+    req.on('data', c => {
+        body += c;
+        if (body.length > 16384) req.destroy();
+    });
     req.on('end', async () => {
         const f = Object.fromEntries(new URLSearchParams(body));
         const r = apply(f);
-        if (!r.ok) { send(400, page(view(f), r.errors)); return; }
+        if (!r.ok) {
+            send(400, page(view(f), r.errors));
+            return;
+        }
         const back = safeReturn(f.return, req);
-        if (back) { send(303, '', { Location: back }); return; }
+        if (back) {
+            send(303, '', { Location: back });
+            return;
+        }
         let st = null;
-        try { st = await require('./host').ensureStart(nav); } catch (e) {}
+        try {
+            st = await require('./host').ensureStart(nav);
+        } catch (e) {}
         if (st) send(303, '', { Location: st.path });
-        else send(200, '<!DOCTYPE html><meta charset="utf-8"><body style="background:#0a0804;color:pink;font:16px sans-serif;padding:2em">Saved. Open Inca again.</body>');
+        else
+            send(
+                200,
+                '<!DOCTYPE html><meta charset="utf-8"><body style="background:#0a0804;color:pink;font:16px sans-serif;padding:2em">Saved. Open Inca again.</body>'
+            );
     });
     return true;
 }

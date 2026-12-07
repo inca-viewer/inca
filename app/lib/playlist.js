@@ -12,23 +12,42 @@ const { asWin, toLocal } = require('./paths');
 
 function decode(buf) {
     if (!buf || !buf.length) return '';
-    if (buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.slice(3).toString('utf8');
-    if (buf[0] === 0xFF && buf[1] === 0xFE) return buf.slice(2).toString('utf16le');
-    if (buf[0] === 0xFE && buf[1] === 0xFF) { const b = Buffer.from(buf.slice(2, buf.length - (buf.length % 2))); return b.swap16().toString('utf16le'); }
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) {}
-    try { return new TextDecoder('windows-1252').decode(buf); } catch (e) { return buf.toString('latin1'); }
+    if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.slice(3).toString('utf8');
+    if (buf[0] === 0xff && buf[1] === 0xfe) return buf.slice(2).toString('utf16le');
+    if (buf[0] === 0xfe && buf[1] === 0xff) {
+        const b = Buffer.from(buf.slice(2, buf.length - (buf.length % 2)));
+        return b.swap16().toString('utf16le');
+    }
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    } catch (e) {}
+    try {
+        return new TextDecoder('windows-1252').decode(buf);
+    } catch (e) {
+        return buf.toString('latin1');
+    }
 }
-const isUtf8 = buf => { if (buf[0] === 0xFF || buf[0] === 0xFE) return false; try { new TextDecoder('utf-8', { fatal: true }).decode(buf); return true; } catch (e) { return false; } };
+const isUtf8 = buf => {
+    if (buf[0] === 0xff || buf[0] === 0xfe) return false;
+    try {
+        new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        return true;
+    } catch (e) {
+        return false;
+    }
+};
 
 function fixPath(p, dir) {
     p = p.trim();
     if (/^file:/i.test(p)) {
-        p = p.slice(5);							// file:///C:/a -> C:/a, file://server/share -> \\server\share
+        p = p.slice(5); // file:///C:/a -> C:/a, file://server/share -> \\server\share
         if (/^\/\/localhost\//i.test(p)) p = p.slice(11);
         else if (!/^\/\/[^/]/.test(p)) p = p.replace(/^\/\/(?=\/)/, '');
         if (/^\/[a-z]:/i.test(p)) p = p.slice(1);
-        try { p = decodeURIComponent(p); } catch (e) {}
-    } else if (/^[a-z][a-z0-9+.-]+:\/\//i.test(p)) return p;			// http:// and the like: leave alone
+        try {
+            p = decodeURIComponent(p);
+        } catch (e) {}
+    } else if (/^[a-z][a-z0-9+.-]+:\/\//i.test(p)) return p; // http:// and the like: leave alone
     p = asWin(p);
     if (!/^[a-z]:\\|^\\/i.test(p) && dir) p = path.win32.normalize(asWin(dir) + '\\' + p);
     return p;
@@ -38,7 +57,9 @@ function fixPath(p, dir) {
 function parse(text, dir) {
     const out = [];
     let start = '';
-    for (const raw of String(text || '').replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)) {
+    for (const raw of String(text || '')
+        .replace(/^\uFEFF/, '')
+        .split(/\r\n|\n|\r/)) {
         const line = raw.trim();
         if (!line) continue;
         if (line[0] === '#') {
@@ -54,25 +75,38 @@ function parse(text, dir) {
 
 function read(file) {
     let buf;
-    try { buf = fs.readFileSync(toLocal(file)); } catch (e) { return []; }
+    try {
+        buf = fs.readFileSync(toLocal(file));
+    } catch (e) {
+        return [];
+    }
     return parse(decode(buf), path.win32.dirname(asWin(file)));
 }
 
 const hasStart = s => s !== undefined && s !== null && String(s).trim() !== '' && Number(s) !== 0;
-const lines = entries => entries.map(e => (hasStart(e.start) ? '#EXTVLCOPT:start-time=' + String(e.start).trim() + '\r\n' : '') + e.path + '\r\n').join('');
+const lines = entries =>
+    entries
+        .map(
+            e => (hasStart(e.start) ? '#EXTVLCOPT:start-time=' + String(e.start).trim() + '\r\n' : '') + e.path + '\r\n'
+        )
+        .join('');
 const format = entries => '#EXTM3U\r\n' + lines(entries);
 
-function write(file, entries) { return writeTextAtomic(toLocal(file), format(entries)); }
+function write(file, entries) {
+    return writeTextAtomic(toLocal(file), format(entries));
+}
 
 // add entries at the end. A file that is not UTF-8 (someone's UTF-16 list) is rewritten as UTF-8 first.
 function append(file, entries) {
     if (!Array.isArray(entries)) entries = [entries];
     let buf = null;
-    try { buf = fs.readFileSync(toLocal(file)); } catch (e) {}
-    const empty = !buf || !buf.length || (buf.length === 3 && buf[0] === 0xEF);
+    try {
+        buf = fs.readFileSync(toLocal(file));
+    } catch (e) {}
+    const empty = !buf || !buf.length || (buf.length === 3 && buf[0] === 0xef);
     if (empty) return appendText(toLocal(file), format(entries));
     if (!isUtf8(buf)) return write(file, read(file).concat(entries));
-    const nl = buf[buf.length - 1] === 0x0A ? '' : '\r\n';
+    const nl = buf[buf.length - 1] === 0x0a ? '' : '\r\n';
     return appendText(toLocal(file), nl + lines(entries));
 }
 

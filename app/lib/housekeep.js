@@ -18,11 +18,21 @@ async function clearTemp() {
     const dir = path.join(DATA, 'temp');
     let n = 0;
     let names = [];
-    try { names = await fsp.readdir(dir); } catch (e) { return 0; }
+    try {
+        names = await fsp.readdir(dir);
+    } catch (e) {
+        return 0;
+    }
     for (let i = 0; i < names.length; i++) {
         const f = path.join(dir, names[i]);
-        if (/\.txt$/i.test(names[i]) && fs.existsSync(path.join(DATA, 'html', names[i].slice(0, -4) + '.htm'))) continue;	// list of a page that still exists: an open browser tab (or its restored copy) numbers its thumbs from it
-        try { if ((await fsp.stat(f)).isFile()) { await fsp.unlink(f); n++; } } catch (e) {}	// open (chatterbox.log) = skipped
+        if (/\.txt$/i.test(names[i]) && fs.existsSync(path.join(DATA, 'html', names[i].slice(0, -4) + '.htm')))
+            continue; // list of a page that still exists: an open browser tab (or its restored copy) numbers its thumbs from it
+        try {
+            if ((await fsp.stat(f)).isFile()) {
+                await fsp.unlink(f);
+                n++;
+            }
+        } catch (e) {} // open (chatterbox.log) = skipped
         if ((i & 15) === 15) await yieldTick();
     }
     return n;
@@ -37,11 +47,18 @@ async function trimHistory() {
     const keep = [];
     for (let i = 0; i < list.length; i++) {
         if (i + 1 >= count) {
-            try { await fsp.access(toLocal(list[i].path)); keep.push(list[i]); } catch (e) {}
+            try {
+                await fsp.access(toLocal(list[i].path));
+                keep.push(list[i]);
+            } catch (e) {}
         }
         if ((i & 15) === 15) await yieldTick();
     }
-    try { if (!PL.write(P.history, keep)) return -1; } catch (e) { return -1; }
+    try {
+        if (!PL.write(P.history, keep)) return -1;
+    } catch (e) {
+        return -1;
+    }
     return list.length - keep.length;
 }
 
@@ -51,15 +68,29 @@ async function pruneHtm(now) {
     const dir = path.join(DATA, 'html');
     let n = 0;
     let names = [];
-    try { names = await fsp.readdir(dir); } catch (e) { return 0; }
+    try {
+        names = await fsp.readdir(dir);
+    } catch (e) {
+        return 0;
+    }
     for (let i = 0; i < names.length; i++) {
         const name = names[i];
         if (!/\.htm$/i.test(name)) continue;
         const f = path.join(dir, name);
-        let st; try { st = await fsp.stat(f); } catch (e) { continue; }
+        let st;
+        try {
+            st = await fsp.stat(f);
+        } catch (e) {
+            continue;
+        }
         if (!st.isFile()) continue;
         const days = Math.floor((now - st.mtimeMs) / DAY);
-        if (!includesCI(known, name.slice(0, -4)) && days > 30) { try { await fsp.unlink(f); n++; } catch (e) {} }
+        if (!includesCI(known, name.slice(0, -4)) && days > 30) {
+            try {
+                await fsp.unlink(f);
+                n++;
+            } catch (e) {}
+        }
         if ((i & 15) === 15) await yieldTick();
     }
     return n;

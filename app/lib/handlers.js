@@ -16,10 +16,10 @@ const ffmpeg = require('./ffmpeg');
 const queue = require('./queue');
 const media = require('./media');
 
-const OUT = text => BOM + text;				// replies start with a UTF-8 BOM
+const OUT = text => BOM + text; // replies start with a UTF-8 BOM
 const toast = msg => OUT('toast|' + msg);
 
-const { toLocal } = require('./paths');			// backslash paths -> real paths (old cache\ names -> data\)
+const { toLocal } = require('./paths'); // backslash paths -> real paths (old cache\ names -> data\)
 
 // Caption json paths: drop the server prefix, then / -> \  (no \inca rewrite, unlike addHistory)
 function editedSrcPath(m1) {
@@ -47,10 +47,20 @@ function binLater(file) {
     binList.push(file);
     if (binTimer) return;
     binTimer = setTimeout(() => {
-        const list = binList; binList = []; binTimer = null;
-        recycleMany(list).catch(() => {}).finally(() => {
-            for (const f of list) { if (!fs.existsSync(f)) { try { fs.rmdirSync(path.dirname(f)); } catch (e) {} } }
-        });
+        const list = binList;
+        binList = [];
+        binTimer = null;
+        recycleMany(list)
+            .catch(() => {})
+            .finally(() => {
+                for (const f of list) {
+                    if (!fs.existsSync(f)) {
+                        try {
+                            fs.rmdirSync(path.dirname(f));
+                        } catch (e) {}
+                    }
+                }
+            });
     }, 100);
     if (binTimer.unref) binTimer.unref();
 }
@@ -59,33 +69,47 @@ function binLater(file) {
 // The previous version is copied aside first and goes to the Recycle Bin after the reply (never the new file).
 function writeOnce(file, text) {
     const body = Buffer.from(BOM + String(text).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (e) { return e.code || e.message || 'write failed'; }
-    for (let tries = 1; ; tries++) {				// Windows: retry briefly if something has the file open
-        try { fs.writeFileSync(file, body); return ''; }
-        catch (e) {
-            if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return e.code || e.message || 'write failed';
+    try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+    } catch (e) {
+        return e.code || e.message || 'write failed';
+    }
+    for (let tries = 1; ; tries++) {
+        // Windows: retry briefly if something has the file open
+        try {
+            fs.writeFileSync(file, body);
+            return '';
+        } catch (e) {
+            if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code))
+                return e.code || e.message || 'write failed';
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
         }
     }
 }
-function saveKeepingOld(file, text) {			// returns '' or an error text
+function saveKeepingOld(file, text) {
+    // returns '' or an error text
     let prev = '';
     if (fs.existsSync(file)) {
-        const dir = path.join(DATA, 'temp', 'prev-' + Date.now() + '-' + (backupSeq++));
-        try { fs.mkdirSync(dir, { recursive: true }); prev = path.join(dir, path.basename(file)); fs.copyFileSync(file, prev); }
-        catch (e) { prev = ''; }
+        const dir = path.join(DATA, 'temp', 'prev-' + Date.now() + '-' + backupSeq++);
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            prev = path.join(dir, path.basename(file));
+            fs.copyFileSync(file, prev);
+        } catch (e) {
+            prev = '';
+        }
     }
     const err = writeOnce(file, text);
-    if (!err && prev) binLater(prev);			// the copy; on failure the old copy just stays
+    if (!err && prev) binLater(prev); // the copy; on failure the old copy just stays
     return err;
 }
-const pruneChains = new Map();				// one speech prune at a time per media
+const pruneChains = new Map(); // one speech prune at a time per media
 function pruneSpeechLater(media, jsonFile) {
     const run = async () => {
         try {
             const speechDir = P.speech(media);
             if (!fs.existsSync(jsonFile) || !fs.existsSync(speechDir)) return;
-            const txt = readText(jsonFile);			// read now (not at save time): a newer save may have added a voice
+            const txt = readText(jsonFile); // read now (not at save time): a newer save may have added a voice
             const used = {};
             for (const raw of txt.split('\n')) {
                 const line = raw.replace(/\r$/, '');
@@ -105,40 +129,73 @@ function pruneSpeechLater(media, jsonFile) {
             if (unused.length) await recycleMany(unused);
             for (const name of fs.readdirSync(speechDir, { withFileTypes: true })) {
                 if (!name.isDirectory()) continue;
-                try { fs.rmdirSync(path.join(speechDir, name.name)); } catch (e) {}	// only empty ones
+                try {
+                    fs.rmdirSync(path.join(speechDir, name.name));
+                } catch (e) {} // only empty ones
             }
         } catch (e) {}
     };
     const next = (pruneChains.get(media) || Promise.resolve()).then(run);
     pruneChains.set(media, next);
-    next.finally(() => { if (pruneChains.get(media) === next) pruneChains.delete(media); });
+    next.finally(() => {
+        if (pruneChains.get(media) === next) pruneChains.delete(media);
+    });
 }
 
-function round1(n) {						// one decimal, kept as text: 24.0
+function round1(n) {
+    // one decimal, kept as text: 24.0
     return Math.round((Number(n) + Number.EPSILON) * 10) / 10;
 }
 
 const TRACE_FILE = path.join(LOGS, 'node-trace.log');
-function saveTrace(what, info) {				// every Edited leaves its exact target path and byte count in node-trace.log
+function saveTrace(what, info) {
+    // every Edited leaves its exact target path and byte count in node-trace.log
     try {
-        const d = new Date(), z = (n, w) => String(n).padStart(w || 2, '0');
-        const st = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3);
+        const d = new Date(),
+            z = (n, w) => String(n).padStart(w || 2, '0');
+        const st =
+            d.getFullYear() +
+            '-' +
+            z(d.getMonth() + 1) +
+            '-' +
+            z(d.getDate()) +
+            ' ' +
+            z(d.getHours()) +
+            ':' +
+            z(d.getMinutes()) +
+            ':' +
+            z(d.getSeconds()) +
+            '.' +
+            z(d.getMilliseconds(), 3);
         fs.appendFileSync(TRACE_FILE, st + '\tnode\t' + what + '\t0ms\t' + JSON.stringify(info) + '\r\n');
     } catch (e) {}
 }
-function diskBytes(f) { try { return fs.statSync(f).size; } catch (e) { return -1; } }
+function diskBytes(f) {
+    try {
+        return fs.statSync(f).size;
+    } catch (e) {
+        return -1;
+    }
+}
 
-function srtTime(sec) {					// seconds -> HH:MM:SS,mmm
+function srtTime(sec) {
+    // seconds -> HH:MM:SS,mmm
     let n = Number(sec);
     if (!isFinite(n) || n < 0) n = 0;
     const ms = Math.round(n * 1000);
     const pad = (v, w) => String(v).padStart(w, '0');
-    return pad(Math.floor(ms / 3600000), 2) + ':'
-        + pad(Math.floor((ms % 3600000) / 60000), 2) + ':'
-        + pad(Math.floor((ms % 60000) / 1000), 2) + ','
-        + pad(ms % 1000, 3);
+    return (
+        pad(Math.floor(ms / 3600000), 2) +
+        ':' +
+        pad(Math.floor((ms % 3600000) / 60000), 2) +
+        ':' +
+        pad(Math.floor((ms % 60000) / 1000), 2) +
+        ',' +
+        pad(ms % 1000, 3)
+    );
 }
-function srtFromBlocks(blocks) {				// standard srt; last cue lasts 3s; a 1s gap if the next start is not later
+function srtFromBlocks(blocks) {
+    // standard srt; last cue lasts 3s; a 1s gap if the next start is not later
     let out = '';
     for (let i = 0; i < blocks.length; i++) {
         const start = Number(blocks[i].startTime);
@@ -149,18 +206,19 @@ function srtFromBlocks(blocks) {				// standard srt; last cue lasts 3s; a 1s gap
             if (isFinite(n)) end = n;
         }
         if (end <= s) end = s + 1;
-        out += (i + 1) + '\n' + srtTime(s) + ' --> ' + srtTime(end) + '\n' + String(blocks[i].text).trim() + '\n\n';
+        out += i + 1 + '\n' + srtTime(s) + ' --> ' + srtTime(end) + '\n' + String(blocks[i].text).trim() + '\n\n';
     }
     return out;
 }
-function textsFromJson(json, parsed) {			// caption text in block order; JSON.parse when the body is valid JSON
+function textsFromJson(json, parsed) {
+    // caption text in block order; JSON.parse when the body is valid JSON
     if (parsed && Array.isArray(parsed.blocks)) return parsed.blocks.map(b => String(b.text ?? ''));
     const texts = [];
-    const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g;	// non-greedy, across lines
+    const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g; // non-greedy, across lines
     let match;
     while ((match = reText.exec(json))) {
-        let text = match[1].replace(/\\\\/g, '\\');	// first unescape backslashes
-        text = text.replace(/\\n/g, '\n');		// JSON \n → real newline
+        let text = match[1].replace(/\\\\/g, '\\'); // first unescape backslashes
+        text = text.replace(/\\n/g, '\n'); // JSON \n → real newline
         text = text.replace(/\\r/g, '\r');
         texts.push(text);
     }
@@ -168,16 +226,18 @@ function textsFromJson(json, parsed) {			// caption text in block order; JSON.pa
 }
 
 const handlers = {
-
     // names of cache\voices\*.mp3, in folder order
     async getVoices() {
         let names = [];
         try {
-            names = fs.readdirSync(P.voices, { withFileTypes: true })
+            names = fs
+                .readdirSync(P.voices, { withFileTypes: true })
                 .filter(d => d.isFile() && /\.mp3$/i.test(d.name))
                 .map(d => d.name.slice(0, -4))
                 .filter(n => n !== '');
-        } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        } catch (e) {
+            if (e.code !== 'ENOENT') throw e;
+        }
         return OUT('voices|' + names.join('|'));
     },
 
@@ -198,7 +258,8 @@ const handlers = {
     async History(msg) {
         const sel = firstSelected(msg.selected);
         let src = '';
-        if (msg.selected) {						// Messages(): if selected getMedia(...)
+        if (msg.selected) {
+            // Messages(): if selected getMedia(...)
             const m = getMedia(msg.folder, sel);
             if (m === undefined) return toast('page out of date - open the folder again');
             src = m ? m.src : '';
@@ -224,33 +285,42 @@ const handlers = {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return toast('page out of date - open the folder again');
         if (!isNumeric(msg.address) && msg.address !== '') return toast('page out of date - open the folder again');
-        const vals = msg.value.split(',');				// StringSplit, vals, value, `,
+        const vals = msg.value.split(','); // StringSplit, vals, value, `,
         const v = i => vals[i - 1] ?? '';
-        const cue = (toNumber(msg.address) ?? 0).toFixed(2);		// Format("{:.2f}", address)
-        const n1 = toNumber(v(1)), n2 = toNumber(v(2));
-        if (n1 !== null && n2 !== null && n1 + n2 > 4) return '';	// guard: no write, no reply
+        const cue = (toNumber(msg.address) ?? 0).toFixed(2); // Format("{:.2f}", address)
+        const n1 = toNumber(v(1)),
+            n2 = toNumber(v(2));
+        if (n1 !== null && n2 !== null && n1 + n2 > 4) return ''; // guard: no write, no reply
         const file = P.cues(m.media);
         const cues = readText(file);
         let updated = '';
-        for (const raw of cues.split('\n')) {				// Loop, Parse, cues, `n, `r
+        for (const raw of cues.split('\n')) {
+            // Loop, Parse, cues, `n, `r
             const line = raw.replace(/^\r+|\r+$/g, '');
             if (!line) continue;
             const a = line.split('|');
-            const a1 = a[0] ?? '', a2 = a[1] ?? '';
+            const a1 = a[0] ?? '',
+                a2 = a[1] ?? '';
             if ((looseEquals(a2, 'rate') || looseEquals(a2, 'skinny')) && looseEquals(a1, cue)) {
                 const i = looseEquals(a2, 'rate') ? 1 : 2;
                 if (looseEquals(v(i), 'undefined')) updated += line + '\r\n';
-            }
-            else updated += line + '\r\n';
+            } else updated += line + '\r\n';
         }
         ['rate', 'skinny'].forEach((type, k) => {
             const n = toNumber(v(k + 1));
             if (n) updated += cue + '|' + type + '|' + v(k + 1) + '\r\n';
         });
-        updated = updated.replace(/[\r\n]+$/, '');			// RTrim(updatedCues, "`r`n")
-        if (updated) {							// Sort, updatedCues, NZ (numeric, by leading number)
-            const lead = s => { const f = parseFloat(s); return isNaN(f) ? 0 : f; };
-            updated = updated.split('\r\n').sort((x, y) => lead(x) - lead(y)).join('\r\n');
+        updated = updated.replace(/[\r\n]+$/, ''); // RTrim(updatedCues, "`r`n")
+        if (updated) {
+            // Sort, updatedCues, NZ (numeric, by leading number)
+            const lead = s => {
+                const f = parseFloat(s);
+                return isNaN(f) ? 0 : f;
+            };
+            updated = updated
+                .split('\r\n')
+                .sort((x, y) => lead(x) - lead(y))
+                .join('\r\n');
         }
         // Toggle/clear is "if 1*vals" above (a 0 or empty value drops that type).
         // The old FileDelete-then-maybe-write meant a no-change save deleted the file; only rewrite when changed.
@@ -265,24 +335,54 @@ const handlers = {
     async Edited(msg) {
         const json = msg.value;
         let parsed = null;
-        try { parsed = JSON.parse(json); } catch (e) {}
-        const srcInJson = (parsed && parsed.defaultMedia && parsed.defaultMedia.src)
-            || ((/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1]);
-        if (!srcInJson) { saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length); return toast('NOT saved - no source in the captions'); }
+        try {
+            parsed = JSON.parse(json);
+        } catch (e) {}
+        const srcInJson =
+            (parsed && parsed.defaultMedia && parsed.defaultMedia.src) || (/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1];
+        if (!srcInJson) {
+            saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length);
+            return toast('NOT saved - no source in the captions');
+        }
         const jsonSrcWin = editedSrcPath(srcInJson);
         const sp = splitWinPath(jsonSrcWin);
-        const media = sp.nameNoExt, ext = sp.ext;
-        if (!media || !ext || looseEquals(ext, 'htm')) { saveTrace('EditedSave', 'FAILED bad src=' + srcInJson); return toast('NOT saved - cannot save captions for this page'); }
+        const media = sp.nameNoExt,
+            ext = sp.ext;
+        if (!media || !ext || looseEquals(ext, 'htm')) {
+            saveTrace('EditedSave', 'FAILED bad src=' + srcInJson);
+            return toast('NOT saved - cannot save captions for this page');
+        }
         const jsonFile = P.json(media);
         let existed = false;
-        try { existed = fs.existsSync(jsonFile); } catch (e) {}
-        const reload = !existed;				// first json of this media: the page is rebuilt so its data= points at it
+        try {
+            existed = fs.existsSync(jsonFile);
+        } catch (e) {}
+        const reload = !existed; // first json of this media: the page is rebuilt so its data= points at it
         if (json) {
             let err = saveKeepingOld(jsonFile, json);
             const want = Buffer.byteLength(BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-            saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + srcInJson + ' folder=' + msg.folder + ' index=' + firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
-            if (err) { return toast('NOT saved - ' + err); }
-            const srtFile = looseEquals(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media);		// a video's captions live in data\srt\<media>.srt
+            saveTrace(
+                'EditedSave',
+                (err ? 'FAILED ' + err + ' ' : 'ok ') +
+                    'file=' +
+                    jsonFile +
+                    ' wanted=' +
+                    want +
+                    ' ondisk=' +
+                    diskBytes(jsonFile) +
+                    ' src=' +
+                    srcInJson +
+                    ' folder=' +
+                    msg.folder +
+                    ' index=' +
+                    firstSelected(msg.selected) +
+                    ' new=' +
+                    (!existed ? 1 : 0)
+            );
+            if (err) {
+                return toast('NOT saved - ' + err);
+            }
+            const srtFile = looseEquals(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media); // a video's captions live in data\srt\<media>.srt
             if (looseEquals(ext, 'txt') || fs.existsSync(srtFile)) {
                 const srcLocal = looseEquals(ext, 'txt') ? toLocal(jsonSrcWin) : srtFile;
                 if (looseEquals(ext, 'txt')) {
@@ -302,14 +402,19 @@ const handlers = {
                 }
             }
         }
-        if (fs.existsSync(jsonFile)) pruneSpeechLater(media, jsonFile);		// after the reply, batched; only touches cache\speech\<media>, never caption files
+        if (fs.existsSync(jsonFile)) pruneSpeechLater(media, jsonFile); // after the reply, batched; only touches cache\speech\<media>, never caption files
         const index = firstSelected(msg.selected);
-        const hasMedia = (fs.existsSync(P.srt(media)) || fs.existsSync(jsonFile)) ? 1 : 0;
+        const hasMedia = fs.existsSync(P.srt(media)) || fs.existsSync(jsonFile) ? 1 : 0;
         let reply = 'edited|' + hasMedia + '|' + index;
-        if (reload) reply += '|reload';			// first json: the page reloads
-        if (reload) {						// rebuild the page file (its data= was empty); the write above is already done and does not depend on this
+        if (reload) reply += '|reload'; // first json: the page reloads
+        if (reload) {
+            // rebuild the page file (its data= was empty); the write above is already done and does not depend on this
             let rr = '';
-            try { rr = await require('./nav').rerender({ folder: msg.folder }, 'render|1|' + index); } catch (e) { rr = 'error'; }
+            try {
+                rr = await require('./nav').rerender({ folder: msg.folder }, 'render|1|' + index);
+            } catch (e) {
+                rr = 'error';
+            }
             saveTrace('EditedRender', 'folder=' + msg.folder + ' index=' + index + ' reply=' + String(rr).slice(0, 60));
         }
         return OUT(reply);
@@ -318,14 +423,30 @@ const handlers = {
     // one cropped frame (or image) into Downloads
     async Crop(msg) {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
-        if (!m) return OUT('done');				// nothing to crop: plain done (no popup)
+        if (!m) return OUT('done'); // nothing to crop: plain done (no popup)
         const c = String(msg.value).split(',');
-        const cx = c[0] ?? '', cy = c[1] ?? '', cw = c[2] ?? '', ch = c[3] ?? '';
+        const cx = c[0] ?? '',
+            cy = c[1] ?? '',
+            cw = c[2] ?? '',
+            ch = c[3] ?? '';
         const out = P.downloads(m.media + ' - ' + ch + '.jpg');
         const args = [];
-        if (m.type !== 'image') { args.push('-ss', msg.address); }
-        args.push('-i', m.src, '-vf', 'crop=iw*' + cw + ':ih*' + ch + ':iw*' + cx + ':ih*' + cy, '-vframes', '1', '-y', out);
-        try { await ffmpeg.run(args); } catch (e) {}
+        if (m.type !== 'image') {
+            args.push('-ss', msg.address);
+        }
+        args.push(
+            '-i',
+            m.src,
+            '-vf',
+            'crop=iw*' + cw + ':ih*' + ch + ':iw*' + cx + ':ih*' + cy,
+            '-vframes',
+            '1',
+            '-y',
+            out
+        );
+        try {
+            await ffmpeg.run(args);
+        } catch (e) {}
         return toast('Downloads');
     },
 
@@ -339,7 +460,9 @@ const handlers = {
             const dest = P.voiceFile(msg.address);
             if (fs.existsSync(dest)) await recycle(dest);
             const args = ['-ss', msg.value, '-to', String(end), '-i', m.src, '-y', 'file:' + dest];
-            try { await ffmpeg.run(args); } catch (e) {}
+            try {
+                await ffmpeg.run(args);
+            } catch (e) {}
             return toast(msg.address + ' created');
         }
         return toast('no media');
@@ -357,11 +480,14 @@ const handlers = {
     // queue the work, reply job|<id>; java.js polls /job-status then Reload 3.
     async loudNorm(msg) {
         if (!msg.folder) return toast('page out of date - open the folder again');
-        const ids = String(msg.selected || '').split(',').filter(s => s !== '');
+        const ids = String(msg.selected || '')
+            .split(',')
+            .filter(s => s !== '');
         for (const id of ids) {
             if (getMedia(msg.folder, id) === undefined) return toast('page out of date - open the folder again');
         }
-        const folder = msg.folder, selected = msg.selected;
+        const folder = msg.folder,
+            selected = msg.selected;
         const job = queue.enqueue(j => media.loudNormSelected(folder, selected, j));
         return OUT('job|' + job.id);
     },
@@ -374,7 +500,8 @@ const handlers = {
         if (el_id === 'myIndex' && !String(msg.selected || '').replace(/,/g, '')) {
             const tab = require('./paths').parseTabSettings(msg.folder);
             if (tab == null) return toast('page out of date - open the folder again');
-            if (!(tab.playlist || tab.searchTerm) && !tab.path) return toast('page out of date - open the folder again');
+            if (!(tab.playlist || tab.searchTerm) && !tab.path)
+                return toast('page out of date - open the folder again');
         }
         const snap = { folder: msg.folder, value: msg.value, selected: msg.selected, address: msg.address };
         const job = queue.enqueue(j => media.ffmpegJob(snap, j));
@@ -393,7 +520,7 @@ const handlers = {
         } catch (e) {
             return OUT('');
         }
-    },
+    }
 };
 
 // These no longer have an inca.exe fallback (on even if commented out of node-cmds.txt).

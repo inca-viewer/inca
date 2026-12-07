@@ -11,12 +11,17 @@ const { INCA } = require('./paths');
 
 let runFn;
 
-function binFor(name) {					// Lib/platform.js (cache\apps\<name>.exe on Windows, cache/apps/<name> or PATH on Linux)
+function binFor(name) {
+    // Lib/platform.js (cache\apps\<name>.exe on Windows, cache/apps/<name> or PATH on Linux)
     return require('./platform').bin(name);
 }
 
-function bin() { return binFor('ffmpeg'); }
-function probeBin() { return binFor('ffprobe'); }
+function bin() {
+    return binFor('ffmpeg');
+}
+function probeBin() {
+    return binFor('ffprobe');
+}
 
 function touchDashY(args) {
     const y = args.lastIndexOf('-y');
@@ -46,17 +51,30 @@ function runCapture(exe, args, opts) {
     }
     return new Promise((resolve, reject) => {
         const p = spawn(exe, args, Object.assign({ windowsHide: true }, opts || {}));
-        let err = '', stdout = '';
-        if (p.stderr) p.stderr.on('data', d => { err += d; });
-        if (p.stdout) p.stdout.on('data', d => { stdout += d; });
+        let err = '',
+            stdout = '';
+        if (p.stderr)
+            p.stderr.on('data', d => {
+                err += d;
+            });
+        if (p.stdout)
+            p.stdout.on('data', d => {
+                stdout += d;
+            });
         p.on('error', reject);
         p.on('close', code => resolve({ code, err, stdout }));
     });
 }
 
-function run(args) { return runCapture(bin(), args); }
-function probe(args) { return runCapture(probeBin(), args); }
+function run(args) {
+    return runCapture(bin(), args);
+}
+function probe(args) {
+    return runCapture(probeBin(), args);
+}
 
-function _setRun(fn) { runFn = fn; }
+function _setRun(fn) {
+    runFn = fn;
+}
 
 module.exports = { bin, probeBin, run, probe, runCapture, _setRun };

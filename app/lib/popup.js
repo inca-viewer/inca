@@ -5,7 +5,7 @@ let text = '';
 let gen = 0;
 let sticky = false;
 let until = 0;
-let conf = null;			// { id, text }: a Yes / No the page asks the user (lib/ai.js first-time download)
+let conf = null; // { id, text }: a Yes / No the page asks the user (lib/ai.js first-time download)
 
 function set(msg, opts) {
     opts = opts || {};
@@ -13,7 +13,7 @@ function set(msg, opts) {
     gen++;
     sticky = !!opts.sticky;
     const ms = opts.ms;
-    until = (!sticky && ms) ? Date.now() + ms : 0;
+    until = !sticky && ms ? Date.now() + ms : 0;
 }
 
 function clear() {
@@ -25,17 +25,22 @@ function clear() {
     until = 0;
 }
 
-function clearIf(msg) {		// a finished job clears its own progress text, not a newer message
+function clearIf(msg) {
+    // a finished job clears its own progress text, not a newer message
     if (sticky && text === String(msg == null ? '' : msg)) clear();
 }
 
-function askConfirm(id, msg) {		// page shows window.confirm(msg) once, answers POST /ai/answer?id=&yes=
+function askConfirm(id, msg) {
+    // page shows window.confirm(msg) once, answers POST /ai/answer?id=&yes=
     conf = { id, text: String(msg == null ? '' : msg) };
     gen++;
 }
 
 function clearConfirm() {
-    if (conf) { conf = null; gen++; }
+    if (conf) {
+        conf = null;
+        gen++;
+    }
 }
 
 function current() {

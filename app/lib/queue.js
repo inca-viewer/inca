@@ -15,7 +15,8 @@ function enqueue(fn, meta) {
     const job = { id, state: 'queued', toast: '', error: '', progress: '', ...(meta || {}) };
     jobs.set(id, job);
     waiting.push({ id, fn });
-    if (jobs.size > 200) {					// drop the oldest finished ones
+    if (jobs.size > 200) {
+        // drop the oldest finished ones
         for (const [k, j] of jobs) {
             if (j.state === 'done' || j.state === 'error') jobs.delete(k);
             if (jobs.size <= 80) break;
@@ -43,7 +44,11 @@ function kick() {
                 job.state = 'error';
                 job.error = (e && e.message) || String(e);
             })
-            .finally(() => { running--; if (job.progress) popup.clearIf(job.progress); kick(); });
+            .finally(() => {
+                running--;
+                if (job.progress) popup.clearIf(job.progress);
+                kick();
+            });
     }
 }
 
@@ -61,9 +66,13 @@ function _reset() {
     waiting.length = 0;
 }
 
-function _setConcurrency(n) { concurrency = n; }
+function _setConcurrency(n) {
+    concurrency = n;
+}
 
-function _pending() { return waiting.length; }
+function _pending() {
+    return waiting.length;
+}
 
 function setProgress(job, text) {
     if (job) job.progress = String(text || '');
@@ -72,4 +81,3 @@ function setProgress(job, text) {
 }
 
 module.exports = { enqueue, status, setProgress, _reset, _setConcurrency, _pending };
-

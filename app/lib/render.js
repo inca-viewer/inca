@@ -2,14 +2,25 @@
 
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS, ensureSettings, splitWinPath } = require('./paths');
+const {
+    P,
+    INCA,
+    PROFILE,
+    SERVER,
+    toLocal,
+    parseTabSettings,
+    asWin,
+    DATA,
+    LOGS,
+    ensureSettings,
+    splitWinPath
+} = require('./paths');
 const { includesCI, lowerAscii, truthy } = require('./text');
 const { readText } = require('./textfile');
 const { mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const T = require('./templates');
-const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
-
+const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\'); // a playlist in data\temp (was cache\temp)
 
 // Replace each %name% with vars[name] ('' when missing). A % that does not start a %name% stays as it is,
 // and inserted values are not scanned again.
@@ -23,13 +34,18 @@ function fillTemplate(tpl, vars) {
 function loadSettings() {
     const iniPath = ensureSettings();
     let raw = '';
-    try { raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, ''); } catch (e) {}
+    try {
+        raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, '');
+    } catch (e) {}
     const section = {};
     let cur = '';
     for (const line of raw.split(/\r?\n/)) {
         const s = line.trim();
         const sec = s.match(/^\[([^\]]+)\]$/);
-        if (sec) { cur = sec[1]; continue; }
+        if (sec) {
+            cur = sec[1];
+            continue;
+        }
         const eq = line.indexOf('=');
         if (eq > 0 && cur) {
             if (!section[cur]) section[cur] = {};
@@ -37,7 +53,7 @@ function loadSettings() {
         }
     }
     const S = section.Settings || {};
-    const pick = k => (S[k] === undefined || S[k] === 'ERROR') ? '' : S[k];
+    const pick = k => (S[k] === undefined || S[k] === 'ERROR' ? '' : S[k]);
     let config = pick('config');
     let searchFolders = pick('searchFolders');
     let indexFolders = pick('indexFolders');
@@ -45,15 +61,25 @@ function loadSettings() {
     let search = pick('Search');
     let fav = pick('Fav');
     let music = pick('Music');
-    fav = String(fav).split('|').join('|' + INCA + '\\');
+    fav = String(fav)
+        .split('|')
+        .join('|' + INCA + '\\');
     fav = INCA + '\\' + fav;
-    music = String(music).split('|').join('|' + INCA + '\\');
+    music = String(music)
+        .split('|')
+        .join('|' + INCA + '\\');
     music = INCA + '\\' + music;
     const prof = PROFILE || '';
     fol = prof + '\\Pictures\\|' + prof + '\\Downloads\\|' + fol;
     return {
-        config, searchFolders, indexFolders, fol, search, fav, music,
-        sortList: 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist',
+        config,
+        searchFolders,
+        indexFolders,
+        fol,
+        search,
+        fav,
+        music,
+        sortList: 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist'
     };
 }
 
@@ -68,10 +94,17 @@ function setting(config, key) {
 // Titles: the helper reads the folder back from the window title
 // "Inca - <folder> - <browser>". Escape & and < so the browser shows the name literally, and tell whether that
 // name survives the helper's clean-up (names ending in a dash/space or containing " - Google Chrome" etc. do not).
-function htmlText(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function htmlText(s) {
+    return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;');
+}
 function titleRoundTrips(folder) {
-    let t = 'Inca - ' + folder + ' \u2014 Mozilla Firefox';				// same three RegExReplace + RegExMatch as GetBrowser()
-    t = t.replace(/\s*[\-\u2013\u2014]\s*(Mozilla Firefox|Nightly|Firefox Developer Edition|Google Chrome|Microsoft[\u200B\s]*Edge|Opera|Brave).*$/i, '');
+    let t = 'Inca - ' + folder + ' \u2014 Mozilla Firefox'; // same three RegExReplace + RegExMatch as GetBrowser()
+    t = t.replace(
+        /\s*[\-\u2013\u2014]\s*(Mozilla Firefox|Nightly|Firefox Developer Edition|Google Chrome|Microsoft[\u200B\s]*Edge|Opera|Brave).*$/i,
+        ''
+    );
     t = t.replace(/\s*[\-\u2013\u2014]\s*(Profile \d+|Personal|and \d+ more pages?).*$/i, '');
     t = t.replace(/[\s\-\u2013\u2014]+$/, '');
     const m = /^Inca - \s*(.+)$/.exec(t);
@@ -83,14 +116,25 @@ function readAllFav() {
     if (fs.existsSync(dest)) return PL.format(PL.read(dest));
     // read-only stand-in: entries of fav\*.m3u except History (do not write all fav.m3u)
     let out = [];
-    const walk = (dir) => {
+    const walk = dir => {
         let names = [];
-        try { names = fs.readdirSync(dir); } catch (e) { return; }
+        try {
+            names = fs.readdirSync(dir);
+        } catch (e) {
+            return;
+        }
         for (const name of names) {
             const full = path.join(dir, name);
             let st;
-            try { st = fs.statSync(full); } catch (e) { continue; }
-            if (st.isDirectory()) { walk(full); continue; }
+            try {
+                st = fs.statSync(full);
+            } catch (e) {
+                continue;
+            }
+            if (st.isDirectory()) {
+                walk(full);
+                continue;
+            }
             if (!/\.m3u$/i.test(name)) continue;
             if (includesCI(full, '\\History.m3u') || includesCI(full, '/History.m3u')) continue;
             out = out.concat(PL.read(full));
@@ -112,30 +156,56 @@ function timeFmt(seconds) {
 }
 
 function attr(s) {
-    return String(s ?? '').split('&').join('&amp;').split('<').join('&lt;').split('"').join('&quot;');
+    return String(s ?? '')
+        .split('&')
+        .join('&amp;')
+        .split('<')
+        .join('&lt;')
+        .split('"')
+        .join('&quot;');
 }
 
 function fileTimeStamp(p) {
     const st = fs.statSync(toLocal(p));
     const d = st.mtime;
     const pad = n => String(n).padStart(2, '0');
-    return String(d.getFullYear()) + pad(d.getMonth() + 1) + pad(d.getDate()) +
-        pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    return (
+        String(d.getFullYear()) +
+        pad(d.getMonth() + 1) +
+        pad(d.getDate()) +
+        pad(d.getHours()) +
+        pad(d.getMinutes()) +
+        pad(d.getSeconds())
+    );
 }
 
 function daysBetweenStamp(stamp) {
     const p = String(stamp);
-    const d = new Date(+p.slice(0, 4), +p.slice(4, 6) - 1, +p.slice(6, 8),
-        +p.slice(8, 10) || 0, +p.slice(10, 12) || 0, +p.slice(12, 14) || 0);
+    const d = new Date(
+        +p.slice(0, 4),
+        +p.slice(4, 6) - 1,
+        +p.slice(6, 8),
+        +p.slice(8, 10) || 0,
+        +p.slice(10, 12) || 0,
+        +p.slice(12, 14) || 0
+    );
     return Math.floor((Date.now() - d.getTime()) / 86400000);
 }
 
 function sizeK(p) {
-    try { return Math.floor(fs.statSync(toLocal(p)).size / 1024); } catch (e) { return 0; }
+    try {
+        return Math.floor(fs.statSync(toLocal(p)).size / 1024);
+    } catch (e) {
+        return 0;
+    }
 }
 
 function existsLocal(p) {
-    try { return fs.existsSync(toLocal(p)); } catch (e) { return false; }
+    try {
+        return fs.existsSync(toLocal(p));
+    } catch (e) {
+        return false;
+    }
 }
 
 function readDur(filen) {
@@ -155,17 +225,25 @@ function formatStart(st) {
     return n.toFixed(3);
 }
 
-function skipName(name) {					// cheap, every platform: no Explorer hidden/system flags
+function skipName(name) {
+    // cheap, every platform: no Explorer hidden/system flags
     const n = String(name || '');
     if (!n || n === '.' || n === '..') return true;
     if (n.charAt(0) === '.' || n.startsWith('~$')) return true;
     const lower = n.toLowerCase();
-    return lower === 'desktop.ini' || lower === 'thumbs.db' || lower === 'ehthumbs.db'
-        || lower === '$recycle.bin' || lower === 'system volume information';
+    return (
+        lower === 'desktop.ini' ||
+        lower === 'thumbs.db' ||
+        lower === 'ehthumbs.db' ||
+        lower === '$recycle.bin' ||
+        lower === 'system volume information'
+    );
 }
 
 let testIncludeDirRoot = false;
-function _setIncludeDirRoot(on) { testIncludeDirRoot = !!on; }
+function _setIncludeDirRoot(on) {
+    testIncludeDirRoot = !!on;
+}
 
 // The folder walk can yield the search folder itself as a no-ext "image"
 // (mediaType("") is image) when Windows reports it as a file-like
@@ -177,7 +255,11 @@ function extraRootCandidate(entry) {
     if (!trimmed) return null;
     const local = toLocal(trimmed);
     let st;
-    try { st = fs.lstatSync(local); } catch (e) { return null; }
+    try {
+        st = fs.lstatSync(local);
+    } catch (e) {
+        return null;
+    }
     if (!(st.isDirectory() || st.isSymbolicLink())) return null;
     if (process.platform !== 'win32' && !testIncludeDirRoot) return null;
     if (!testIncludeDirRoot && !(st.size > 0 || st.isSymbolicLink())) return null;
@@ -190,7 +272,8 @@ function extraRootFile(entry) {
     return c.win;
 }
 
-async function extraRootFileAsync(entry) {				// same rule as the sync twin (name skip only)
+async function extraRootFileAsync(entry) {
+    // same rule as the sync twin (name skip only)
     return extraRootFile(entry);
 }
 
@@ -198,26 +281,36 @@ async function extraRootFileAsync(entry) {				// same rule as the sync twin (nam
 // Only this counter is published (a walk-time name count used to run high, then the list started at 0 — the number jumped).
 function scanTick(state, n, force) {
     if (!state || !state.onScan) return;
-    if (n < 2) return;						// 0/1 is not a useful loading count (the first spool tick used to publish 1 at once)
+    if (n < 2) return; // 0/1 is not a useful loading count (the first spool tick used to publish 1 at once)
     const now = Date.now();
     if (!force && state._scanT && now - state._scanT < 40) return;
     state._scanT = now;
-    try { state.onScan(n); } catch (e) {}
+    try {
+        state.onScan(n);
+    } catch (e) {}
 }
 
 function listFiles(dirWin, recurse) {
     let dir = toLocal(dirWin);
     if (dir.endsWith(path.sep) || dir.endsWith('/') || dir.endsWith('\\')) dir = dir.slice(0, -1);
     const out = [];
-    const walk = (d) => {
+    const walk = d => {
         let names;
-        try { names = fs.readdirSync(d); } catch (e) { return; }
-        names.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+        try {
+            names = fs.readdirSync(d);
+        } catch (e) {
+            return;
+        }
+        names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         for (const name of names) {
             if (skipName(name)) continue;
             const full = path.join(d, name);
             let st;
-            try { st = fs.lstatSync(full); } catch (e) { continue; }
+            try {
+                st = fs.lstatSync(full);
+            } catch (e) {
+                continue;
+            }
             if (st.isDirectory()) {
                 if (recurse) walk(full);
                 continue;
@@ -229,7 +322,9 @@ function listFiles(dirWin, recurse) {
     return out;
 }
 
-function yieldTick() { return new Promise(r => setImmediate(r)); }
+function yieldTick() {
+    return new Promise(r => setImmediate(r));
+}
 
 // Test hook: shadow latency. delayMs>0 waits that long at the start of createListAsync.
 // block=true busy-waits (old shadow behaviour); block=false uses setTimeout so the event loop stays free.
@@ -240,7 +335,9 @@ function _setWalkDelay(ms, block) {
     testWalkBlock = !!block;
 }
 
-function cancelled(state) { return !!(state && typeof state.cancelled === 'function' && state.cancelled()); }
+function cancelled(state) {
+    return !!(state && typeof state.cancelled === 'function' && state.cancelled());
+}
 
 function throwIfCancelled(state) {
     if (cancelled(state)) {
@@ -251,8 +348,10 @@ function throwIfCancelled(state) {
 }
 
 const WALK_TTL_MS = 30000;
-const walkCache = new Map();		// key -> { files, t }
-function _clearWalkCache() { walkCache.clear(); }
+const walkCache = new Map(); // key -> { files, t }
+function _clearWalkCache() {
+    walkCache.clear();
+}
 
 function walkCacheKey(dir, recurse) {
     const n = path.resolve(dir);
@@ -264,15 +363,19 @@ async function listFilesAsync(dirWin, recurse, state) {
     if (dir.endsWith(path.sep) || dir.endsWith('/') || dir.endsWith('\\')) dir = dir.slice(0, -1);
     const key = walkCacheKey(dir, recurse);
     const hit = walkCache.get(key);
-    if (hit && (Date.now() - hit.t) < WALK_TTL_MS) return hit.files.slice();
+    if (hit && Date.now() - hit.t < WALK_TTL_MS) return hit.files.slice();
 
     const cand = [];
     let n = 0;
     async function walk(d) {
         throwIfCancelled(state);
         let ents;
-        try { ents = await fs.promises.readdir(d, { withFileTypes: true }); } catch (e) { return; }
-        ents.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+        try {
+            ents = await fs.promises.readdir(d, { withFileTypes: true });
+        } catch (e) {
+            return;
+        }
+        ents.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
         const subdirs = [];
         for (const ent of ents) {
             const name = ent.name;
@@ -284,7 +387,7 @@ async function listFilesAsync(dirWin, recurse, state) {
             }
             if (ent.isFile()) cand.push(full);
         }
-        if ((n++ % 20) === 0) await yieldTick();
+        if (n++ % 20 === 0) await yieldTick();
         for (const sub of subdirs) await walk(sub);
     }
     await walk(dir);
@@ -293,7 +396,14 @@ async function listFilesAsync(dirWin, recurse, state) {
     for (let i = 0; i < cand.length; i += 200) {
         throwIfCancelled(state);
         const chunk = cand.slice(i, i + 200);
-        const sts = await Promise.all(chunk.map(f => fs.promises.lstat(f).then(st => st, () => null)));
+        const sts = await Promise.all(
+            chunk.map(f =>
+                fs.promises.lstat(f).then(
+                    st => st,
+                    () => null
+                )
+            )
+        );
         for (let j = 0; j < chunk.length; j++) {
             const st = sts[j];
             if (st && st.isFile() && st.size > 0) out.push(chunk[j]);
@@ -305,7 +415,9 @@ async function listFilesAsync(dirWin, recurse, state) {
 }
 
 function folderNameFromPath(p) {
-    const parts = String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/);
+    const parts = String(p || '')
+        .replace(/[\\/]+$/, '')
+        .split(/[\\/]/);
     return parts[parts.length - 1] || '';
 }
 
@@ -321,7 +433,8 @@ function sortEntries(list, options) {
     if (!list) return '';
     const lines = String(list).split('\r\n');
     const random = /Random/i.test(options);
-    const reverse = !random && (/(?:^|\s)R(?:\s|$)/.test(options) || options.trim() === 'R' || / R /.test(' ' + options + ' '));
+    const reverse =
+        !random && (/(?:^|\s)R(?:\s|$)/.test(options) || options.trim() === 'R' || / R /.test(' ' + options + ' '));
     const numeric = /(?:^|\s)N(?:\s|$)/.test(options);
     const bySlash = options.includes('\\');
     const keyOf = s => {
@@ -334,20 +447,25 @@ function sortEntries(list, options) {
     if (random) {
         for (let i = lines.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
-            const tmp = lines[i]; lines[i] = lines[j]; lines[j] = tmp;
+            const tmp = lines[i];
+            lines[i] = lines[j];
+            lines[j] = tmp;
         }
         return lines.join('\r\n');
     }
     lines.sort((a, b) => {
-        const ka = keyOf(a), kb = keyOf(b);
+        const ka = keyOf(a),
+            kb = keyOf(b);
         if (numeric) {
-            const na = parseFloat(ka), nb = parseFloat(kb);
+            const na = parseFloat(ka),
+                nb = parseFloat(kb);
             const aN = Number.isFinite(na) && /^\s*[-+]?\d/.test(ka);
             const bN = Number.isFinite(nb) && /^\s*[-+]?\d/.test(kb);
             if (aN && bN && na !== nb) return na - nb;
         }
-        const la = lowerAscii(ka), lb = lowerAscii(kb);
-        return la < lb ? -1 : la > lb ? 1 : (ka < kb ? -1 : ka > kb ? 1 : 0);
+        const la = lowerAscii(ka),
+            lb = lowerAscii(kb);
+        return la < lb ? -1 : la > lb ? 1 : ka < kb ? -1 : ka > kb ? 1 : 0;
     });
     if (reverse) lines.reverse();
     return lines.join('\r\n');
@@ -357,7 +475,8 @@ function spool(state, input, count, start, fold) {
     const { toggles, searchTerm, sort, filt, playlist, allFav } = state;
     if (splitWinPath(input).ext.toLowerCase() === 'lnk') input = resolveLnk(input);
     const sp = splitWinPath(input);
-    const ex = sp.ext, filen = sp.nameNoExt;
+    const ex = sp.ext,
+        filen = sp.nameNoExt;
     const med = mediaType(ex);
     if (!med) return '';
     if (includesCI(toggles, 'Video') && med !== 'video') return '';
@@ -374,11 +493,21 @@ function spool(state, input, count, start, fold) {
     if (sort === 'Alpha') {
         const win = asWin(input);
         const pos = win.lastIndexOf('\\');
-        const first = win.slice(pos + 1, pos + 2);		// first letter of the file name
+        const first = win.slice(pos + 1, pos + 2); // first letter of the file name
         const f = Number(filt) || 0;
-        if (!includesCI(toggles, 'Reverse') && truthy(filt) && sort === 'Alpha' && lowerAscii(first) < lowerAscii(String.fromCharCode(f + 64)))
+        if (
+            !includesCI(toggles, 'Reverse') &&
+            truthy(filt) &&
+            sort === 'Alpha' &&
+            lowerAscii(first) < lowerAscii(String.fromCharCode(f + 64))
+        )
             return '';
-        else if (includesCI(toggles, 'Reverse') && truthy(filt) && sort === 'Alpha' && lowerAscii(first) > lowerAscii(String.fromCharCode(f + 63)))
+        else if (
+            includesCI(toggles, 'Reverse') &&
+            truthy(filt) &&
+            sort === 'Alpha' &&
+            lowerAscii(first) > lowerAscii(String.fromCharCode(f + 63))
+        )
             return '';
     } else if (sort === 'Date') {
         if (!existsLocal(input)) return '';
@@ -400,15 +529,15 @@ function spool(state, input, count, start, fold) {
     }
     if (includesCI(toggles, 'Fav') && !includesCI(allFav, filen)) return '';
     state.listSize += 1;
-    if (state.onScan) scanTick(state, state.listSize);			// every page rebuild (search, shuffle, sort, filter, type, folder open): live count, throttled
+    if (state.onScan) scanTick(state, state.listSize); // every page rebuild (search, shuffle, sort, filter, type, folder open): live count, throttled
     let st = start;
     if (!playlist) {
         st = 0;
         const dur = readDur(filen);
         if (dur && med === 'video') {
             const d = Number(dur) || 0;
-            if (d > 61) st = 20.1 + (4 * (d - 20) / 200);
-            else st = 4 * d / 200;
+            if (d > 61) st = 20.1 + (4 * (d - 20)) / 200;
+            else st = (4 * d) / 200;
         }
     }
     const stStr = formatStart(st);
@@ -438,7 +567,11 @@ function createList(state) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
             let names = [];
-            try { names = fs.readdirSync(f); } catch (e) { continue; }
+            try {
+                names = fs.readdirSync(f);
+            } catch (e) {
+                continue;
+            }
             for (const name of names) {
                 if (!/\.m3u$/i.test(name)) continue;
                 const full = path.join(f, name);
@@ -469,9 +602,13 @@ function createList(state) {
             }
         }
     }
-    if (list.endsWith('\r\n')) list = list.slice(0, -2);		// StringTrimRight, list, 2
+    if (list.endsWith('\r\n')) list = list.slice(0, -2); // StringTrimRight, list, 2
     let sort = state.sort;
-    if (includesCI(state.playlist, '\\cache\\temp\\') || includesCI(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
+    if (
+        includesCI(state.playlist, '\\cache\\temp\\') ||
+        includesCI(state.playlist, '/cache/temp/') ||
+        inDataTemp(state.playlist)
+    )
         sort = 'Playlist';
     let reverse = '';
     if (includesCI(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
@@ -490,8 +627,10 @@ function createList(state) {
 async function createListAsync(state) {
     const delay = testWalkDelay || Number(process.env.INCA_SHADOW_WALK_DELAY || 0) || 0;
     if (delay) {
-        if (testWalkBlock) { const t0 = Date.now(); while (Date.now() - t0 < delay) {} }
-        else await new Promise(r => setTimeout(r, delay));
+        if (testWalkBlock) {
+            const t0 = Date.now();
+            while (Date.now() - t0 < delay) {}
+        } else await new Promise(r => setTimeout(r, delay));
     }
     throwIfCancelled(state);
     let searchPath = state.searchPath;
@@ -509,7 +648,11 @@ async function createListAsync(state) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
             let names = [];
-            try { names = await fs.promises.readdir(f); } catch (e) { continue; }
+            try {
+                names = await fs.promises.readdir(f);
+            } catch (e) {
+                continue;
+            }
             let n = 0;
             for (const name of names) {
                 if (!/\.m3u$/i.test(name)) continue;
@@ -551,7 +694,11 @@ async function createListAsync(state) {
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);
     let sort = state.sort;
-    if (includesCI(state.playlist, '\\cache\\temp\\') || includesCI(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
+    if (
+        includesCI(state.playlist, '\\cache\\temp\\') ||
+        includesCI(state.playlist, '/cache/temp/') ||
+        inDataTemp(state.playlist)
+    )
         sort = 'Playlist';
     let reverse = '';
     if (includesCI(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
@@ -573,12 +720,11 @@ function writeUtf8Bom(file, text) {
     fs.writeFileSync(file, '\uFEFF' + body, 'utf8');
 }
 
-let noIndex = '';							// shared on purpose: once set, it carries over to later entries of the same render
+let noIndex = ''; // shared on purpose: once set, it carries over to later entries of the same render
 
 function mediaList(state, j, input, start, fold) {
     let poster = '';
-    if (includesCI(state.transcoding, input) || (state.transcoding && includesCI(input, 'temp_')))
-        input = '';
+    if (includesCI(state.transcoding, input) || (state.transcoding && includesCI(input, 'temp_'))) input = '';
     const sp0 = splitWinPath(asWin(input));
     const ext = (sp0.ext || '').toLowerCase();
     const media = sp0.nameNoExt;
@@ -599,7 +745,8 @@ function mediaList(state, j, input, start, fold) {
     let favicon = '&#8203';
     const x = media + '.' + ext;
     if (!state.playlist) {
-        if (state._favSrc !== state.allFav) {			// lower-case the fav lines once per render, not once per entry (was seconds on big pages)
+        if (state._favSrc !== state.allFav) {
+            // lower-case the fav lines once per render, not once per entry (was seconds on big pages)
             state._favSrc = state.allFav;
             state._favLines = PL.parse(state.allFav).map(e => ({ e, k: lowerAscii(e.path) }));
         }
@@ -612,7 +759,7 @@ function mediaList(state, j, input, start, fold) {
             }
         }
     }
-    const seek = (Math.round((Number(start) || 0) * 10) / 10).toFixed(1);   // one decimal kept: 24.0
+    const seek = (Math.round((Number(start) || 0) * 10) / 10).toFixed(1); // one decimal kept: 24.0
     if (type === 'video') {
         const favPoster = path.join(DATA, 'posters', media + ' ' + seek + '.jpg');
         const defPoster = path.join(DATA, 'posters', media + '.jpg');
@@ -622,7 +769,8 @@ function mediaList(state, j, input, start, fold) {
     }
     let size = sizeK(srcPath);
     if (type === 'document') size = Math.round(size);
-    else if (size < 9900) size = (Math.round((size / 1000) * 10) / 10).toFixed(1);   // 2.0 not 2
+    else if (size < 9900)
+        size = (Math.round((size / 1000) * 10) / 10).toFixed(1); // 2.0 not 2
     else size = Math.round(size / 1000);
 
     let date = 'today';
@@ -634,12 +782,9 @@ function mediaList(state, j, input, start, fold) {
         else if (sort_date) date = sort_date + ' d';
     }
 
-    if (type === 'audio' || type === 'm3u')
-        thumb = path.join(DATA, 'icons', 'music.png');
-    if (type === 'document' || includesCI(media, '-history'))
-        thumb = path.join(DATA, 'icons', 'ebook.png');
-    if (type === 'document' && truthy(state.listView))
-        thumb = '';
+    if (type === 'audio' || type === 'm3u') thumb = path.join(DATA, 'icons', 'music.png');
+    if (type === 'document' || includesCI(media, '-history')) thumb = path.join(DATA, 'icons', 'ebook.png');
+    if (type === 'document' && truthy(state.listView)) thumb = '';
 
     let preload = "'auto'";
     poster = '';
@@ -662,7 +807,7 @@ function mediaList(state, j, input, start, fold) {
     src = src.split('%').join('%25').split('#').join('%23');
     data = String(data).split('%').join('%25').split('#').join('%23');
     const media_s = String(media).split("'").join('&apos;');
-    if (!Number(size)) size = 0;   // "0.0" counts as zero
+    if (!Number(size)) size = 0; // "0.0" counts as zero
     src = '"' + SERVER + src + '"';
     poster = 'poster = "' + SERVER + poster + '"';
     data = '"' + SERVER + data + '"';
@@ -670,9 +815,25 @@ function mediaList(state, j, input, start, fold) {
     const caption = '<pre id="dat' + j + '" style=\'display: none\' type="text/plain" data=' + data + '></pre>\n';
 
     const vars = {
-        j, type, start, dur, size,
-        poster, preload, src, favicon, favj, media_s, fo, caption, cues, noIndex,
-        ext, date, durT, fold,
+        j,
+        type,
+        start,
+        dur,
+        size,
+        poster,
+        preload,
+        src,
+        favicon,
+        favj,
+        media_s,
+        fo,
+        caption,
+        cues,
+        noIndex,
+        ext,
+        date,
+        durT,
+        fold
     };
     const tpl = truthy(state.listView) ? T.ROW : T.GRID;
     state.mediaList = (state.mediaList || '') + fillTemplate(tpl, vars);
@@ -689,10 +850,18 @@ function discoverSubfolders(state) {
         let newSubs = '';
         const dir = toLocal(state.path);
         let names = [];
-        try { names = fs.readdirSync(dir); } catch (e) { names = []; }
+        try {
+            names = fs.readdirSync(dir);
+        } catch (e) {
+            names = [];
+        }
         for (const name of names) {
             const full = path.join(dir, name);
-            try { if (!fs.statSync(full).isDirectory()) continue; } catch (e) { continue; }
+            try {
+                if (!fs.statSync(full).isDirectory()) continue;
+            } catch (e) {
+                continue;
+            }
             if (name[0] === '.') continue;
             const win = asWin(full) + '\\';
             if (!includesCI(subfolders, win)) newSubs += win + '|';
@@ -714,9 +883,10 @@ function renderPage(state, list) {
     let heading = pathParts[pathParts.length - 1] || '';
     // heading = the last folder name; "C:\Videos\" ends with an empty element, so take the one before it
     const rawParts = String(state.path).split('\\');
-    heading = rawParts[rawParts.length - 2] !== undefined && rawParts[rawParts.length - 1] === ''
-        ? rawParts[rawParts.length - 2]
-        : rawParts[rawParts.length - 1];
+    heading =
+        rawParts[rawParts.length - 2] !== undefined && rawParts[rawParts.length - 1] === ''
+            ? rawParts[rawParts.length - 2]
+            : rawParts[rawParts.length - 1];
     if (state.searchTerm) heading = '';
     if (state.playlist) heading = splitWinPath(asWin(state.playlist)).nameNoExt;
     let lastIndex = state.command === 'More' ? (Number(state.value) || 0) - 1 : 0;
@@ -724,7 +894,10 @@ function renderPage(state, list) {
     if (Number(state.index) > 32) page = Number(state.index);
     else if (state.folder === 'History') page = 300;
     else page = 32;
-    const lines = String(list || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.replace(/\r$/, '') !== '');
+    const lines = String(list || '')
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .filter(l => l.replace(/\r$/, '') !== '');
     let n = 0;
     for (const line of lines) {
         n++;
@@ -736,9 +909,23 @@ function renderPage(state, list) {
         const fold = item[4] || '';
         state._type = typ;
         // shadow: do not Index() and do not append -history.m3u / History()
-        try { mediaList(state, n, src, seek, fold); }
-        catch (e) {								// one odd entry (a 5000-line playlist has them) must not blank the page
-            try { fs.appendFileSync(path.join(LOGS, 'node-nav-error.log'), new Date().toLocaleString('sv') + '\trender entry ' + n + '\t' + String(src) + '\t' + String((e && e.stack) || e).replace(/\r?\n/g, ' | ') + '\r\n'); } catch (e2) {}
+        try {
+            mediaList(state, n, src, seek, fold);
+        } catch (e) {
+            // one odd entry (a 5000-line playlist has them) must not blank the page
+            try {
+                fs.appendFileSync(
+                    path.join(LOGS, 'node-nav-error.log'),
+                    new Date().toLocaleString('sv') +
+                        '\trender entry ' +
+                        n +
+                        '\t' +
+                        String(src) +
+                        '\t' +
+                        String((e && e.stack) || e).replace(/\r?\n/g, ' | ') +
+                        '\r\n'
+                );
+            } catch (e2) {}
         }
     }
     if (state.command === 'More') {
@@ -747,7 +934,7 @@ function renderPage(state, list) {
         return { htm: '', mediaList: state.mediaList, more: true };
     }
     discoverSubfolders(state);
-    const title = state.safeTitle ? htmlText(state.folder) : state.folder;	// The tab title shows exactly the folder name
+    const title = state.safeTitle ? htmlText(state.folder) : state.folder; // The tab title shows exactly the folder name
     let typ = 'Type';
     if (includesCI(state.toggles, 'Fav')) typ = 'Fav';
     else if (includesCI(state.toggles, 'Audio')) typ = 'Audio';
@@ -759,7 +946,7 @@ function renderPage(state, list) {
     if (!state.playlist && includesCI(state.fol, state.folder)) lit += 'Fol ';
     else if (state.playlist && includesCI(state.path, '\\music\\')) lit += 'Music ';
     else if (state.playlist && includesCI(state.path, '\\fav\\')) lit += 'Fav ';
-    const pl = !state.playlist ? '' : (includesCI(state.path, '\\music\\') ? '&#x266B;' : '&#10084;');
+    const pl = !state.playlist ? '' : includesCI(state.path, '\\music\\') ? '&#x266B;' : '&#10084;';
     let scroll = 'Fol';
     let st = '';
     if (state.searchTerm) {
@@ -770,28 +957,66 @@ function renderPage(state, list) {
         if (includesCI(state.path, '\\inca\\music\\')) scroll = 'Music';
         if (state.showSubs) scroll = 'Sub';
     }
-    let x = String(state.searchTerm || '').slice(0, 1).toUpperCase();
+    let x = String(state.searchTerm || '')
+        .slice(0, 1)
+        .toUpperCase();
     if (/^[A-Z]$/.test(x) && state.searchTerm) scroll = 'my' + x;
 
-    const pdMusic = attr(state.music), pdSub = attr(state.subfolders), pdFol = attr(state.fol);
-    const pdFav = attr(state.fav), pdSearch = attr(state.search), pdCur = attr(state.folder);
+    const pdMusic = attr(state.music),
+        pdSub = attr(state.subfolders),
+        pdFol = attr(state.fol);
+    const pdFav = attr(state.fav),
+        pdSearch = attr(state.search),
+        pdCur = attr(state.folder);
     const pdTerm = attr(state.searchTerm);
-    let add = '', subs = '';
+    let add = '',
+        subs = '';
     if (state.searchTerm && !includesCI(state.search, state.searchTerm + '|')) add = '&#xFF0B;';
     if (state.subfolders) subs = '&#x1F5C1;';
-    const folder_s = String(state.folder || '').split("'").join('&apos');	// no semicolon, as always
-    const mute = 'no';								// Mute is the page's own memory now (localStorage incaMute)
+    const folder_s = String(state.folder || '')
+        .split("'")
+        .join('&apos'); // no semicolon, as always
+    const mute = 'no'; // Mute is the page's own memory now (localStorage incaMute)
     const wheelDir = truthy(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
-    const keepSelected = state.command === 'View' ? (state.selected || '') : '';
+    const keepSelected = state.command === 'View' ? state.selected || '' : '';
 
     const vars = {
-        sort: state.sort || '', toggles: state.toggles || '', listView: state.listView || 0,
-        playlist: state.playlist || '', path: state.path || '', searchPath: state.searchPath || '',
-        searchTerm: state.searchTerm || '', subfolders: state.subfolders || '', defPause: state.defPause || 0,
-        title, folder_s, wheelDir, mute, filt: state.filt || 0, keepSelected,
-        index: state.index || 0, listSize: state.listSize || 0, scroll, server: SERVER, inca: INCA,
-        lit, heading, st, lastSearch: state.lastSearch || '', add, subs, pl, type: typ,
-        pdMusic, pdSub, pdFol, pdFav, pdSearch, pdCur, pdTerm, mediaList: state.mediaList || '',
+        sort: state.sort || '',
+        toggles: state.toggles || '',
+        listView: state.listView || 0,
+        playlist: state.playlist || '',
+        path: state.path || '',
+        searchPath: state.searchPath || '',
+        searchTerm: state.searchTerm || '',
+        subfolders: state.subfolders || '',
+        defPause: state.defPause || 0,
+        title,
+        folder_s,
+        wheelDir,
+        mute,
+        filt: state.filt || 0,
+        keepSelected,
+        index: state.index || 0,
+        listSize: state.listSize || 0,
+        scroll,
+        server: SERVER,
+        inca: INCA,
+        lit,
+        heading,
+        st,
+        lastSearch: state.lastSearch || '',
+        add,
+        subs,
+        pl,
+        type: typ,
+        pdMusic,
+        pdSub,
+        pdFol,
+        pdFav,
+        pdSearch,
+        pdCur,
+        pdTerm,
+        mediaList: state.mediaList || ''
     };
     const header = fillTemplate(T.HEADER, vars).split('\\').join('/');
     const body = fillTemplate(T.BODY, vars).split('\\').join('/');
@@ -807,7 +1032,30 @@ function tabStateFromHeader(folder) {
 }
 
 module.exports = {
-    loadSettings, setting, readAllFav, htmlText, titleRoundTrips, timeFmt, attr, createList, createListAsync, spool, renderPage,
-    mediaList, sortEntries, fillTemplate, writeUtf8Bom, listFiles, listFilesAsync, daysBetweenStamp, fileTimeStamp,
-    parentFolderName, _setWalkDelay, _setIncludeDirRoot, _clearWalkCache, formatStart, extraRootFile, extraRootFileAsync,
+    loadSettings,
+    setting,
+    readAllFav,
+    htmlText,
+    titleRoundTrips,
+    timeFmt,
+    attr,
+    createList,
+    createListAsync,
+    spool,
+    renderPage,
+    mediaList,
+    sortEntries,
+    fillTemplate,
+    writeUtf8Bom,
+    listFiles,
+    listFilesAsync,
+    daysBetweenStamp,
+    fileTimeStamp,
+    parentFolderName,
+    _setWalkDelay,
+    _setIncludeDirRoot,
+    _clearWalkCache,
+    formatStart,
+    extraRootFile,
+    extraRootFileAsync
 };

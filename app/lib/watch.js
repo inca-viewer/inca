@@ -21,28 +21,39 @@ const R = require('./render');
 const media = require('./media');
 const popup = require('./popup');
 
-const QUIET = Number(process.env.INCA_WATCH_QUIET_MS) || 3000;		// folder quiet for 3 s
-const SETTLE = Number(process.env.INCA_WATCH_SETTLE_MS) || 20000;	// quiet for 20 s = finished downloading
+const QUIET = Number(process.env.INCA_WATCH_QUIET_MS) || 3000; // folder quiet for 3 s
+const SETTLE = Number(process.env.INCA_WATCH_SETTLE_MS) || 20000; // quiet for 20 s = finished downloading
 const POLL = Number(process.env.INCA_WATCH_POLL_MS) || 30000;
-const CHECK = Number(process.env.INCA_WATCH_SWITCH_MS) || 5000;		// how often the Watch line is re-read
-const POLL_OK = Number(process.env.INCA_WATCH_POLL_OK_MS) || 300000;	// recursive poll when fs.watch works
-const MAXDIRS = Number(process.env.INCA_WATCH_MAX_DIRS) || 50000;	// folder walk limit per index folder
+const CHECK = Number(process.env.INCA_WATCH_SWITCH_MS) || 5000; // how often the Watch line is re-read
+const POLL_OK = Number(process.env.INCA_WATCH_POLL_OK_MS) || 300000; // recursive poll when fs.watch works
+const MAXDIRS = Number(process.env.INCA_WATCH_MAX_DIRS) || 50000; // folder walk limit per index folder
 const IGNORE = new Set(['cache', 'temp', '$recycle.bin', 'system volume information', 'node_modules', 'lost+found']);
 const TRACE = path.join(LOGS, 'node-trace.log');
 function log(what, extra) {
     try {
         const d = new Date();
-        fs.appendFileSync(TRACE, d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0')
-            + '\twatch\t' + what + '\t0ms\t' + JSON.stringify(String(extra || '')) + '\r\n');
+        fs.appendFileSync(
+            TRACE,
+            d.toLocaleString('sv') +
+                '.' +
+                String(d.getMilliseconds()).padStart(3, '0') +
+                '\twatch\t' +
+                what +
+                '\t0ms\t' +
+                JSON.stringify(String(extra || '')) +
+                '\r\n'
+        );
     } catch (e) {}
 }
 
-let running = false, switchTimer = null, pollTimer = null;
-const watchers = new Map();		// dir -> { w, timer, sig, downloads }
-const baseline = new Map();		// file -> "mtime/size" seen when the watcher started (left alone)
-const done = new Map();			// file -> "mtime/size" already handled
+let running = false,
+    switchTimer = null,
+    pollTimer = null;
+const watchers = new Map(); // dir -> { w, timer, sig, downloads }
+const baseline = new Map(); // file -> "mtime/size" seen when the watcher started (left alone)
+const done = new Map(); // file -> "mtime/size" already handled
 let chain = Promise.resolve();
-const serial = fn => (chain = chain.then(fn, fn).catch(e => log('error', e && e.stack || e)));
+const serial = fn => (chain = chain.then(fn, fn).catch(e => log('error', (e && e.stack) || e)));
 const yieldTick = () => new Promise(resolve => setImmediate(resolve));
 
 function folders() {
@@ -53,20 +64,39 @@ function folders() {
         const d = toLocal(f).replace(/[\\/]+$/, '');
         if (path.resolve(d) !== path.resolve(dl)) list.push({ dir: d, downloads: false });
     }
-    return list.filter(x => { try { return fs.statSync(x.dir).isDirectory(); } catch (e) { return false; } });
+    return list.filter(x => {
+        try {
+            return fs.statSync(x.dir).isDirectory();
+        } catch (e) {
+            return false;
+        }
+    });
 }
 function listing(dir) {
     const out = [];
     let names = [];
-    try { names = fs.readdirSync(dir); } catch (e) { return out; }
+    try {
+        names = fs.readdirSync(dir);
+    } catch (e) {
+        return out;
+    }
     for (const n of names) {
         const full = path.join(dir, n);
-        let st; try { st = fs.statSync(full); } catch (e) { continue; }
+        let st;
+        try {
+            st = fs.statSync(full);
+        } catch (e) {
+            continue;
+        }
         if (st.isFile()) out.push({ full, name: n, mtime: st.mtimeMs, key: st.mtimeMs + '/' + st.size });
     }
     return out;
 }
-const signature = dir => listing(dir).map(f => f.name + ':' + f.key).sort().join('|');
+const signature = dir =>
+    listing(dir)
+        .map(f => f.name + ':' + f.key)
+        .sort()
+        .join('|');
 
 function schedule(entry, ms) {
     clearTimeout(entry.timer);
@@ -80,12 +110,13 @@ async function scan(entry) {
     const settings = R.loadSettings();
     const autoIndex = Number(R.setting(settings.config, 'AutoIndex')) || 0;
     for (const f of listing(entry.dir)) {
-        const src = asWin(f.full);					// backslash path (Index, History); no change on Windows
+        const src = asWin(f.full); // backslash path (Index, History); no change on Windows
         if (baseline.get(f.full) === f.key || done.get(f.full) === f.key) continue;
         const ext = path.extname(f.name).slice(1).toLowerCase();
         const type = mediaType(ext);
         const age = Date.now() - f.mtime;
-        if (entry.downloads && ext === 'mp3') {				// SlowTimer: voice mp3 -> History + duration
+        if (entry.downloads && ext === 'mp3') {
+            // SlowTimer: voice mp3 -> History + duration
             const history = readText(P.history);
             if (!includesCI(history, f.name)) {
                 PL.append(P.history, { path: src });
@@ -95,7 +126,10 @@ async function scan(entry) {
             done.set(f.full, f.key);
             continue;
         }
-        if (age < SETTLE) { again = true; continue; }			// still downloading / copying
+        if (age < SETTLE) {
+            again = true;
+            continue;
+        } // still downloading / copying
         if (entry.downloads && ext === 'webm') {
             if (autoIndex) {
                 await media.index(src, 1);
@@ -104,7 +138,7 @@ async function scan(entry) {
                 const out = await media.transcode('myMp4', src, 0, 0);
                 popup.clearIf(msgWebm);
                 log('webm->mp4', f.full + ' -> ' + (out || 'failed'));
-                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 });		// name popup when the background conversion finished
+                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 }); // name popup when the background conversion finished
             }
             done.set(f.full, f.key);
             continue;
@@ -120,60 +154,100 @@ async function scan(entry) {
 }
 
 function ignored(root, full) {
-    for (const own of [DATA, APP, path.join(INCA, 'cache')]) if (full === own || full.startsWith(own + path.sep)) return true;	// Inca's own data / program folders
+    for (const own of [DATA, APP, path.join(INCA, 'cache')])
+        if (full === own || full.startsWith(own + path.sep)) return true; // Inca's own data / program folders
     const rel = path.relative(root, full);
     if (!rel || rel.startsWith('..')) return false;
-    return rel.split(/[\\/]/).slice(0, -1).some(s => s.startsWith('.') || IGNORE.has(s.toLowerCase()));
+    return rel
+        .split(/[\\/]/)
+        .slice(0, -1)
+        .some(s => s.startsWith('.') || IGNORE.has(s.toLowerCase()));
 }
 const newest = st => Math.max(st.mtimeMs, st.ctimeMs, st.birthtimeMs || 0);
 
-async function walk(entry, fn) {				// every folder under entry.dir (not ignored), fn(dir, mtime)
+async function walk(entry, fn) {
+    // every folder under entry.dir (not ignored), fn(dir, mtime)
     const stack = [entry.dir];
     let n = 0;
     while (stack.length) {
         const d = stack.pop();
-        let st; try { st = fs.statSync(d); } catch (e) { continue; }
-        if (++n > MAXDIRS) { if (!entry.capped) { entry.capped = true; log('too many folders, rest not polled', entry.dir); } break; }
+        let st;
+        try {
+            st = fs.statSync(d);
+        } catch (e) {
+            continue;
+        }
+        if (++n > MAXDIRS) {
+            if (!entry.capped) {
+                entry.capped = true;
+                log('too many folders, rest not polled', entry.dir);
+            }
+            break;
+        }
         fn(d, st.mtimeMs);
         let names = [];
-        try { names = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { continue; }
+        try {
+            names = fs.readdirSync(d, { withFileTypes: true });
+        } catch (e) {
+            continue;
+        }
         for (const x of names) {
             if (!x.isDirectory()) continue;
             const sub = path.join(d, x.name);
-            if (x.name.startsWith('.') || IGNORE.has(x.name.toLowerCase()) || ignored(entry.dir, path.join(sub, 'x'))) continue;
+            if (x.name.startsWith('.') || IGNORE.has(x.name.toLowerCase()) || ignored(entry.dir, path.join(sub, 'x')))
+                continue;
             stack.push(sub);
         }
-        if ((n & 7) === 7) await yieldTick();			// never block listen / the first render
+        if ((n & 7) === 7) await yieldTick(); // never block listen / the first render
     }
 }
 
-function queueFile(entry, full, ms) {				// one debounce per file
+function queueFile(entry, full, ms) {
+    // one debounce per file
     if (!running || ignored(entry.dir, full)) return;
     clearTimeout(entry.pending.get(full));
-    const t = setTimeout(() => { entry.pending.delete(full); serial(() => checkPath(entry, full)); }, ms ?? QUIET);
+    const t = setTimeout(() => {
+        entry.pending.delete(full);
+        serial(() => checkPath(entry, full));
+    }, ms ?? QUIET);
     t.unref && t.unref();
     entry.pending.set(full, t);
 }
 
 async function checkPath(entry, full) {
     if (!running) return;
-    let st; try { st = fs.statSync(full); } catch (e) { return; }
-    if (st.isDirectory()) {					// a folder copied / moved in: its new files
-        await walk({ dir: full, capped: true }, d => { for (const f of listing(d)) queueFile(entry, f.full, 0); });
+    let st;
+    try {
+        st = fs.statSync(full);
+    } catch (e) {
+        return;
+    }
+    if (st.isDirectory()) {
+        // a folder copied / moved in: its new files
+        await walk({ dir: full, capped: true }, d => {
+            for (const f of listing(d)) queueFile(entry, f.full, 0);
+        });
         return;
     }
     if (!st.isFile() || newest(st) < entry.since) return;
     const key = st.mtimeMs + '/' + st.size;
     if (done.get(full) === key) return;
     const type = mediaType(path.extname(full).slice(1).toLowerCase());
-    if (type !== 'video' && type !== 'audio') { done.set(full, key); return; }
-    if (Date.now() - newest(st) < SETTLE) { queueFile(entry, full, SETTLE); return; }	// still copying
+    if (type !== 'video' && type !== 'audio') {
+        done.set(full, key);
+        return;
+    }
+    if (Date.now() - newest(st) < SETTLE) {
+        queueFile(entry, full, SETTLE);
+        return;
+    } // still copying
     await media.index(asWin(full), 0);
     done.set(full, key);
     log('index', full);
 }
 
-async function pollTree(entry) {				// folders whose mtime changed -> their files
+async function pollTree(entry) {
+    // folders whose mtime changed -> their files
     await walk(entry, (d, m) => {
         const was = entry.dirs.get(d);
         entry.dirs.set(d, m);
@@ -189,18 +263,34 @@ async function start() {
     await yieldTick();
     for (const x of list) {
         if (!running) return;
-        const entry = { dir: x.dir, downloads: x.downloads, timer: null, sig: '', w: null, recursive: !x.downloads,
-            since: Date.now() - 1000, dirs: new Map(), pending: new Map(), walked: false, capped: false, watchOk: false };
+        const entry = {
+            dir: x.dir,
+            downloads: x.downloads,
+            timer: null,
+            sig: '',
+            w: null,
+            recursive: !x.downloads,
+            since: Date.now() - 1000,
+            dirs: new Map(),
+            pending: new Map(),
+            walked: false,
+            capped: false,
+            watchOk: false
+        };
         if (entry.recursive) {
-            await pollTree(entry);				// remember folder mtimes (no file listing)
+            await pollTree(entry); // remember folder mtimes (no file listing)
             try {
                 entry.w = fs.watch(x.dir, { persistent: false, recursive: true }, (ev, name) => {
                     if (name) queueFile(entry, path.join(x.dir, String(name)));
                     else serial(() => pollTree(entry));
                 });
-                entry.w.on('error', () => { entry.watchOk = false; });
+                entry.w.on('error', () => {
+                    entry.watchOk = false;
+                });
                 entry.watchOk = true;
-            } catch (e) { log('fs.watch failed, polling', x.dir); }
+            } catch (e) {
+                log('fs.watch failed, polling', x.dir);
+            }
             watchers.set(x.dir, entry);
             await yieldTick();
             continue;
@@ -210,14 +300,19 @@ async function start() {
         try {
             entry.w = fs.watch(x.dir, { persistent: false }, () => schedule(entry));
             entry.w.on('error', () => {});
-        } catch (e) { log('fs.watch failed, polling', x.dir); }
+        } catch (e) {
+            log('fs.watch failed, polling', x.dir);
+        }
         watchers.set(x.dir, entry);
         await yieldTick();
     }
     let last = Date.now();
     pollTimer = setInterval(() => {
         for (const e of watchers.values()) {
-            if (!e.recursive) { if (signature(e.dir) !== e.sig) schedule(e, 0); continue; }
+            if (!e.recursive) {
+                if (signature(e.dir) !== e.sig) schedule(e, 0);
+                continue;
+            }
             if (e.watchOk && Date.now() - (e.polled || last) < POLL_OK) continue;
             e.polled = Date.now();
             serial(() => pollTree(e));
@@ -233,13 +328,17 @@ function stop() {
     for (const e of watchers.values()) {
         clearTimeout(e.timer);
         if (e.pending) for (const t of e.pending.values()) clearTimeout(t);
-        try { e.w && e.w.close(); } catch (er) {}
+        try {
+            e.w && e.w.close();
+        } catch (er) {}
     }
-    watchers.clear(); baseline.clear();
+    watchers.clear();
+    baseline.clear();
     log('off', '');
 }
-function init() {				// Always on (inca.exe no longer watches Downloads)
-    start().catch(e => log('error', e && e.stack || e));	// async tree walk; must not block listen
+function init() {
+    // Always on (inca.exe no longer watches Downloads)
+    start().catch(e => log('error', (e && e.stack) || e)); // async tree walk; must not block listen
 }
 
 module.exports = { init, start, stop, _running: () => running };

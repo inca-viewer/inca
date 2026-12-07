@@ -12,68 +12,134 @@ const { appendText, deleteFile, readText } = require('./textfile');
 const { getMedia } = require('./mediainfo');
 const PL = require('./playlist');
 const R = require('./render');
-const platform = require('./platform');				// Recycle Bin / clipboard per OS
+const platform = require('./platform'); // Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
 
-const nav = () => require('./nav');				// lazy: nav.js requires this file for Path with selected
+const nav = () => require('./nav'); // lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const CHECK = String.fromCharCode(0x2713);			// Chr(0x2713)
-const inca = asWin(INCA);					// Inca folder with backslashes
+const CHECK = String.fromCharCode(0x2713); // Chr(0x2713)
+const inca = asWin(INCA); // Inca folder with backslashes
 const cache = (...p) => path.join(DATA, ...p);
 const L = p => toLocal(p);
 
 // ---------- file helpers ----------
-function exists(p) { if (!p) return false; try { fs.lstatSync(L(p)); return true; } catch (e) { return false; } }
-function isFile(p) { try { return fs.statSync(L(p)).isFile(); } catch (e) { return false; } }
-function size(p) { try { const s = fs.statSync(L(p)); return s.isFile() ? s.size : null; } catch (e) { return null; } }	// FileGetSize ('' = null)
-function sameCI(a, b) { return lowerAscii(path.resolve(L(a))) === lowerAscii(path.resolve(L(b))); }
-function intoDir(src, dest) {					// FileMove/FileCopy to "folder\" keeps the name
+function exists(p) {
+    if (!p) return false;
+    try {
+        fs.lstatSync(L(p));
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+function isFile(p) {
+    try {
+        return fs.statSync(L(p)).isFile();
+    } catch (e) {
+        return false;
+    }
+}
+function size(p) {
+    try {
+        const s = fs.statSync(L(p));
+        return s.isFile() ? s.size : null;
+    } catch (e) {
+        return null;
+    }
+} // FileGetSize ('' = null)
+function sameCI(a, b) {
+    return lowerAscii(path.resolve(L(a))) === lowerAscii(path.resolve(L(b)));
+}
+function intoDir(src, dest) {
+    // FileMove/FileCopy to "folder\" keeps the name
     return /[\\/]$/.test(dest) ? dest + splitWinPath(String(src).split('/').join('\\')).name : dest;
 }
 // FileMove, src, dest [, overwrite]: false (ErrorLevel) if src is missing or dest exists without overwrite
 function fileMove(src, dest, overwrite) {
     if (!isFile(src)) return false;
     dest = intoDir(src, dest);
-    const s = L(src), d = L(dest);
-    if (exists(dest) && !sameCI(src, dest)) {			// same file in another case = rename, allowed
+    const s = L(src),
+        d = L(dest);
+    if (exists(dest) && !sameCI(src, dest)) {
+        // same file in another case = rename, allowed
         if (!overwrite) return false;
-        try { fs.unlinkSync(d); } catch (e) { return false; }
+        try {
+            fs.unlinkSync(d);
+        } catch (e) {
+            return false;
+        }
     }
-    try { fs.renameSync(s, d); return true; }
-    catch (e) {
-        if (e.code !== 'EXDEV') return false;			// other drive: copy then delete (MoveFileEx does this)
-        try { fs.copyFileSync(s, d, fs.constants.COPYFILE_EXCL); fs.unlinkSync(s); return true; } catch (e2) { return false; }
+    try {
+        fs.renameSync(s, d);
+        return true;
+    } catch (e) {
+        if (e.code !== 'EXDEV') return false; // other drive: copy then delete (MoveFileEx does this)
+        try {
+            fs.copyFileSync(s, d, fs.constants.COPYFILE_EXCL);
+            fs.unlinkSync(s);
+            return true;
+        } catch (e2) {
+            return false;
+        }
     }
 }
-function fileCopy(src, dest, overwrite) {			// FileCopy, src, dest [, overwrite]
+function fileCopy(src, dest, overwrite) {
+    // FileCopy, src, dest [, overwrite]
     if (!isFile(src)) return false;
     dest = intoDir(src, dest);
-    try { fs.copyFileSync(L(src), L(dest), overwrite ? 0 : fs.constants.COPYFILE_EXCL); return true; } catch (e) { return false; }
+    try {
+        fs.copyFileSync(L(src), L(dest), overwrite ? 0 : fs.constants.COPYFILE_EXCL);
+        return true;
+    } catch (e) {
+        return false;
+    }
 }
-function isDir(p) { try { return fs.statSync(L(p)).isDirectory(); } catch (e) { return false; } }
+function isDir(p) {
+    try {
+        return fs.statSync(L(p)).isDirectory();
+    } catch (e) {
+        return false;
+    }
+}
 function moveDirMerge(s, d) {
     fs.mkdirSync(d, { recursive: true });
     for (const n of fs.readdirSync(s)) {
-        const a = path.join(s, n), b = path.join(d, n);
+        const a = path.join(s, n),
+            b = path.join(d, n);
         if (fs.statSync(a).isDirectory()) moveDirMerge(a, b);
-        else { try { fs.unlinkSync(b); } catch (e) {} fs.renameSync(a, b); }
+        else {
+            try {
+                fs.unlinkSync(b);
+            } catch (e) {}
+            fs.renameSync(a, b);
+        }
     }
     fs.rmdirSync(s);
 }
-function fileMoveDir(src, dest) {				// FileMoveDir, src, dest, 1 (overwrite = merge into dest)
+function fileMoveDir(src, dest) {
+    // FileMoveDir, src, dest, 1 (overwrite = merge into dest)
     if (!isDir(src)) return false;
     try {
         if (!exists(dest) || sameCI(src, dest)) fs.renameSync(L(src), L(dest));
         else moveDirMerge(L(src), L(dest));
         return true;
-    } catch (e) { return false; }
+    } catch (e) {
+        return false;
+    }
 }
-function fileCopyDir(src, dest) {				// FileCopyDir, src, dest, 1
+function fileCopyDir(src, dest) {
+    // FileCopyDir, src, dest, 1
     if (!isDir(src)) return false;
-    try { fs.cpSync(L(src), L(dest), { recursive: true, force: true }); return true; } catch (e) { return false; }
+    try {
+        fs.cpSync(L(src), L(dest), { recursive: true, force: true });
+        return true;
+    } catch (e) {
+        return false;
+    }
 }
-function round1(v) {						// Round(x, 1): "24.0"; not a number -> ""
+function round1(v) {
+    // Round(x, 1): "24.0"; not a number -> ""
     if (!isNumeric(v)) return '';
     return (Math.round(toNumber(v) * 10) / 10).toFixed(1);
 }
@@ -82,38 +148,59 @@ function media(folder, id) {
     const m = getMedia(folder, id);
     if (m === undefined) return undefined;
     if (!m) {
-        let seek = '';						// no line or no src: src = "", seek of the (missing) field
+        let seek = ''; // no line or no src: src = "", seek of the (missing) field
         return { src: '', seek, media: '', mediaPath: '', ext: '', type: '', ok: false };
     }
     const seek = round1(m.start);
-    return { src: m.src, seek, media: m.media, mediaPath: m.mediaPath, ext: m.ext,
-             type: m.type || '', ok: !!(m.type && exists(m.src)) };	// DetectMedia: IfExist, %src% return type
+    return {
+        src: m.src,
+        seek,
+        media: m.media,
+        mediaPath: m.mediaPath,
+        ext: m.ext,
+        type: m.type || '',
+        ok: !!(m.type && exists(m.src))
+    }; // DetectMedia: IfExist, %src% return type
 }
 // true if every numeric id can be read from the tab's list file (otherwise Node leaves it to the helper)
 function listKnown(folder, ids) {
-    for (const id of String(ids || '').split(',')) if (isNumeric(id) && getMedia(folder, id) === undefined) return false;
+    for (const id of String(ids || '').split(','))
+        if (isNumeric(id) && getMedia(folder, id) === undefined) return false;
     return true;
 }
 
 // ---------- settings.ini (IniWrite; was ini.ini) ----------
 const INI = () => ensureSettings();
 function iniWritable() {
-    try { const b = fs.readFileSync(INI()); return !(b[0] === 0xFF && b[1] === 0xFE); } catch (e) { return e.code === 'ENOENT'; }
+    try {
+        const b = fs.readFileSync(INI());
+        return !(b[0] === 0xff && b[1] === 0xfe);
+    } catch (e) {
+        return e.code === 'ENOENT';
+    }
 }
 // IniWrite, value, settings.ini, section, key: rewrite only that line ("key=value"), keep every other byte
 function iniWrite(section, key, value) {
     let text = '';
-    try { text = fs.readFileSync(INI()).toString('latin1'); } catch (e) {}
+    try {
+        text = fs.readFileSync(INI()).toString('latin1');
+    } catch (e) {}
     const val = Buffer.from(String(value), 'utf8').toString('latin1');
     const lines = text.split('\n');
     const bare = l => l.replace(/\r$/, '');
-    let inSec = false, secAt = -1, lastKey = -1, done = false;
+    let inSec = false,
+        secAt = -1,
+        lastKey = -1,
+        done = false;
     for (let i = 0; i < lines.length; i++) {
         const t = bare(lines[i]).trim();
         if (/^\[.*\]$/.test(t)) {
             if (inSec) break;
             inSec = lowerAscii(t.slice(1, -1).trim()) === lowerAscii(section);
-            if (inSec) { secAt = i; lastKey = i; }
+            if (inSec) {
+                secAt = i;
+                lastKey = i;
+            }
             continue;
         }
         if (!inSec) continue;
@@ -121,7 +208,8 @@ function iniWrite(section, key, value) {
         if (t !== '') lastKey = i;
         if (eqAt > 0 && lowerAscii(bare(lines[i]).slice(0, eqAt).trim()) === lowerAscii(key)) {
             lines[i] = key + '=' + val + (lines[i].endsWith('\r') ? '\r' : '');
-            done = true; break;
+            done = true;
+            break;
         }
     }
     if (!done) {
@@ -136,8 +224,10 @@ function iniWrite(section, key, value) {
 }
 function writeRetry(file, data) {
     for (let tries = 1; ; tries++) {
-        try { fs.writeFileSync(file, data); return; }
-        catch (e) {
+        try {
+            fs.writeFileSync(file, data);
+            return;
+        } catch (e) {
             if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
         }
@@ -146,23 +236,40 @@ function writeRetry(file, data) {
 
 // ---------- rebuild fav\all fav.m3u from fav\*.m3u (recursive), except History.m3u ----------
 function allFav() {
-    const favDir = path.join(INCA, 'fav'), dest = path.join(favDir, 'all fav.m3u');
+    const favDir = path.join(INCA, 'fav'),
+        dest = path.join(favDir, 'all fav.m3u');
     deleteFile(dest);
     let all = null;
-    const order = (a, b) => { const x = a.toUpperCase(), y = b.toUpperCase(); return x < y ? -1 : x > y ? 1 : 0; };	// NTFS order
+    const order = (a, b) => {
+        const x = a.toUpperCase(),
+            y = b.toUpperCase();
+        return x < y ? -1 : x > y ? 1 : 0;
+    }; // NTFS order
     const walk = dir => {
         let names = [];
-        try { names = fs.readdirSync(dir).sort(order); } catch (e) { return; }
+        try {
+            names = fs.readdirSync(dir).sort(order);
+        } catch (e) {
+            return;
+        }
         const dirs = [];
         for (const n of names) {
             const full = path.join(dir, n);
-            let st; try { st = fs.statSync(full); } catch (e) { continue; }
-            if (st.isDirectory()) { dirs.push(full); continue; }
+            let st;
+            try {
+                st = fs.statSync(full);
+            } catch (e) {
+                continue;
+            }
+            if (st.isDirectory()) {
+                dirs.push(full);
+                continue;
+            }
             if (!/\.m3u$/i.test(n) || full === dest) continue;
             if (includesCI(asWin(full), '\\History.m3u')) continue;
             all = (all || []).concat(PL.read(full));
         }
-        for (const d of dirs) walk(d);				// Loop Files FR: files first, then subfolders
+        for (const d of dirs) walk(d); // Loop Files FR: files first, then subfolders
     };
     walk(favDir);
     if (all) PL.write(dest, all);
@@ -173,24 +280,34 @@ async function refresh(folder, reload, index, message, override, keepIfSame) {
     let r = '';
     const htmFile = path.join(DATA, 'html', folder + '.htm');
     let before = null;
-    if (keepIfSame) { try { before = fs.readFileSync(htmFile, 'utf8'); } catch (e) {} }
+    if (keepIfSame) {
+        try {
+            before = fs.readFileSync(htmFile, 'utf8');
+        } catch (e) {}
+    }
     if (truthy(reload)) r = await nav().rerender({ folder }, 'render|' + reload + '|' + (index ?? ''), override);
     r = String(r ?? '');
-    if (r === 'reload|' && before !== null) {				// Node wrote the page again: identical to what the browser has -> no reload, just clear the selection
+    if (r === 'reload|' && before !== null) {
+        // Node wrote the page again: identical to what the browser has -> no reload, just clear the selection
         let after = null;
-        try { after = fs.readFileSync(htmFile, 'utf8'); } catch (e) {}
-        const same = s => String(s).replace(/globals\([^)]*\)/, '');		// the globals() call carries the scroll index, which only follows the selection
+        try {
+            after = fs.readFileSync(htmFile, 'utf8');
+        } catch (e) {}
+        const same = s => String(s).replace(/globals\([^)]*\)/, ''); // the globals() call carries the scroll index, which only follows the selection
         if (after !== null && same(after) === same(before)) return 'clear|' + (message || '');
     }
     if (r === 'reload|') return 'reload|' + (message || '');
     if (r.startsWith('toast|') || r.startsWith('address|')) return r;
     return message ? 'toast|' + message : 'done';
 }
-const lastOfSelection = sel => { const x = String(sel || '').split(','); return x.length >= 2 ? x[x.length - 2] : ''; };	// the second-to-last item
+const lastOfSelection = sel => {
+    const x = String(sel || '').split(',');
+    return x.length >= 2 ? x[x.length - 2] : '';
+}; // the second-to-last item
 
 // ---------- delete playlist entries ----------
 async function deleteEntries(playlist, folder, selected) {
-    if (!truthy(playlist) || !isFile(playlist)) return;	// IfNotExist, %playlist%
+    if (!truthy(playlist) || !isFile(playlist)) return; // IfNotExist, %playlist%
     const list = PL.read(L(playlist));
     await recycle(L(playlist));
     for (const id of String(selected || '').split(',')) {
@@ -206,8 +323,13 @@ async function deleteEntries(playlist, folder, selected) {
 // ---------- copies made for a name collision ----------
 function copyAssets(m, newMedia) {
     const c = (dir, ext) => fileCopy(cache(dir, m.media + ext), cache(dir, newMedia + ext), 1);
-    c('durations', '.txt'); c('posters', '.jpg'); c('thumbs', '.jpg'); c('json', '.json');
-    c('cues', '.txt'); c('srt', '.srt'); c('posters', ' ' + m.seek + '.jpg');
+    c('durations', '.txt');
+    c('posters', '.jpg');
+    c('thumbs', '.jpg');
+    c('json', '.json');
+    c('cues', '.txt');
+    c('srt', '.srt');
+    c('posters', ' ' + m.seek + '.jpg');
     fileCopyDir(cache('speech', m.media), cache('speech', newMedia));
     const json = cache('json', newMedia + '.json');
     if (exists(json)) {
@@ -220,28 +342,35 @@ function copyAssets(m, newMedia) {
 
 // ---------- MoveFiles. ctx: address, folder (list to read), selected, long, button, playlist, path ----------
 async function moveFiles(ctx) {
-    if (ctx.button !== '1') return { popup: '', fail: '' };	// if (lastClick != "LButton") return
-    const { long } = ctx, address = asWin(ctx.address), cpath = asWin(ctx.path);	// Inca paths are backslash paths
-    let fail = '', popup = '';
+    if (ctx.button !== '1') return { popup: '', fail: '' }; // if (lastClick != "LButton") return
+    const { long } = ctx,
+        address = asWin(ctx.address),
+        cpath = asWin(ctx.path); // Inca paths are backslash paths
+    let fail = '',
+        popup = '';
     const toPlaylist = includesCI(address, 'inca\\fav') || includesCI(address, 'inca\\music');
     if (truthy(ctx.playlist) && !includesCI(address, '\\inca\\') && !long) popup = 'Use Long Click';
     else {
         const fields = String(ctx.selected || '').split(',');
         for (let i = 0; i < fields.length; i++) {
-            const n = i + 1, id = fields[i];
+            const n = i + 1,
+                id = fields[i];
             if (!isNumeric(id)) continue;
             let m = media(ctx.folder, id);
             popup = (long ? 'Copying ' : 'Moving ') + n;
             if (!includesCI(cpath, '\\inca\\') && includesCI(address, '\\inca\\')) popup = 'Added ' + n;
             if (toPlaylist) {
-                if (long && PL.read(L(address)).some(e => PL.same(e, m.src, m.seek))) {			// already exists -> full media clone
+                if (long && PL.read(L(address)).some(e => PL.same(e, m.src, m.seek))) {
+                    // already exists -> full media clone
                     let newMedia = '';
                     for (let k = 1; k <= 9999; k++) {
                         newMedia = m.media + ' - Copy (' + k + ')';
                         if (!exists(m.mediaPath + '\\' + newMedia + '.' + m.ext)) break;
                     }
                     if (!fileCopy(m.src, m.mediaPath + '\\' + newMedia + '.' + m.ext, 1)) {
-                        fail = 'failed'; popup = 'Failed ' + n; continue;
+                        fail = 'failed';
+                        popup = 'Failed ' + n;
+                        continue;
                     }
                     copyAssets(m, newMedia);
                     const src = m.mediaPath + '\\' + newMedia + '.' + m.ext;
@@ -250,10 +379,23 @@ async function moveFiles(ctx) {
                 }
                 PL.append(L(address), { path: m.src, start: m.seek });
                 if (m.src && !includesCI(cpath, '\\inca\\')) {
-                    try { await ffmpeg.run(['-i', L(m.src), '-y', '-vf', 'scale=1280:1280/dar', '-vframes', '1', cache('posters', m.media + ' 0.0.jpg')]); } catch (e) {}
+                    try {
+                        await ffmpeg.run([
+                            '-i',
+                            L(m.src),
+                            '-y',
+                            '-vf',
+                            'scale=1280:1280/dar',
+                            '-vframes',
+                            '1',
+                            cache('posters', m.media + ' 0.0.jpg')
+                        ]);
+                    } catch (e) {}
                 }
-            } else if (m.src) {						// to folder, not playlist
-                const x = size(address + m.media + '.' + m.ext), y = size(m.src);
+            } else if (m.src) {
+                // to folder, not playlist
+                const x = size(address + m.media + '.' + m.ext),
+                    y = size(m.src);
                 let z = '';
                 if (x && !truthy(ctx.playlist)) {
                     for (let k = 1; k <= 9999; k++) {
@@ -262,21 +404,28 @@ async function moveFiles(ctx) {
                     }
                 }
                 if (z) copyAssets(m, splitWinPath(z).nameNoExt);
-                if (!long && String(x ?? '') === String(y ?? '')) { fail = 'failed'; popup = 'Duplicate ' + n; continue; }
+                if (!long && String(x ?? '') === String(y ?? '')) {
+                    fail = 'failed';
+                    popup = 'Duplicate ' + n;
+                    continue;
+                }
                 let ok = false;
                 for (let t = 0; t < 4; t++) {
                     ok = long ? fileCopy(m.src, address + z) : fileMove(m.src, address + z);
                     if (ok) break;
                     await sleep(50);
                 }
-                if (!ok) { fail = 'failed'; popup = 'Failed ' + n; }
+                if (!ok) {
+                    fail = 'failed';
+                    popup = 'Failed ' + n;
+                }
             }
         }
     }
     if (popup && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
     return { popup, fail };
 }
-const moveToast = r => r.fail ? 'failed' : r.popup;
+const moveToast = r => (r.fail ? 'failed' : r.popup);
 
 // ---------- renameFile: returns true on error ----------
 async function renameFile(m, newName) {
@@ -286,12 +435,22 @@ async function renameFile(m, newName) {
     for (const dir of [path.join(INCA, 'fav'), path.join(INCA, 'music')]) {
         const files = [];
         const walk = d => {
-            let names = []; try { names = fs.readdirSync(d); } catch (e) { return; }
+            let names = [];
+            try {
+                names = fs.readdirSync(d);
+            } catch (e) {
+                return;
+            }
             for (const n of names) {
                 const f = path.join(d, n);
-                let st; try { st = fs.statSync(f); } catch (e) { continue; }
+                let st;
+                try {
+                    st = fs.statSync(f);
+                } catch (e) {
+                    continue;
+                }
                 if (st.isDirectory()) walk(f);
-                else if (/\.m3u$/i.test(n)) files.push(f);		// *.m3u only (not a backup such as x.m3u.old)
+                else if (/\.m3u$/i.test(n)) files.push(f); // *.m3u only (not a backup such as x.m3u.old)
             }
         };
         walk(dir);
@@ -300,16 +459,25 @@ async function renameFile(m, newName) {
             let changed = false;
             for (const e of list) {
                 if (e.path !== m.src) continue;
-                const seek = e.start || '0.0';				// poster name: "media 0.0.jpg" when there is no start
+                const seek = e.start || '0.0'; // poster name: "media 0.0.jpg" when there is no start
                 e.path = m.mediaPath + '\\' + newName + '.' + m.ext;
                 changed = true;
-                fileMove(cache('posters', m.media + ' ' + seek + '.jpg'), cache('posters', newName + ' ' + seek + '.jpg'), 1);
+                fileMove(
+                    cache('posters', m.media + ' ' + seek + '.jpg'),
+                    cache('posters', newName + ' ' + seek + '.jpg'),
+                    1
+                );
             }
             if (changed) PL.write(f, list);
         }
     }
     const mv = (dir, ext) => fileMove(cache(dir, m.media + ext), cache(dir, newName + ext), 1);
-    mv('cues', '.txt'); mv('durations', '.txt'); mv('thumbs', '.jpg'); mv('posters', '.jpg'); mv('srt', '.srt'); mv('json', '.json');
+    mv('cues', '.txt');
+    mv('durations', '.txt');
+    mv('thumbs', '.jpg');
+    mv('posters', '.jpg');
+    mv('srt', '.srt');
+    mv('json', '.json');
     fileMoveDir(cache('speech', m.media), cache('speech', newName));
     const json = cache('json', newName + '.json');
     if (exists(json) && exists(cache('speech', newName))) {
@@ -332,7 +500,7 @@ function tab(msg) {
     const st = nav()._loadTab(msg, R.loadSettings());
     return st.known ? st : null;
 }
-const STALE = 'toast|page out of date - open the folder again';		// inca.exe has no copy of these commands any more: say so
+const STALE = 'toast|page out of date - open the folder again'; // inca.exe has no copy of these commands any more: say so
 const header = (req, k) => String((req && req.headers && req.headers[k]) || '');
 
 // Path with selected media: java sends the short click at mousedown and a long follow-up at 300 ms if still held.
@@ -342,46 +510,67 @@ const pending = new Map();
 async function pathSelected(msg, req) {
     const hasHeaders = !!(req && req.headers && req.headers['x-inca-long'] !== undefined);
     const long = header(req, 'x-inca-long') === '1';
-    const button = hasHeaders ? header(req, 'x-inca-button') : '1';	// old java.js: left click
+    const button = hasHeaders ? header(req, 'x-inca-button') : '1'; // old java.js: left click
     const key = [msg.folder, msg.selected, msg.address].join('#');
     if (hasHeaders && !long && button === '1') {
         const p = { long: false };
         pending.set(key, p);
         await sleep(LONG_WAIT);
         if (pending.get(key) === p) pending.delete(key);
-        if (p.long) return '';						// the long follow-up does it (copy)
-    } else if (long) { const p = pending.get(key); if (p) p.long = true; }
+        if (p.long) return ''; // the long follow-up does it (copy)
+    } else if (long) {
+        const p = pending.get(key);
+        if (p) p.long = true;
+    }
     return serial(async () => {
         const st = tab(msg);
         if (!st || !listKnown(msg.folder, msg.selected)) return STALE;
         nav()._panelAddress(st);
-        if (!exists(st.address)) return 'toast|not found';		// Path(): PopUp("not found")
+        if (!exists(st.address)) return 'toast|not found'; // Path(): PopUp("not found")
         const index = lastOfSelection(msg.selected);
-        const r = await moveFiles({ address: st.address, folder: msg.folder, selected: msg.selected, long,
-                                    button: long ? '1' : button, playlist: st.playlist, path: st.path });
+        const r = await moveFiles({
+            address: st.address,
+            folder: msg.folder,
+            selected: msg.selected,
+            long,
+            button: long ? '1' : button,
+            playlist: st.playlist,
+            path: st.path
+        });
         return refresh(msg.folder, long ? 1 : 3, index, moveToast(r), undefined, true);
     });
 }
 
 let chain = Promise.resolve();
-function serial(fn) { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; }
+function serial(fn) {
+    const run = chain.then(fn, fn);
+    chain = run.catch(() => {});
+    return run;
+}
 
 const handlers = {
     // Mute is remembered by the page (localStorage incaMute), not settings.ini. Kept so a page that is still open does not get a toast.
-    async Mute() { return 'done'; },
+    async Mute() {
+        return 'done';
+    },
 
     // title-case the term, add to Search list (sorted, unique), page again (reload 1)
     async Add(msg) {
-        if (!msg.address) return 'done';				// ProcessMessage: command == "Add" && address
+        if (!msg.address) return 'done'; // ProcessMessage: command == "Add" && address
         if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
         if (!tab(msg)) return STALE;
         return serial(async () => {
             let term = '';
-            for (const ch of String(msg.address)) term += /\p{L}/u.test(term.slice(-1)) ? ch.toLowerCase() : ch.toUpperCase();
+            for (const ch of String(msg.address))
+                term += /\p{L}/u.test(term.slice(-1)) ? ch.toLowerCase() : ch.toUpperCase();
             let s = R.loadSettings().search + term + '|';
             const trailing = s.endsWith('|');
             const items = (trailing ? s.slice(0, -1) : s).split('|');
-            items.sort((a, b) => { const x = lowerAscii(a), y = lowerAscii(b); return x < y ? -1 : x > y ? 1 : 0; });
+            items.sort((a, b) => {
+                const x = lowerAscii(a),
+                    y = lowerAscii(b);
+                return x < y ? -1 : x > y ? 1 : 0;
+            });
             const out = items.filter((v, i) => i === 0 || lowerAscii(v) !== lowerAscii(items[i - 1]));
             iniWrite('Settings', 'Search', out.join('|') + (trailing ? '|' : ''));
             return refresh(msg.folder, 1, 0, 'Added');
@@ -396,8 +585,20 @@ const handlers = {
         return serial(async () => {
             PL.append(path.join(INCA, 'fav', 'new.m3u'), { path: m.src, start: msg.value });
             if (m.type === 'audio' || m.type === 'video') {
-                try { await ffmpeg.run(['-ss', String(msg.value), '-i', L(m.src), '-y', '-vf', 'scale=1280:1280/dar', '-vframes', '1',
-                                        cache('posters', m.media + ' ' + msg.value + '.jpg')]); } catch (e) {}
+                try {
+                    await ffmpeg.run([
+                        '-ss',
+                        String(msg.value),
+                        '-i',
+                        L(m.src),
+                        '-y',
+                        '-vf',
+                        'scale=1280:1280/dar',
+                        '-vframes',
+                        '1',
+                        cache('posters', m.media + ' ' + msg.value + '.jpg')
+                    ]);
+                } catch (e) {}
             }
             allFav();
             return 'done';
@@ -413,8 +614,13 @@ const handlers = {
             let popup = '';
             if (!truthy(st.playlist)) {
                 const items = [];
-                String(msg.selected).split(',').forEach((id, i) => { const m = media(msg.folder, id); if (m && m.ok) items.push({ n: i + 1, src: L(m.src) }); });
-                await recycleMany(items.map(x => x.src));		// one PowerShell for all of them
+                String(msg.selected)
+                    .split(',')
+                    .forEach((id, i) => {
+                        const m = media(msg.folder, id);
+                        if (m && m.ok) items.push({ n: i + 1, src: L(m.src) });
+                    });
+                await recycleMany(items.map(x => x.src)); // one PowerShell for all of them
                 for (const x of items) popup = (fs.existsSync(x.src) ? 'Error ' : 'Deleted ') + x.n;
             } else await deleteEntries(st.playlist, msg.folder, msg.selected);
             return refresh(msg.folder, 2, lastOfSelection(msg.selected), popup);
@@ -430,7 +636,10 @@ const handlers = {
             let popup = '';
             if (String(msg.value).length < 4) popup = 'too small';
             if (!m || !m.ok) popup = 'no media';
-            if (!popup) popup = (await renameFile(m, String(msg.value).replace(/^[ \t]+|[ \t]+$/g, ''))) ? 'Error . . .' : CHECK;
+            if (!popup)
+                popup = (await renameFile(m, String(msg.value).replace(/^[ \t]+|[ \t]+$/g, '')))
+                    ? 'Error . . .'
+                    : CHECK;
             return refresh(msg.folder, 2, id, popup);
         });
     },
@@ -440,19 +649,24 @@ const handlers = {
         const st = tab(msg);
         if (!st || !listKnown(msg.folder, msg.selected + ',' + msg.value)) return STALE;
         return serial(async () => {
-            if (st.sort !== 'Playlist')					// toggles =, sort = Playlist, PopUp
-                return refresh(msg.folder, 2, msg.value, 'Playlist must be unSorted', { sort: 'Playlist', toggles: '' });
+            if (st.sort !== 'Playlist')
+                // toggles =, sort = Playlist, PopUp
+                return refresh(msg.folder, 2, msg.value, 'Playlist must be unSorted', {
+                    sort: 'Playlist',
+                    toggles: ''
+                });
             const pl = L(st.playlist);
             for (const id of String(msg.selected || '').split(',')) {
                 if (!isNumeric(id) || looseEquals(id, msg.value)) continue;
-                const source = media(msg.folder, id), target = media(msg.folder, msg.value);
+                const source = media(msg.folder, id),
+                    target = media(msg.folder, msg.value);
                 if (!truthy(st.playlist)) continue;
                 const list = PL.read(pl);
                 const i = list.findIndex(e => PL.same(e, source.src, source.seek));
                 if (i < 0) continue;
                 const [moved] = list.splice(i, 1);
                 const j = list.findIndex(e => PL.same(e, target.src, target.seek));
-                list.splice(j < 0 ? i : j + 1, 0, moved);			// after the target entry (target gone: back where it was)
+                list.splice(j < 0 ? i : j + 1, 0, moved); // after the target entry (target gone: back where it was)
                 PL.write(pl, list);
             }
             return refresh(msg.folder, 2, msg.value, '');
@@ -463,10 +677,11 @@ const handlers = {
     async CutCopyPaste(msg, req) {
         const v = msg.value;
         if (v === 'myCut' || v === 'myCopy') {
-            if (!msg.selected) return null;				// text: inca.exe sends ^x / ^c (and ^a)
+            if (!msg.selected) return null; // text: inca.exe sends ^x / ^c (and ^a)
             if (!tab(msg)) return STALE;
             return serial(async () => {
-                if (!(await clipboard.set((v === 'myCut' ? '#cut#' : '#copy#') + msg.folder + '|' + msg.selected))) return 'toast|clipboard not available';
+                if (!(await clipboard.set((v === 'myCut' ? '#cut#' : '#copy#') + msg.folder + '|' + msg.selected)))
+                    return 'toast|clipboard not available';
                 return refresh(msg.folder, 1, 0, CHECK);
             });
         }
@@ -474,23 +689,42 @@ const handlers = {
         return serial(async () => {
             const clip = await clipboard.get();
             if (clip == null) return 'toast|clipboard not available';
-            if (!(includesCI(clip, '#copy#') || includesCI(clip, '#cut#'))) return null;	// text paste: inca.exe sends ^v
+            if (!(includesCI(clip, '#copy#') || includesCI(clip, '#cut#'))) return null; // text paste: inca.exe sends ^v
             const st = tab(msg);
             if (!st) return STALE;
             const long = includesCI(clip, '#copy#') || header(req, 'x-inca-long') === '1';
             const rest = replaceAllCI(replaceAllCI(clip, '#copy#', ''), '#cut#', '');
             const arr = rest.split('|');
-            const folder = arr[0] || '', selected = arr[1] || '';
+            const folder = arr[0] || '',
+                selected = arr[1] || '';
             if (!listKnown(folder, selected) && selected) return STALE;
             await clipboard.set(rest);
-            const button = req && req.headers && req.headers['x-inca-button'] !== undefined ? header(req, 'x-inca-button') : '1';
-            const r = await moveFiles({ address: truthy(st.playlist) ? st.playlist : st.path, folder, selected, long,
-                                        button, playlist: st.playlist, path: st.path });
+            const button =
+                req && req.headers && req.headers['x-inca-button'] !== undefined ? header(req, 'x-inca-button') : '1';
+            const r = await moveFiles({
+                address: truthy(st.playlist) ? st.playlist : st.path,
+                folder,
+                selected,
+                long,
+                button,
+                playlist: st.playlist,
+                path: st.path
+            });
             return refresh(msg.folder, 2, 0, moveToast(r) || CHECK, undefined, true);
         });
-    },
+    }
 };
 
-const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste'];	// On regardless of node-cmds.txt
+const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste']; // On regardless of node-cmds.txt
 
-module.exports = { handlers, ALWAYS, pathSelected, allFav, iniWrite, iniWritable, moveFiles, _clipboard: clipboard, LONG_WAIT };
+module.exports = {
+    handlers,
+    ALWAYS,
+    pathSelected,
+    allFav,
+    iniWrite,
+    iniWritable,
+    moveFiles,
+    _clipboard: clipboard,
+    LONG_WAIT
+};

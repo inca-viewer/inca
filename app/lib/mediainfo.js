@@ -19,10 +19,14 @@ function mediaType(ext) {
 // or list file (the caller then leaves the command to the helper).
 function getMedia(folder, id) {
     if (!/^\d+$/.test(String(id)) || Number(id) === 0) return null;
-    if (!folder || /[\\/]|^\.\.?$/.test(folder)) return undefined;	// folder is a name, never a path
+    if (!folder || /[\\/]|^\.\.?$/.test(folder)) return undefined; // folder is a name, never a path
     let text;
-    try { text = fs.readFileSync(P.list(folder), 'utf8'); }
-    catch (e) { if (e.code === 'ENOENT') return undefined; throw e; }
+    try {
+        text = fs.readFileSync(P.list(folder), 'utf8');
+    } catch (e) {
+        if (e.code === 'ENOENT') return undefined;
+        throw e;
+    }
     const line = text.replace(/^\uFEFF/, '').split('\n')[Number(id) - 1];
     if (line === undefined) return null;
     const parts = line.replace(/\r$/, '').split('/');
@@ -30,8 +34,16 @@ function getMedia(folder, id) {
     if (!src) return null;
     const sp = splitWinPath(src);
     const ext = sp.ext.toLowerCase();
-    return { src, start: parts[3], fold: parts[4], mediaPath: sp.dir, media: sp.nameNoExt, ext,
-             type: mediaType(ext), exists: fs.existsSync(src) };
+    return {
+        src,
+        start: parts[3],
+        fold: parts[4],
+        mediaPath: sp.dir,
+        media: sp.nameNoExt,
+        ext,
+        type: mediaType(ext),
+        exists: fs.existsSync(src)
+    };
 }
 
 module.exports = { mediaType, getMedia };

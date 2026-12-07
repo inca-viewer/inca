@@ -5,16 +5,17 @@
 // No poll seen (inca.exe closed / not started): send() resolves { fallback: true } and server.js answers with a
 // 'toast|<cmd> needs inca.exe' - there is no file relay.
 
-const HOLD = Number(process.env.INCA_AHKLINK_HOLD_MS) || 20000;	// a poll is answered empty after this
-const DELIVER = Number(process.env.INCA_AHKLINK_DELIVER_MS) || 3000;	// not picked up in time -> { fallback: true } (toast)
-const REPLY = Number(process.env.INCA_AHKLINK_REPLY_MS) || 15000;	// inca.exe took it but did not answer
-let nextId = 1, lastPoll = 0;
-const pollers = [];			// { res, timer }
-const queue = [];			// messages waiting for a poll
-const waiting = new Map();		// id -> entry
+const HOLD = Number(process.env.INCA_AHKLINK_HOLD_MS) || 20000; // a poll is answered empty after this
+const DELIVER = Number(process.env.INCA_AHKLINK_DELIVER_MS) || 3000; // not picked up in time -> { fallback: true } (toast)
+const REPLY = Number(process.env.INCA_AHKLINK_REPLY_MS) || 15000; // inca.exe took it but did not answer
+let nextId = 1,
+    lastPoll = 0;
+const pollers = []; // { res, timer }
+const queue = []; // messages waiting for a poll
+const waiting = new Map(); // id -> entry
 
 const connected = () => pollers.length > 0 || (lastPoll > 0 && Date.now() - lastPoll < HOLD + 5000);
-const active = () => connected();				// Always on (no node-cmds.txt line)
+const active = () => connected(); // Always on (no node-cmds.txt line)
 
 function dropPoller(p) {
     const i = pollers.indexOf(p);
@@ -32,7 +33,8 @@ function deliver(e, res) {
 function finish(e, out) {
     if (e.finished) return;
     e.finished = true;
-    clearTimeout(e.dtimer); clearTimeout(e.rtimer);
+    clearTimeout(e.dtimer);
+    clearTimeout(e.rtimer);
     waiting.delete(e.id);
     e.resolve({ out, fallback: false });
 }
@@ -40,9 +42,19 @@ function finish(e, out) {
 // GET /ahk/poll from inca.exe
 function poll(req, res) {
     lastPoll = Date.now();
-    if (queue.length) { deliver(queue.shift(), res); return; }
+    if (queue.length) {
+        deliver(queue.shift(), res);
+        return;
+    }
     const p = { res, timer: null };
-    p.timer = setTimeout(() => { dropPoller(p); try { res.writeHead(204); res.end(); } catch (e) {} lastPoll = Date.now(); }, HOLD);
+    p.timer = setTimeout(() => {
+        dropPoller(p);
+        try {
+            res.writeHead(204);
+            res.end();
+        } catch (e) {}
+        lastPoll = Date.now();
+    }, HOLD);
     req.on('close', () => dropPoller(p));
     pollers.push(p);
 }
@@ -57,7 +69,15 @@ function reply(id, text) {
 // -> { out: string | null (no answer), fallback: true = nobody picked it up in time }
 function send(body) {
     return new Promise(resolve => {
-        const e = { id: nextId++, body: String(body || ''), resolve, delivered: false, finished: false, dtimer: null, rtimer: null };
+        const e = {
+            id: nextId++,
+            body: String(body || ''),
+            resolve,
+            delivered: false,
+            finished: false,
+            dtimer: null,
+            rtimer: null
+        };
         waiting.set(e.id, e);
         while (pollers.length) {
             const p = pollers.shift();
@@ -78,4 +98,11 @@ function send(body) {
     });
 }
 
-module.exports = { active, connected, poll, reply, send, _state: () => ({ pollers: pollers.length, queue: queue.length, waiting: waiting.size, lastPoll }) };
+module.exports = {
+    active,
+    connected,
+    poll,
+    reply,
+    send,
+    _state: () => ({ pollers: pollers.length, queue: queue.length, waiting: waiting.size, lastPoll })
+};

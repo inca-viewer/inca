@@ -7,11 +7,23 @@
 const fs = require('fs');
 const path = require('path');
 const popup = require('./popup');
-const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader, DATA, LOGS, splitWinPath } = require('./paths');
+const {
+    INCA,
+    SERVER,
+    PROFILE,
+    P,
+    toLocal,
+    asWin,
+    parseTabComment,
+    folderFromHeader,
+    DATA,
+    LOGS,
+    splitWinPath
+} = require('./paths');
 const { includesCI, isNumeric, looseEquals, looseEqualsCase, lowerAscii, truthy } = require('./text');
 const { deleteFile, readText } = require('./textfile');
 const PL = require('./playlist');
-const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
+const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\'); // a playlist in data\temp (was cache\temp)
 const R = require('./render');
 const media = require('./media');
 
@@ -19,40 +31,82 @@ const SORT_LIST = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Ima
 const SORTS = SORT_LIST.split('|');
 const COMMANDS = ['Path', 'Search', 'SearchBox', 'View', 'Reload', 'More', 'Pause'].concat(SORTS);
 
-function replaceFirstCI(hay, needle) {							// StringReplace (first match only)
+function replaceFirstCI(hay, needle) {
+    // StringReplace (first match only)
     hay = String(hay || '');
     const i = lowerAscii(hay).indexOf(lowerAscii(needle));
     return i < 0 ? hay : hay.slice(0, i) + hay.slice(i + String(needle).length);
 }
-const isDownloads = p => {								// the profile Downloads folder, however the path is written
-    const n = x => String(x || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const isDownloads = p => {
+    // the profile Downloads folder, however the path is written
+    const n = x =>
+        String(x || '')
+            .replace(/\\/g, '/')
+            .replace(/\/+$/, '')
+            .toLowerCase();
     return !!PROFILE && n(p) === n(PROFILE + '/Downloads');
 };
 const htmFile = f => path.join(DATA, 'html', f + '.htm');
 const listFile = f => path.join(DATA, 'temp', f + '.txt');
 function readTextOrNull(p) {
-    try { return fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''); }
-    catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+    try {
+        return fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+    } catch (e) {
+        if (e.code === 'ENOENT') return null;
+        throw e;
+    }
 }
-const firstLine = t => t == null ? '' : (String(t).split(/\r?\n/)[0] || '');
+const firstLine = t => (t == null ? '' : String(t).split(/\r?\n/)[0] || '');
 const exists = p => !!p && fs.existsSync(toLocal(p));
-const isDir = p => { try { return fs.statSync(toLocal(p)).isDirectory(); } catch (e) { return false; } };
-const listLines = t => String(t || '').split(/\r?\n/).filter(l => l !== '');
+const isDir = p => {
+    try {
+        return fs.statSync(toLocal(p)).isDirectory();
+    } catch (e) {
+        return false;
+    }
+};
+const listLines = t =>
+    String(t || '')
+        .split(/\r?\n/)
+        .filter(l => l !== '');
 const BAD_NAME = /[\\/:*?"<>|]/;
 const TRACE_FILE = path.join(LOGS, 'node-trace.log');
-function tlog(what, ms, extra) {					// startup timing lines for node-trace.log (same format as server.js trace)
+function tlog(what, ms, extra) {
+    // startup timing lines for node-trace.log (same format as server.js trace)
     try {
         const d = new Date();
-        fs.appendFileSync(TRACE_FILE, d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0')
-            + '\tstartup\t' + what + '\t' + ms + 'ms\t' + JSON.stringify(extra || '') + '\r\n');
+        fs.appendFileSync(
+            TRACE_FILE,
+            d.toLocaleString('sv') +
+                '.' +
+                String(d.getMilliseconds()).padStart(3, '0') +
+                '\tstartup\t' +
+                what +
+                '\t' +
+                ms +
+                'ms\t' +
+                JSON.stringify(extra || '') +
+                '\r\n'
+        );
     } catch (e) {}
 }
 const scanFile = path.join(DATA, 'html', 'scan.txt');
-function scanProgress(msg) { const s = String(msg == null ? '' : msg); try { fs.writeFileSync(scanFile, s, 'utf8'); } catch (e) {} popup.set(s, { sticky: true }); }
-function startScan(st) { st.onScan = n => scanProgress(n); }
-function endScan(st) {					// keep the final count on /popup briefly so a fast 2000-item list can still be read after the reply (clearing at once left the page with only 0 or 1)
+function scanProgress(msg) {
+    const s = String(msg == null ? '' : msg);
+    try {
+        fs.writeFileSync(scanFile, s, 'utf8');
+    } catch (e) {}
+    popup.set(s, { sticky: true });
+}
+function startScan(st) {
+    st.onScan = n => scanProgress(n);
+}
+function endScan(st) {
+    // keep the final count on /popup briefly so a fast 2000-item list can still be read after the reply (clearing at once left the page with only 0 or 1)
     if (st) st.onScan = null;
-    try { fs.unlinkSync(scanFile); } catch (e) {}
+    try {
+        fs.unlinkSync(scanFile);
+    } catch (e) {}
     const held = (popup.current() || {}).text;
     const t = setTimeout(() => popup.clearIf(held), 500);
     if (t && t.unref) t.unref();
@@ -63,41 +117,64 @@ function globalsOf(html) {
     const g = String(html || '').match(/globals\(([^)]*)\)/);
     if (!g) return null;
     const parts = [];
-    let cur = '', inq = false;
+    let cur = '',
+        inq = false;
     for (const ch of g[1]) {
-        if (ch === "'") { inq = !inq; continue; }
-        if (ch === ',' && !inq) { parts.push(cur.trim()); cur = ''; continue; }
+        if (ch === "'") {
+            inq = !inq;
+            continue;
+        }
+        if (ch === ',' && !inq) {
+            parts.push(cur.trim());
+            cur = '';
+            continue;
+        }
         cur += ch;
     }
     parts.push(cur.trim());
     return { filt: parts[5], keepSelected: parts[7] || '' };
 }
-const lastSearchOf = html => { const m = String(html || '').match(/this\.value='([^']*)'; this\.select\(\)/); return m ? m[1] : ''; };
+const lastSearchOf = html => {
+    const m = String(html || '').match(/this\.value='([^']*)'; this\.select\(\)/);
+    return m ? m[1] : '';
+};
 
 // Values that live across tabs (lastSearch, keepSelected): take them from the page written last,
 // unless that was our own write (then our copy is current).
 const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0, warned: new Set() };
 function syncGlobals() {
-    if (mem.file) return;						// already recovered; doSearch/View keep our copy current
+    if (mem.file) return; // already recovered; doSearch/View keep our copy current
     let newest = null;
     try {
         const dir = path.join(DATA, 'html');
         for (const name of fs.readdirSync(dir)) {
             if (!/\.htm$/i.test(name)) continue;
-            let t; try { t = fs.statSync(path.join(dir, name)).mtimeMs; } catch (e) { continue; }
+            let t;
+            try {
+                t = fs.statSync(path.join(dir, name)).mtimeMs;
+            } catch (e) {
+                continue;
+            }
             if (!newest || t > newest.t) newest = { f: path.join(dir, name), t };
         }
-    } catch (e) { return; }
+    } catch (e) {
+        return;
+    }
     if (!newest) return;
     const html = readTextOrNull(newest.f);
-    mem.file = newest.f; mem.mtime = newest.t;
+    mem.file = newest.f;
+    mem.mtime = newest.t;
     const g = globalsOf(html);
     mem.lastSearch = lastSearchOf(html);
 }
 
 // Tab settings from the page header (plus filt, which Node adds to the header)
 function getTabSettings(st, all) {
-    st.listView = 0; st.filt = 0; st.toggles = ''; st.defPause = 0; st.sort = 'Shuffle';
+    st.listView = 0;
+    st.filt = 0;
+    st.toggles = '';
+    st.defPause = 0;
+    st.sort = 'Shuffle';
     if (st.command === 'SearchBox') st.sort = 'Length';
     if (truthy(st.playlist)) st.sort = 'Playlist';
     const html = readTextOrNull(htmFile(st.folder));
@@ -107,7 +184,10 @@ function getTabSettings(st, all) {
         for (const k of ['sort', 'toggles', 'listView', 'defPause', 'filt']) if (k in tab) st[k] = tab[k];
         if (all) {
             for (const k of ['playlist', 'path', 'searchPath', 'subfolders']) if (k in tab) st[k] = tab[k];
-            if ('searchTerm' in tab) { st.searchTerm = tab.searchTerm; if (truthy(st.searchTerm)) st.folder = st.searchTerm; }
+            if ('searchTerm' in tab) {
+                st.searchTerm = tab.searchTerm;
+                if (truthy(st.searchTerm)) st.folder = st.searchTerm;
+            }
         }
         return { html, header: true, hasFilt: 'filt' in tab };
     }
@@ -118,27 +198,54 @@ function getTabSettings(st, all) {
 // State of the tab the message came from (folder from the tab, subfolders cleared, settings from its header)
 function loadTab(msg, settings) {
     const st = {
-        folder: msg.folder, path: '', playlist: '', searchPath: '', searchTerm: '', subfolders: '',
-        sort: 'Shuffle', toggles: '', filt: 0, listView: 0, defPause: 0,
-        command: msg.command, value: msg.value, selected: msg.selected || '', address: msg.address, index: 0,
-        reload: '', silent: 0, transcoding: '', start: 0, listSize: 0, mediaList: '',
-        fol: settings.fol, fav: settings.fav, music: settings.music, search: settings.search,
-        searchFolders: settings.searchFolders, indexFolders: settings.indexFolders, config: settings.config,
+        folder: msg.folder,
+        path: '',
+        playlist: '',
+        searchPath: '',
+        searchTerm: '',
+        subfolders: '',
+        sort: 'Shuffle',
+        toggles: '',
+        filt: 0,
+        listView: 0,
+        defPause: 0,
+        command: msg.command,
+        value: msg.value,
+        selected: msg.selected || '',
+        address: msg.address,
+        index: 0,
+        reload: '',
+        silent: 0,
+        transcoding: '',
+        start: 0,
+        listSize: 0,
+        mediaList: '',
+        fol: settings.fol,
+        fav: settings.fav,
+        music: settings.music,
+        search: settings.search,
+        searchFolders: settings.searchFolders,
+        indexFolders: settings.indexFolders,
+        config: settings.config
     };
     const saved = st.command;
-    st.command = '';								// GetBrowser runs before the message is read
+    st.command = ''; // GetBrowser runs before the message is read
     const t = getTabSettings(st, 1);
     st.command = saved;
-    if (!t.hasFilt) { const g = globalsOf(t.html); st.filt = g && g.filt !== undefined && g.filt !== '' ? g.filt : 0; }
+    if (!t.hasFilt) {
+        const g = globalsOf(t.html);
+        st.filt = g && g.filt !== undefined && g.filt !== '' ? g.filt : 0;
+    }
     st.known = t.header;
-    if (!st.known) st.path = asWin(PROFILE) + '\\Downloads\\';		// as inca.exe start: path = %profile%\downloads\
+    if (!st.known) st.path = asWin(PROFILE) + '\\Downloads\\'; // as inca.exe start: path = %profile%\downloads\
     return st;
 }
 
 // Top panel entries send "subs|n", "fol|n" ... instead of a path
 function panelAddress(st) {
     const parts = String(st.address || '').split('|');
-    const x = parts[1], y = parts[0];
+    const x = parts[1],
+        y = parts[0];
     if (!truthy(x)) return;
     const pick = list => String(list || '').split('|')[Number(x) - 1] || '';
     if (y === 'subs') st.address = pick(st.subfolders);
@@ -151,7 +258,10 @@ function panelAddress(st) {
 // Path: returns false to decline.
 function doPath(st) {
     const address = st.address;
-    if (!exists(address)) { st.toast = 'not found'; return true; }
+    if (!exists(address)) {
+        st.toast = 'not found';
+        return true;
+    }
     st.reload = 3;
     if (includesCI(address, '.m3u')) {
         const sp = splitWinPath(address);
@@ -160,16 +270,22 @@ function doPath(st) {
         st.folder = sp.nameNoExt;
     } else {
         let dir = String(address);
-        if (!isDir(dir)) dir = splitWinPath(dir).dir;			// a file: open the folder it is in
+        if (!isDir(dir)) dir = splitWinPath(dir).dir; // a file: open the folder it is in
         if (!dir.endsWith('\\')) dir += '\\';
         st.playlist = '';
         st.path = dir;
         const str = dir.split('\\');
         st.folder = str[str.length - 2];
     }
-    if (!st.folder || BAD_NAME.test(st.folder)) { st.toast = 'cannot open ' + (st.folder || 'folder'); return true; }
+    if (!st.folder || BAD_NAME.test(st.folder)) {
+        st.toast = 'cannot open ' + (st.folder || 'folder');
+        return true;
+    }
     getTabSettings(st, 0);
-    st.searchTerm = ''; st.searchPath = ''; st.filt = 0; st.index = 0;
+    st.searchTerm = '';
+    st.searchPath = '';
+    st.filt = 0;
+    st.index = 0;
     return true;
 }
 
@@ -186,7 +302,10 @@ function doSearch(st) {
     st.searchTerm = address;
     mem.lastSearch = address;
     if (truthy(st.searchTerm)) {
-        if (BAD_NAME.test(st.searchTerm)) { st.toast = 'cannot search for ' + st.searchTerm; return true; }
+        if (BAD_NAME.test(st.searchTerm)) {
+            st.toast = 'cannot search for ' + st.searchTerm;
+            return true;
+        }
         st.folder = st.searchTerm;
         getTabSettings(st, 0);
         st.searchPath = st.searchFolders;
@@ -194,7 +313,11 @@ function doSearch(st) {
         for (const f of String(st.searchPath).split('|')) if (includesCI(st.path, f)) found = true;
         if (truthy(st.path) && !found) st.searchPath = st.path + '|' + st.searchPath;
         if (!includesCI(SORT_LIST, st.command)) {
-            if (st.command === 'SearchBox') { st.toggles = ''; st.listView = 1; st.sort = 'Length'; }
+            if (st.command === 'SearchBox') {
+                st.toggles = '';
+                st.listView = 1;
+                st.sort = 'Length';
+            }
             st.filt = 0;
         }
     }
@@ -209,7 +332,15 @@ function doSort(st) {
     if (looseEqualsCase(value, st.filt) && !looseEquals(st.sort, command)) value = st.filt = 0;
     if (!looseEquals(st.sort, command)) st.filt = 0;
     if (looseEquals(command, 'Type')) {
-        command = looseEquals(value, 1) ? 'Video' : looseEquals(value, 2) ? 'Image' : looseEquals(value, 3) ? 'Audio' : looseEquals(value, 4) ? 'Fav' : command;
+        command = looseEquals(value, 1)
+            ? 'Video'
+            : looseEquals(value, 2)
+              ? 'Image'
+              : looseEquals(value, 3)
+                ? 'Audio'
+                : looseEquals(value, 4)
+                  ? 'Fav'
+                  : command;
         if (truthy(value) || !looseEquals(st.sort, 'Type')) st.toggles = '';
         if (truthy(value) && looseEqualsCase(st.sort, 'Type')) st.sort = 'Alpha';
         value = 0;
@@ -222,7 +353,8 @@ function doSort(st) {
     else if (includesCI(SORT_LIST, command)) {
         const toggleList = 'Reverse Recurse Video Image Audio Fav';
         if (!looseEquals(st.sort, command)) {
-            if (!looseEquals(command, 'Reverse') && !includesCI(toggleList, command)) st.toggles = replaceFirstCI(st.toggles, 'Reverse');
+            if (!looseEquals(command, 'Reverse') && !includesCI(toggleList, command))
+                st.toggles = replaceFirstCI(st.toggles, 'Reverse');
         } else if (!looseEquals(st.sort, 'Shuffle')) command = 'Reverse';
         if (includesCI(toggleList, command)) {
             if (!includesCI(st.toggles, command)) st.toggles = String(st.toggles || '') + command;
@@ -249,7 +381,7 @@ function checkPlaylist(st) {
         const sp = splitWinPath(source);
         for (const f of space.split('|')) {
             const y = f + sp.nameNoExt + '.' + sp.ext;
-            const local = f ? toLocal(y) : path.join(INCA, sp.nameNoExt + '.' + sp.ext);	// "" -> working dir (inca)
+            const local = f ? toLocal(y) : path.join(INCA, sp.nameNoExt + '.' + sp.ext); // "" -> working dir (inca)
             if (fs.existsSync(local)) {
                 flag = true;
                 e.path = y;
@@ -263,18 +395,28 @@ function checkPlaylist(st) {
 // keeps the page's layout. Sorted pages (Alpha, Date, Size, Length, Type, Playlist): the fresh list is already in the page's sort order,
 // so new files land where that sort puts them (Date = newest first = top) and entries that are gone just drop out.
 // Shuffle: entries that are still there keep the order the page already had, new files go first (top), gone ones drop out.
-const isShuffle = st => st.sort === 'Shuffle' || (st.sort === 'Playlist' && !truthy(st.playlist));	// Playlist with no playlist is a shuffle
+const isShuffle = st => st.sort === 'Shuffle' || (st.sort === 'Playlist' && !truthy(st.playlist)); // Playlist with no playlist is a shuffle
 function keepOrder(fresh, oldList, shuffle) {
     if (!shuffle) return fresh;
     const key = l => String(l.split('/')[1] || '').toLowerCase();
-    const news = listLines(fresh), olds = listLines(oldList);
+    const news = listLines(fresh),
+        olds = listLines(oldList);
     if (!olds.length || !news.length) return fresh;
     const byKey = new Map();
-    news.forEach((l, i) => { const k = key(l); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); });
-    const used = new Set(), out = [];
+    news.forEach((l, i) => {
+        const k = key(l);
+        if (!byKey.has(k)) byKey.set(k, []);
+        byKey.get(k).push(i);
+    });
+    const used = new Set(),
+        out = [];
     for (const o of olds) {
         const q = byKey.get(key(o));
-        if (q && q.length) { const i = q.shift(); used.add(i); out.push(news[i]); }
+        if (q && q.length) {
+            const i = q.shift();
+            used.add(i);
+            out.push(news[i]);
+        }
     }
     const added = news.filter((l, i) => !used.has(i));
     return added.concat(out).join('\r\n');
@@ -283,7 +425,7 @@ function keepOrder(fresh, oldList, shuffle) {
 async function createList(st) {
     if (truthy(st.playlist)) checkPlaylist(st);
     if (!truthy(st.searchPath)) st.searchPath = st.path;
-    R._clearWalkCache();							// real render: never use a cached walk
+    R._clearWalkCache(); // real render: never use a cached walk
     const before = st.keepOrder ? readTextOrNull(listFile(st.folder)) : null;
     st.list = await R.createListAsync(st);
     if (before) st.list = keepOrder(st.list, before, isShuffle(st));
@@ -305,10 +447,10 @@ async function renderPage(st, silent) {
     const page = Number(st.index) > 32 ? Number(st.index) : st.folder === 'History' ? 300 : 32;
     const histSrc = asWin(INCA) + '\\cache\\temp\\' + st.folder + '-history.m3u';
     const histFile = toLocal(histSrc);
-    const inTemp = includesCI(st.path, '\\cache\\temp\\') || inDataTemp(st.path);	// old name (History.m3u) or the real folder
+    const inTemp = includesCI(st.path, '\\cache\\temp\\') || inDataTemp(st.path); // old name (History.m3u) or the real folder
     if (!more && !inTemp) deleteFile(histFile);
     if (list && !includesCI(st.folder, '-history') && !includesCI(st.playlist, 'History.m3u')) {
-        const history = readText(P.history);					// History
+        const history = readText(P.history); // History
         if (!looseEquals(st.folder, 'History') && !includesCI(history, histSrc) && histSrc.length > 4)
             PL.append(P.history, { path: histSrc });
     }
@@ -327,15 +469,22 @@ async function renderPage(st, silent) {
     // Index(src, 0, 0) for each video. One at a time made a cold start with several
     // un-indexed videos add up (each ffprobe/poster spawn can take seconds): four at once, same results.
     let next = 0;
-    const worker = async () => { while (next < toIndex.length) { const s = toIndex[next++]; try { await media.index(s, 0, 0); } catch (e) {} } };
+    const worker = async () => {
+        while (next < toIndex.length) {
+            const s = toIndex[next++];
+            try {
+                await media.index(s, 0, 0);
+            } catch (e) {}
+        }
+    };
     await Promise.all([worker(), worker(), worker(), worker()]);
     st.silent = silent;
     st.allFav = R.readAllFav();
     st.lastSearch = mem.lastSearch;
     // kept the selection across a View toggle, but the old global then stuck to every later page
     // (and Node recovered it from the last htm after a restart, so it never cleared). Keep it for View only.
-    st.keepSelected = st.command === 'View' ? (st.selected || '') : '';
-    st.safeTitle = true;						// Titles always on (tab title is the folder name, literally)
+    st.keepSelected = st.command === 'View' ? st.selected || '' : '';
+    st.safeTitle = true; // Titles always on (tab title is the folder name, literally)
     if (st.safeTitle && !R.titleRoundTrips(st.folder) && !mem.warned.has(st.folder)) {
         mem.warned.add(st.folder);
         tlog('title-warning', 0, 'GetBrowser() would read this tab title back as a different folder: ' + st.folder);
@@ -344,16 +493,22 @@ async function renderPage(st, silent) {
     if (more) return { more: true, mediaList: String(out.mediaList || '').replace(/(?<!\r)\n/g, '\r\n') };
     if (!out.htm) return { skipped: true };
     // Node marks its pages with filt in the header: the tab settings read it and the helper resyncs from it
-    const htm = out.htm.replace(/^(<!--[^\n]*?) -->/, (m, a) => a + '|filt=' + (st.filt === '' || st.filt == null ? 0 : st.filt) + ' -->');
+    const htm = out.htm.replace(
+        /^(<!--[^\n]*?) -->/,
+        (m, a) => a + '|filt=' + (st.filt === '' || st.filt == null ? 0 : st.filt) + ' -->'
+    );
     const file = htmFile(st.folder);
     R.writeUtf8Bom(file, htm);
-    try { mem.file = file; mem.mtime = fs.statSync(file).mtimeMs; } catch (e) {}
+    try {
+        mem.file = file;
+        mem.mtime = fs.statSync(file).mtimeMs;
+    } catch (e) {}
     const url = (SERVER + asWin(INCA) + '\\cache\\html\\' + st.folder + '.htm').split('\\').join('/');
     return { url };
 }
 
 let chain = Promise.resolve();
-let navGen = 0;							// bumped when a long-click follow-up arrives
+let navGen = 0; // bumped when a long-click follow-up arrives
 function serial(fn) {
     const run = chain.then(fn, fn);
     chain = run.catch(() => {});
@@ -371,26 +526,35 @@ async function run(msg, opts) {
     if (!st.known && cmd !== 'Path' && cmd !== 'Search' && cmd !== 'SearchBox')
         return cmd === 'Rerender' ? '' : 'toast|page out of date - open the folder again';
     let ok = true;
-    if (cmd === 'Rerender') {						// inca.exe changed files (Delete, Rename, Move, ...): Messages() reload
-        if (msg.override) Object.assign(st, msg.override);			// MoveEntry: sort = Playlist, toggles = (globals)
+    if (cmd === 'Rerender') {
+        // inca.exe changed files (Delete, Rename, Move, ...): Messages() reload
+        if (msg.override) Object.assign(st, msg.override); // MoveEntry: sort = Playlist, toggles = (globals)
         st.reload = st.value;
         st.index = truthy(st.address) ? st.address : 0;
-        st.keepOrder = 1;						// delete / move / rename: what is left keeps its Shuffle order
+        st.keepOrder = 1; // delete / move / rename: what is left keeps its Shuffle order
     } else if (cmd === 'Path') ok = doPath(st);
     else if (SORTS.includes(cmd)) ok = doSort(st);
     else if (cmd === 'Search' || cmd === 'SearchBox') ok = doSearch(st);
-    else if (cmd === 'View') { st.listView = (Number(st.listView) || 0) ^ 1; st.index = st.value; st.reload = 1; }
-    else if (cmd === 'More') st.reload = 1;
+    else if (cmd === 'View') {
+        st.listView = (Number(st.listView) || 0) ^ 1;
+        st.index = st.value;
+        st.reload = 1;
+    } else if (cmd === 'More') st.reload = 1;
     else if (cmd === 'Reload') {
         if (st.selected) st.index = String(st.selected).split(',')[0];
         st.reload = st.value;
-        if (st.address === 'force') {				// after a job changed files (mp4, mp3, jpg, srt, index): re-list so new files show
-            st.reload = 2;					// ... but the page keeps its layout (keepOrder), index = first selected or 1
+        if (st.address === 'force') {
+            // after a job changed files (mp4, mp3, jpg, srt, index): re-list so new files show
+            st.reload = 2; // ... but the page keeps its layout (keepOrder), index = first selected or 1
             st.index = st.selected ? String(st.selected).split(',')[0] : 1;
             st.keepOrder = 1;
-        } else if (st.address === 'back') {			// returned from the player to prof\Downloads: re-list so job outputs show; reload only if the list changed
+        } else if (st.address === 'back') {
+            // returned from the player to prof\Downloads: re-list so job outputs show; reload only if the list changed
             if (!isDownloads(st.path)) return 'done';
-            st.reload = 2; st.index = 0; st.keepOrder = 1; st.onlyIfChanged = 1;
+            st.reload = 2;
+            st.index = 0;
+            st.keepOrder = 1;
+            st.onlyIfChanged = 1;
         } else if (truthy(st.reload) && st.sort === 'Shuffle') st.reload = 1;
     } else if (cmd === 'Pause') {
         st.defPause = st.value;
@@ -400,7 +564,8 @@ async function run(msg, opts) {
     if (st.toast) return 'toast|' + st.toast;
     const scanning = looseEqualsCase(st.reload, 2) || looseEqualsCase(st.reload, 3);
     if (scanning) startScan(st);
-    const T0 = Date.now(), tr = !!(opts && opts.open);
+    const T0 = Date.now(),
+        tr = !!(opts && opts.open);
     if (tr) tlog('node-recv', 0, cmd + ' ' + st.folder);
     try {
         if (scanning) await createList(st);
@@ -411,14 +576,16 @@ async function run(msg, opts) {
             const r = await renderPage(st, 0);
             if (tr) tlog('render-done', Date.now() - T0, st.folder);
             if (r.more) return 'html|' + r.mediaList;
-            if (r.skipped) return '';						// no path: no page, no reply
-            if (opts && opts.open) return 'open|' + st.folder;			// inca.exe RenderPage: Node wrote <folder>.htm, Keith's open/F5 code runs it
+            if (r.skipped) return ''; // no path: no page, no reply
+            if (opts && opts.open) return 'open|' + st.folder; // inca.exe RenderPage: Node wrote <folder>.htm, Keith's open/F5 code runs it
             if (cmd === 'SearchBox') return 'tab|' + r.url;
             if (st.folder === msg.folder) return 'reload|';
             return 'address|' + r.url;
         }
         return 'done';
-    } finally { if (scanning) endScan(st); }
+    } finally {
+        if (scanning) endScan(st);
+    }
 }
 
 // One entry for all nav commands. req headers come from inca() in java.js.
@@ -429,20 +596,28 @@ function handle(msg, req) {
     const cmd = msg.command;
     if (!msg.folder) msg.folder = 'Downloads';
     if (BAD_NAME.test(msg.folder)) return Promise.resolve('toast|bad tab name');
-    const long = h['x-inca-long'] === '1';					// missing (old java.js) = short click
+    const long = h['x-inca-long'] === '1'; // missing (old java.js) = short click
     const button = String(h['x-inca-button'] || '');
     const open = h['x-inca-open'] === '1';
-    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd))) return Promise.resolve('');	// right click: nothing
-    if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req);	// MoveFiles (always Node)
+    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd)))
+        return Promise.resolve(''); // right click: nothing
+    if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req); // MoveFiles (always Node)
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
-        navGen++;							// a long follow-up cancels the short render still in flight
-        if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports);	// Always Node (Explorer / file manager)
+        navGen++; // a long follow-up cancels the short render still in flight
+        if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports); // Always Node (Explorer / file manager)
     }
     const gen = navGen;
-    return serial(() => run(msg, { long, open }).then(reply => gen !== navGen ? '' : reply)).catch(err => {
+    return serial(() => run(msg, { long, open }).then(reply => (gen !== navGen ? '' : reply))).catch(err => {
         try {
-            fs.appendFileSync(path.join(LOGS, 'node-nav-error.log'),
-                new Date().toLocaleString('sv') + '\t' + cmd + '\t' + String((err && err.stack) || err).replace(/\r?\n/g, ' | ') + '\r\n');
+            fs.appendFileSync(
+                path.join(LOGS, 'node-nav-error.log'),
+                new Date().toLocaleString('sv') +
+                    '\t' +
+                    cmd +
+                    '\t' +
+                    String((err && err.stack) || err).replace(/\r?\n/g, ' | ') +
+                    '\r\n'
+            );
         } catch (e) {}
         return 'toast|page error - see data\\logs\\node-nav-error.log';
     });
@@ -450,14 +625,36 @@ function handle(msg, req) {
 
 // "render|<reload>|<index>" reply from inca.exe Messages() (arrives in the /ahk/reply body): rebuild this tab like CreateList/RenderPage did
 function rerender(msg, out, override) {
-    const p = String(out || '').replace(/^\uFEFF/, '').trim().split('|');
-    const m = { command: 'Rerender', value: p[1] || '1', address: p[2] || '', selected: '', folder: msg.folder || '', override };
+    const p = String(out || '')
+        .replace(/^\uFEFF/, '')
+        .trim()
+        .split('|');
+    const m = {
+        command: 'Rerender',
+        value: p[1] || '1',
+        address: p[2] || '',
+        selected: '',
+        folder: msg.folder || '',
+        override
+    };
     if (!m.folder) return Promise.resolve('');
     return handle(m, { headers: {} });
 }
 
 const handlers = { Rerender: handle };
 for (const c of COMMANDS) handlers[c] = handle;
-const ALWAYS = COMMANDS.concat(['Rerender']);				// On regardless of node-cmds.txt
+const ALWAYS = COMMANDS.concat(['Rerender']); // On regardless of node-cmds.txt
 
-module.exports = { handlers, rerender, COMMANDS, ALWAYS, SORTS, SORT_LIST, getTabSettings, _mem: mem, _globalsOf: globalsOf, _loadTab: loadTab, _panelAddress: panelAddress };
+module.exports = {
+    handlers,
+    rerender,
+    COMMANDS,
+    ALWAYS,
+    SORTS,
+    SORT_LIST,
+    getTabSettings,
+    _mem: mem,
+    _globalsOf: globalsOf,
+    _loadTab: loadTab,
+    _panelAddress: panelAddress
+};

@@ -34,9 +34,13 @@ function themeVars(hue, tint, size, fgHue, fgTint) {
 `;
 const api = new Function(PURE + '; return { hsv, bgRgb, fgRgb, themeVars };')();
 
-function parse(config) {					// token map, lower-case keys
+function parse(config) {
+    // token map, lower-case keys
     const map = {};
-    for (const t of String(config || '').split('|')) { const i = t.indexOf('/'); if (i > 0) map[t.slice(0, i).trim().toLowerCase()] = t.slice(i + 1); }
+    for (const t of String(config || '').split('|')) {
+        const i = t.indexOf('/');
+        if (i > 0) map[t.slice(0, i).trim().toLowerCase()] = t.slice(i + 1);
+    }
     return map;
 }
 function clamp(k, v) {
@@ -46,13 +50,22 @@ function clamp(k, v) {
     return k == 'FontSize' ? Math.round(x * 10) / 10 : Math.round(x);
 }
 function values(config) {
-    const m = parse(config), out = {};
+    const m = parse(config),
+        out = {};
     for (const k of Object.keys(DEF)) out[k] = clamp(k, m[k.toLowerCase()]);
     return out;
 }
-function css(config) {					// ':root{...}' for these settings
-    const v = values(config), vars = api.themeVars(v.BgHue, v.BgTint, v.FontSize, v.FgHue, v.FgTint);
-    return ':root{' + Object.entries(vars).map(([k, x]) => k + ':' + x).join(';') + '}';
+function css(config) {
+    // ':root{...}' for these settings
+    const v = values(config),
+        vars = api.themeVars(v.BgHue, v.BgTint, v.FontSize, v.FgHue, v.FgTint);
+    return (
+        ':root{' +
+        Object.entries(vars)
+            .map(([k, x]) => k + ':' + x)
+            .join(';') +
+        '}'
+    );
 }
 
 module.exports = { DEF, LIM, PURE, values, css, clamp, themeVars: api.themeVars };

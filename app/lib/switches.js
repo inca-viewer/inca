@@ -10,10 +10,18 @@ function load() {
     try {
         const st = fs.statSync(FILE);
         if (cache.mtimeMs === st.mtimeMs) return cache.set;
-        const set = new Set(fs.readFileSync(FILE, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)
-            .map(l => l.trim()).filter(l => l && !l.startsWith(';') && !l.startsWith('#')));
+        const set = new Set(
+            fs
+                .readFileSync(FILE, 'utf8')
+                .replace(/^\uFEFF/, '')
+                .split(/\r?\n/)
+                .map(l => l.trim())
+                .filter(l => l && !l.startsWith(';') && !l.startsWith('#'))
+        );
         cache = { mtimeMs: st.mtimeMs, set };
-    } catch (e) { cache = { mtimeMs: undefined, set: new Set() }; }
+    } catch (e) {
+        cache = { mtimeMs: undefined, set: new Set() };
+    }
     return cache.set;
 }
 const has = name => load().has(name);
