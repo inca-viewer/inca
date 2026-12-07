@@ -109,7 +109,14 @@ async function scan(entry) {
     let again = false;
     const settings = R.loadSettings();
     const autoIndex = Number(R.setting(settings.config, 'AutoIndex')) || 0;
-    for (const f of listing(entry.dir)) {
+    const files = listing(entry.dir);
+    if (entry.downloads) {
+        // a file that left Downloads (deleted, moved) is forgotten, so restoring it from the recycle bin counts as new
+        const here = new Set(files.map(f => f.full));
+        const dir = path.dirname(path.join(entry.dir, 'x'));
+        for (const m of [done, baseline]) for (const k of [...m.keys()]) if (path.dirname(k) === dir && !here.has(k)) m.delete(k);
+    }
+    for (const f of files) {
         const src = asWin(f.full); // backslash path (Index, History); no change on Windows
         if (baseline.get(f.full) === f.key || done.get(f.full) === f.key) continue;
         const ext = path.extname(f.name).slice(1).toLowerCase();
