@@ -178,6 +178,7 @@ myPlayer.addEventListener('loadedmetadata', () => {
 document.addEventListener('loadedmetadata', fitThumb, true)
 document.addEventListener('mouseover', thumbHover)
 window.addEventListener('beforeunload', e => {
+  flushResume()
   if (playing && editing) e.preventDefault()
 })
 myNav.addEventListener('wheel', wheelEvent, { passive: false })
@@ -197,6 +198,7 @@ myPanel.querySelector('.panel').addEventListener(
 )
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState == 'visible') refreshDownloads()
+  else flushResume()
 })
 addEventListener('pageshow', e => {
   if (e.persisted) {
@@ -797,6 +799,46 @@ async function clickEvent(e) {
   if (lastClick) Play()
 }
 
+function mediaSrc(i) {
+  const e = document.getElementById('entry' + (i || index)),
+    v = document.getElementById('vid' + (i || index))
+  return (e && e.dataset.src) || (v && v.src) || ''
+}
+
+function loadResume(src) {
+  try {
+    return +JSON.parse(localStorage.getItem('incaPos') || '{}')[src] || 0
+  } catch (e) {
+    return 0
+  }
+}
+
+function saveResume(src, t, d) {
+  // a saved position wins over the usual default start; at or past the end is forgotten
+  if (!src) return
+  t = +t
+  if (d == null) d = dur
+  try {
+    const map = JSON.parse(localStorage.getItem('incaPos') || '{}')
+    if (!(t > 0) || (d && t >= d - 0.5)) delete map[src]
+    else {
+      delete map[src]
+      map[src] = +t.toFixed(1)
+      const keys = Object.keys(map)
+      while (keys.length > 400) delete map[keys.shift()]
+    }
+    localStorage.setItem('incaPos', JSON.stringify(map))
+    if (folder) localStorage.setItem('incaLast:' + folder, JSON.stringify({ src, t: map[src] || 0 }))
+  } catch (e) {}
+}
+
+function flushResume() {
+  const i = playing || lastMedia
+  if (!i) return
+  if (playing && dur && !thumbSheet) saveResume(mediaSrc(i), myPlayer.currentTime)
+  else if (lastSeek) saveResume(mediaSrc(i), lastSeek)
+}
+
 function defaultStart(t) {
   // the start getStart uses for a fresh play: clips under 200s start at 0, except playlists and favourites
   if (dur < 200 && t < defStart + 2 && !playlist && !favicon.textContent.includes('\u2764')) return 0
@@ -833,6 +875,8 @@ function getStart(id) {
   }
   if (longClick && longClick != 2 && !title.matches(':hover')) return
   start = defaultStart(start)
+  const saved = loadResume(mediaSrc() || (thumb && thumb.src))
+  if (saved) start = saved
   if (!playing && !longClick && overMedia && !dur) return 1 // show image or text files
   if (myPlayer.currentTime > dur - 0.5) myPlayer.load() // restart media
   if (!longClick && (thumbSheet || (sheets && !playing && overMedia && type == 'video')) && id != 'myPic') {
@@ -848,6 +892,7 @@ function getStart(id) {
 
 function Play() {
   if (editing) return
+  if (playing && !thumbSheet) saveResume(mediaSrc(playing), lastSeek)
   closePic()
   Param()
   thumb.pause()
@@ -868,7 +913,7 @@ function Play() {
   document.querySelector('.current')?.classList.remove('current')
   entry.classList.add('current')
   if (playlist.match('/inca/music/') && !thumbSheet) {
-    start = 0
+    if (lastClick != 3 && !loadResume(mediaSrc() || thumb.src)) start = 0
     myPlayer.muted = 0
   }
   if (type == 'audio' && !captions) myPlayer.style.borderBottom = '1px solid pink'
@@ -2385,6 +2430,18 @@ function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
   else index = ix
   lastMedia = index
   Param() // initialise current media
+  try {
+    const last = JSON.parse(localStorage.getItem('incaLast:' + folder) || 'null')
+    if (last && last.src) {
+      for (let i = 1; i < lastIndex; i++) {
+        if (mediaSrc(i) == last.src) {
+          lastMedia = i
+          lastSeek = +last.t || 0
+          break
+        }
+      }
+    }
+  } catch (e) {}
   showCarriedToast() // usually already painted at script end (before onload / thumbs); will not re-arm
   try {
     // keep the name shown on click if this page is that same folder / playlist
@@ -2991,6 +3048,7 @@ async function closePlayer() {
   closeOsk()
   const t = myPlayer.currentTime
   const i = playing || lastMedia
+  if (i && !thumbSheet) saveResume(mediaSrc(i), t)
   let savedOk = 0
   if (editing) {
     editing = 0
@@ -4171,6 +4229,7 @@ function playerEnded() {
   myPlayer.currentTime = myPlayer.duration + 2
   if (playlist.match('/inca/music/')) {
     if (Param((index += 1))) {
+      start = 0
       Play()
       syncPlay = 1
     } else closePlayer()
