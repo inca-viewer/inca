@@ -9,14 +9,14 @@ const R = require('./render');
 const theme = require('./theme');
 
 const DEF = {
-    'Status Bar': '2',
+    'Status Bar': '0',
     Ambiance: '0',
-    osk: '1',
-    WheelDir: '1',
-    AutoIndex: '1',
-    EdgeAlign: '1',
-    NotepadBack: '1',
-    AudioAwake: '1',
+    osk: '0',
+    WheelDir: '0',
+    AutoIndex: '0',
+    EdgeAlign: '0',
+    NotepadBack: '0',
+    AudioAwake: '0',
     FontSize: '16',
     BgHue: '40',
     BgTint: '4',
@@ -409,7 +409,7 @@ function page(v, errors) {
             'Audio awake',
             'Keeps the sound device awake so the volume gesture does not stall.'
         ) +
-        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back, Audio awake and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
+        '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back, Audio awake and the keyboard apply the next time Inca starts.<br>Look changes apply when a page is reloaded.</p></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
         '<a id="default">Default</a><a id="cancel">' +
