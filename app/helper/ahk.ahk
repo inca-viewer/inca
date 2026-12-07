@@ -543,17 +543,6 @@
     }
 
 
-  DwmPad(hwnd)							; invisible left/right DWM border, so WinMove width stays stable
-    {
-    WinGetPos, x,, w,, ahk_id %hwnd%
-    VarSetCapacity(rect, 16, 0)
-    if DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 9, "Ptr", &rect, "UInt", 16)
-      return Round(7 * A_ScreenDPI / 96)			; DWMWA_EXTENDED_FRAME_BOUNDS unavailable: 7px at 96 DPI
-    padL := NumGet(rect, 0, "Int") - x
-    padR := x + w - NumGet(rect, 8, "Int")
-    pad := padL > padR ? padL : padR
-    return pad < 0 ? 0 : pad
-    }
 
   VolInit()							; cache IAudioEndpointVolume (eRender, eConsole)
     {
@@ -856,13 +845,10 @@
       if (!GetKeyState("LButton", "P"))
         IfWinActive, ahk_group Browsers
           {
-          WinGet, hwnd, ID, A
-          pad := DwmPad(hwnd)
-          tx := -pad
-          tw := A_ScreenWidth + 2 * pad
+          WinGet, hwnd, ID, A				; snap top and height only; x and width stay the user's
           if ((h <= A_ScreenHeight - 4 && h >= A_ScreenHeight - 120) || (wy == -2 && h == y))
-            if (wx != tx || wy != -2 || w != tw || h != y)
-              WinMove, ahk_id %hwnd%,, %tx%, -2, %tw%, %y%
+            if (wy != -2 || h != y)
+              WinMove, ahk_id %hwnd%,, %wx%, -2, %w%, %y%
           }
       IfWinActive, Notepad
         if (wx != 622 || wy != -2 || w != z || h != y)
