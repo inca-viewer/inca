@@ -289,8 +289,9 @@ const music = (() => {
   // ---------- sound processor ----------
 
   const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
+  const SLIDERS = ['volume', 'clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
   const LABELS = {
+    volume: 'Volume',
     clarity: 'Clarity',
     sparkle: 'Sparkle',
     ambience: 'Ambience',
@@ -332,12 +333,13 @@ const music = (() => {
   }
   const PRESET_LABEL = { Voice: 'Voice', Bass: 'Bass' }
 
-  let sound = { on: true, preset: 'Default', eqOpen: false, ...structuredClone(PRESETS.Default) }
+  let sound = { on: true, preset: 'Default', eqOpen: false, volume: 100, ...structuredClone(PRESETS.Default) }
   try {
     const saved = JSON.parse(localStorage.getItem('incaSound') || 'null')
     if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) {
       sound = { ...sound, ...saved }
       if (sound.preset == 'Off' || !PRESETS[sound.preset]) sound.preset = sound.preset == 'Default' ? 'Default' : ''
+      if (!Number.isFinite(+sound.volume)) sound.volume = 100
     }
   } catch (e) {}
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
@@ -431,6 +433,7 @@ const music = (() => {
   }
 
   function apply(now) {
+    audio.volume = Math.max(0, Math.min(1, (+sound.volume || 0) / 100))
     if (!fx) return
     const t = ctx.currentTime,
       tc = now ? 0.001 : 0.06
@@ -458,17 +461,8 @@ const music = (() => {
     Object.keys(PRESETS)
       .map(p => "<a class='sp-preset' data-preset='" + p + "'>" + (PRESET_LABEL[p] || p) + '</a>')
       .join('') +
-    "</div><a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-sliders'>" +
-    SLIDERS.map(
-      k =>
-        '<label title="' +
-        LABELS[k] +
-        '">' +
-        LABELS[k] +
-        "<input type='range' min='0' max='100' data-k='" +
-        k +
-        "'></label>"
-    ).join('') +
+    "</div><a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-words'>" +
+    SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
     "</div><div class='sp-eq'>" +
     EQ_HZ.map(
       (f, i) =>
@@ -489,8 +483,10 @@ const music = (() => {
   new ResizeObserver(fitBar).observe(panel)
 
   function paintPlay() {
-    spPlay.textContent = row && !audio.paused ? '\u25AE\u25AE' : '\u25B6\uFE0E'
-    spPlay.title = row && !audio.paused ? 'Pause' : 'Play'
+    const on = !!(row && !audio.paused)
+    spPlay.classList.toggle('is-playing', on)
+    spPlay.textContent = ''
+    spPlay.title = on ? 'Pause' : 'Play'
   }
 
   function paint() {
@@ -498,9 +494,10 @@ const music = (() => {
     panel.classList.toggle('eq-open', !!sound.eqOpen)
     spOn.textContent = sound.on ? 'On' : 'Off'
     panel.querySelectorAll('.sp-preset').forEach(a => a.classList.toggle('on', a.dataset.preset == sound.preset))
-    panel.querySelectorAll('[data-k]').forEach(s => {
-      s.value = sound[s.dataset.k]
-      s.parentElement.title = LABELS[s.dataset.k] + ' ' + sound[s.dataset.k]
+    panel.querySelectorAll('.sp-word').forEach(el => {
+      const n = Math.max(0, Math.min(100, +sound[el.dataset.k] || 0))
+      el.style.setProperty('--lvl', n)
+      el.title = LABELS[el.dataset.k] + ' ' + n
     })
     panel.querySelectorAll('[data-eq]').forEach(s => {
       s.value = sound.eq[s.dataset.eq]
@@ -514,7 +511,7 @@ const music = (() => {
   panel.addEventListener('mouseup', e => e.stopPropagation())
   panel.addEventListener('click', e => {
     const a = e.target.closest('a')
-    if (!a) return
+    if (!a || a.classList.contains('sp-word')) return
     if (a.id == 'spPlay') return toggle()
     if (a.id == 'spOn') {
       sound.on = !sound.on
@@ -534,8 +531,7 @@ const music = (() => {
   })
   panel.addEventListener('input', e => {
     const s = e.target
-    if (s.dataset.k) sound[s.dataset.k] = +s.value
-    else if (s.dataset.eq) sound.eq[s.dataset.eq] = +s.value
+    if (s.dataset.eq) sound.eq[s.dataset.eq] = +s.value
     else return
     sound.preset = ''
     apply()
@@ -545,24 +541,45 @@ const music = (() => {
   panel.addEventListener(
     'wheel',
     e => {
-      const s = e.target.closest('input[type=range]')
-      if (!s) return
+      const word = e.target.closest('.sp-word')
+      const eq = e.target.closest('input[data-eq]')
+      if (!word && !eq) return
       e.preventDefault()
-      e.stopPropagation() // WheelDir, same sense as the other wheels; one step per notch
+      e.stopPropagation()
+      // same accumulation as java.js wheelEvent: count delta, then one step once it passes delay
+      wheel += Math.ceil(Math.abs(e.deltaY))
+      if (wheel < delay) return
       const up = wheelDir * e.deltaY > 0
-      const step = s.dataset.eq != null ? 1 : 5
-      const v = +s.value + (up ? step : -step)
-      s.value = Math.max(+s.min, Math.min(+s.max, v))
-      s.dispatchEvent(new Event('input', { bubbles: true }))
+      if (word) {
+        const k = word.dataset.k
+        sound[k] = Math.max(0, Math.min(100, (+sound[k] || 0) + (up ? 5 : -5)))
+        if (k != 'volume') sound.preset = ''
+      } else {
+        const i = +eq.dataset.eq
+        sound.eq[i] = Math.max(-12, Math.min(12, Math.round((+sound.eq[i] || 0) + (up ? 1 : -1))))
+        sound.preset = ''
+      }
+      apply()
+      paint()
+      save()
+      wheel = 0
+      delay = 90
     },
     { passive: false }
   )
   panel.addEventListener('dblclick', e => {
-    // double click a slider: back to 0
-    const s = e.target.closest('input[type=range]')
-    if (!s) return
-    s.value = 0
-    s.dispatchEvent(new Event('input', { bubbles: true }))
+    const word = e.target.closest('.sp-word')
+    const eq = e.target.closest('input[data-eq]')
+    if (word) {
+      sound[word.dataset.k] = word.dataset.k == 'volume' ? 100 : 0
+      if (word.dataset.k != 'volume') sound.preset = ''
+    } else if (eq) {
+      sound.eq[+eq.dataset.eq] = 0
+      sound.preset = ''
+    } else return
+    apply()
+    paint()
+    save()
   })
   paint()
   fitBar()
