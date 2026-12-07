@@ -421,9 +421,16 @@
     if (value < 4)
       return
     if !gesture
+      {
       if (Abs(y) > Abs(x)+4)
         gesture := -1
       else gesture := 1
+      if (click == "RButton")
+        {
+        VolInit()						; follow the current default device (e.g. Bluetooth headphones)
+        volume := VolGet()
+        }
+      }
     MouseGetPos, xRef, yRef					; new ref
     if (click == "RButton")
       {
