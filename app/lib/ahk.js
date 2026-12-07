@@ -15,15 +15,20 @@ function fileRead(file) {
 // FileAppend, text, file, UTF-8:
 //  - text mode: a lone `n is written as `r`n (an existing `r`n stays `r`n)
 //  - a BOM is written when the file is new (or empty)
-// Returns false if the folder doesn't exist (AHK fails silently there too).
+// A missing parent folder (e.g. inca\\fav on a fresh install) is created and the write retried once. Returns false only if that fails too.
+function mkParent(file) {
+    try { fs.mkdirSync(require('path').dirname(file), { recursive: true }); return true; } catch (e) { return false; }
+}
 function fileAppend(file, text) {
     file = physical(file);
     text = String(text).replace(/(?<!\r)\n/g, '\r\n');
     let size = -1;
     try { size = fs.statSync(file).size; } catch (e) {}
+    let made = false;
     for (let tries = 1; ; tries++) {				// Windows: retry briefly if inca.exe has it open
         try { fs.appendFileSync(file, (size <= 0 ? BOM : '') + text, 'utf8'); return true; }
         catch (e) {
+            if (e.code === 'ENOENT' && !made) { made = true; if (mkParent(file)) { size = -1; continue; } return false; }
             if (e.code === 'ENOENT') return false;
             if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
@@ -33,14 +38,18 @@ function fileAppend(file, text) {
 
 // Whole-file replace with the same bytes fileAppend gives a new file (BOM, CRLF), but crash-safe:
 // written to a temp name beside it, then renamed over the target, so the file is always the old or the new
-// version, never half-written or missing. Returns false if the folder doesn't exist.
+// version, never half-written or missing. A missing parent folder is created; returns false only if that fails.
 let tmpSeq = 0;
 function writeAtomic(file, text) {
     file = physical(file);
     text = String(text).replace(/(?<!\r)\n/g, '\r\n');
     const tmp = file + '.tmp' + process.pid + '-' + (tmpSeq++);
     try { fs.writeFileSync(tmp, BOM + text, 'utf8'); }
-    catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+    catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+        if (!mkParent(file)) return false;				// missing parent folder: create it, write once more
+        try { fs.writeFileSync(tmp, BOM + text, 'utf8'); } catch (e2) { if (e2.code === 'ENOENT') return false; throw e2; }
+    }
     for (let tries = 1; ; tries++) {				// Windows: retry briefly if something has the target open
         try { fs.renameSync(tmp, file); return true; }
         catch (e) {

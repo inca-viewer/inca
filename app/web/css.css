@@ -629,6 +629,8 @@ body[data-toggles*=Reverse] a.sorted {border-bottom: 0; border-top: 0.1px solid 
   transition: font-size 0.5s;
   font-size: inherit}
 
+#mySelected:not(:empty) + #incaToast:not(:empty) { margin-left: 0.9em }	/* the gap only exists when both the count and a message show: an empty count + a flex gap pushed the message ~9px right of centre */
+
 .seekbar {					/* video progress bar */
   position: absolute;
   pointer-events: none;

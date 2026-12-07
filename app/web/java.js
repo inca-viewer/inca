@@ -42,6 +42,7 @@
   let xPos = 0								// cursor xy in pixels
   let yPos = 0
   let xRef = 0								// click cursor xy
+  let oskDown = 0								// the press started inside the on-screen keyboard: that press drags it, wherever the pointer goes
   let yRef = 0
   let cursor = 0							// hide cursor timer
   let delay = 0								// delay timer events
@@ -153,7 +154,7 @@
     if (wheel < delay) return
     panelStep(Math.sign(e.deltaY)); wheel = 0; delay = 150}, { passive: false })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState == 'visible') refreshDownloads() })
-  addEventListener('pageshow', e => { if (e.persisted) refreshDownloads() })				// back/forward cache: the page was frozen while jobs ran
+  addEventListener('pageshow', e => { if (e.persisted) { clearSelection(); refreshDownloads() } })				// back/forward cache: the page was frozen while jobs ran
   searchHeader.addEventListener('wheel', nextMatch)
   searchHeader.addEventListener('mouseleave', () => {searchInput.placeholder='🔍︎'; const m = repl.at(-1)?.[0] || matchIndex > 0 && matches[matchIndex]; if (m) activateBlock(m, 0)})
   searchHeader.addEventListener('click', (e) => {
@@ -225,6 +226,7 @@
     else if (e.button != 2) mouseDown = lastClick = e.button + 1
     if (mouseDown == 2) e.preventDefault()						// forward and back mouse buttons
     xRef = xPos; yRef = yPos
+    oskDown = e.target.closest?.('#osk') ? 1 : 0
     if (underBar()) overMedia = 0							// thumb under the bar: click as empty space
     clickMedia = overMedia
     const field = e.target.closest?.('input,textarea')
@@ -239,7 +241,7 @@
     if (!longClick) clickEvent(e)
     if (window.navHold) { window.navHold(); window.navHold = null }		// apply a short Path/Search that returned while still held
     document.querySelectorAll('input,textarea').forEach(el => { if (el.style.cursor == 'default') el.style.cursor = '' })
-    longClick = wheel = gesture = mouseDown = 0
+    longClick = wheel = gesture = mouseDown = oskDown = 0
     reloadIfHeld()}
 
 
@@ -310,10 +312,16 @@
     if (id == 'myBookmark') { if (ctxBlock?.isConnected) block = ctxBlock; block.dataset.fav = block.dataset.fav === '1' ? '0' : '1'; void block.offsetWidth; activateBlock(block, 0); editing = 1 }
     if (id == 'myClone') { newClone(); return }
     if (id == 'myLoudnorm') { runJob('loudNorm',0,index,'',3); return }
-    if (id == 'mySelect') { if (type) sel(index); else { for (i = 1; document.getElementById('thumb'+i); i++) sel(i) }; return }
+    if (id == 'mySelect' && lastClick == 1 && !longClick) { if (type) sel(index); else { for (i = 1; document.getElementById('thumb'+i); i++) sel(i) }; return }
     if (id == 'myInca') { location.href = server + 'setup'; return }				// same tab: setup has a back button
     if (id == 'myFavorite') { addFavorite(); return }
-    if (id == 'myDelete') if (selected || type) { inca('Delete','',index); return }
+    if (id == 'myDelete') if (selected || type) {
+      const n = selected ? String(selected).split(',').filter(Boolean).length : 1
+      myNav.style.display = null								// close the menu at once
+      if (!incaBusy) {
+        toast('Deleting ' + n, 60000)							// feedback until the page reloads or the reply arrives
+        Promise.resolve(inca('Delete','',index)).then(() => { const el = document.getElementById('incaToast'); if (el && /^Deleting/.test(el.textContent)) toastHide(el) })}
+      return }
     if (id == 'myMute' || id == 'myMute2' || id == 'edPause') { defMute ^= 1; localStorage.setItem('incaMute', defMute); myVoice.muted = myPlayer.muted = defMute; return }
     if (id == 'myPause' || id == 'myPause2') { defPause ^= 1; inca('Pause',defPause); syncPlay ^= 1; return }
     if (id == 'myPitch' || id == 'myPitch2') { setPitch(pitch ^= 1); return }
@@ -325,7 +333,7 @@
     if (id == 'myFlip') { if (type) Flip(); return }
     if (id == 'myHelp') { window.open('/inca/cache/icons/help.htm'); return }
     if (id == 'myThumbs' && lastClick == 1) { 
-      longClick ? (thumbSheet ^= 1, inca('View', lastMedia)) : (sheets ^= 1, setThumbSize(), sheetPosters()); return }
+      longClick ? (thumbSheet ^= 1, viewClick()) : (sheets ^= 1, setThumbSize(), sheetPosters()); return }
     if (['myChatterbox','myQwen','myKitten','myElevenLabs'].includes(id)) { Chatterbox(id); return }
     if (lastClick == 1 && dropClick(e.target)) return
     if (id == 'myCancel') {
@@ -364,12 +372,12 @@
       if (longClick) return}
 
     if (lastClick == 2) {  								// Middle click
-      if (editing) return
+      if (editing || e.target.closest?.('#myPanel')) return			// (a panel entry opens in a new tab from its own mousedown)
       blocks = []
       viewport.innerHTML = ''
       editor.style.display = null							// allow new srt
       if (zoom > 1) {Play(); return}
-      if (!playing && !myNav.style.display) {inca('View',lastMedia); return}		// list/thumb view
+      if (!playing && !myNav.style.display) {viewClick(); return}			// list/thumb view
       if (longClick) {index--} else index++						// next media
       if (!Param()) {index = lastMedia; closePlayer(); return}}
 
@@ -522,9 +530,9 @@
     let y = Math.abs(yPos-yRef)
     cursor = overMedia ? 12 : 4
     seekbar()
+    if (oskDown && mouseDown && !gesture && x + y > 4) gesture = 3			// keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
     if (x + y > 9 && !gesture && mouseDown) {
       gesture = longClick ? 4 : 1
-      gesture = id.includes('osk') ? 3 : gesture
       if (!playing && overMedia && zoom > 1) popThumb()
       if (!playing && overMedia && !longClick && zoom == 1 && !myNav.style.display) sel(index)}
     if (!gesture || !mouseDown) {gesture = 0; return}
@@ -535,8 +543,8 @@
       wrap.style.top  = parseInt(wrap.style.top ||0) + yPos - yRef + 'px'}
     else if (gesture == 3) {								// move osk
       const kb = document.getElementById('osk')
-      if (kb) {kb.style.left = parseInt(kb.style.left || 0) + xPos - xRef + 'px'
-        kb.style.top  = parseInt(kb.style.top || 0) + yPos - yRef + 'px'}}
+      if (kb) {kb.style.left = (parseFloat(kb.style.left) || kb.getBoundingClientRect().left) + xPos - xRef + 'px'
+        kb.style.top  = (parseFloat(kb.style.top) || kb.getBoundingClientRect().top) + yPos - yRef + 'px'}}
     else if (gesture == 4 && playing && myPlayer.paused && !thumbSheet && overMedia && !captions) {
       crop ||= [e.clientX, e.clientY]
       crop[2] = e.clientX; crop[3] = e.clientY
@@ -1095,7 +1103,7 @@
     if (!box) {
       box = document.createElement('div')
       box.id = 'incaPop'
-      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;gap:0.9em;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:19.2px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
+      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;justify-content:center;pointer-events:none;color:#e44;font:19.2px "Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 0 6px #000;max-width:80vw;white-space:nowrap'
       const t = document.createElement('span')
       t.id = 'incaToast'
       t.style.cssText = 'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis'
@@ -1306,13 +1314,13 @@
     clearTimeout(holdReload._t)
     goReload(m)}
 
-  function inca(command,value,select,address) {						// server messaging to inca.ahk
+  function inca(command,value,select,address,newTab) {					// server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
     if (incaBusy) return
     incaBusy = true
     more = 1
-    if (!selected) navPending(pendingName(command, address))
-    if (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
-        || (command == 'Reload' && (address === 'force' || value == 2 || value == 3))) {
+    if (!selected && !newTab) navPending(pendingName(command, address))
+    if (!newTab && (/^(Path|Search|SearchBox|Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist)$/.test(command)
+        || (command == 'Reload' && (address === 'force' || value == 2 || value == 3)))) {
       countNote.start()							// poll fast; don't flash 0 — the count appears once it is meaningful, or after 200 ms
       litFilter(command)							// paint the filter at once so a click is never a dead wait before the page reloads
       if (command == 'Search' || command == 'SearchBox') {			// search-term click: show the term at once (the walk can sit ~0.8s on a recursive hidden-file dir)
@@ -1320,7 +1328,7 @@
         if (term) toast(term, 0)}}
     try {
         if (select) {select += ','} else select = ''
-        if (selected) select = selected
+        if (selected && !newTab) select = selected
         value = typeof value === 'string' ? value.replaceAll('#', '𝌇') : value ?? ''
         if (!address) address = ''
         let messages = '#'+command+'#'+value+'#'+select+'#'+address
@@ -1353,12 +1361,14 @@
             if (lastIndex === before) lastIndex = listSize
             Param(keep)}
           else if (type == 'address') {
+            if (newTab) { window.open(content, '_blank'); return content }		// middle click on a panel entry: this page stays as it is
             countNote.finish()
             popCancel()
             window._incaNavGo = 1
             if (lastClick === 2) window.open(content, '_blank')
             else window.location.href = content}
           else if (type == 'reload') {
+            if (newTab) { window.open(location.href, '_blank'); return content }
             countNote.finish()
             if (reloadShouldHold()) { holdReload(content); return content }	// a background re-list while a media is opening / open: never reload under the editor
             goReload(content) }	// Node rendered this tab again; message shown after the reload
@@ -1423,7 +1433,9 @@
 
 
   function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {		// import globals from inca.exe
-    folder = fo; filt = fi; wheelDir = wd; defPause = pa; listView = lv; selected = se; playlist = pl; listSize = ls
+    let keep = ''								// the selection comes back only after a View click (one-shot flag); every other page starts clear
+    try { keep = sessionStorage.getItem('incaKeepSel') || ''; sessionStorage.removeItem('incaKeepSel') } catch (e) {}
+    folder = fo; filt = fi; wheelDir = wd; defPause = pa; listView = lv; selected = keep ? se : ''; playlist = pl; listSize = ls
     defMute = +localStorage.getItem('incaMute') || 0				// remembered here (was settings.ini)
     settings = JSON.parse(localStorage.getItem(folder) || '{}')
     settings.pageWidth = localStorage.getItem('pageWidth') || '720'
@@ -1680,6 +1692,11 @@
     inca('Reload', 2, 0, 'back')}									// Node checks the path, keeps the page's layout (keepOrder) and only reloads if the list changed
 
 
+  function viewClick() {								// View render: the one case that keeps the selection (one-shot flag, read once by globals() on the next page)
+    try { sessionStorage.setItem('incaKeepSel', '1') } catch (e) {}
+    inca('View', lastMedia)}
+
+
   function placeContext() {								// open the menu so the cursor lands on the top row (Select, or cut/copy/paste in the editor menu), clamped inside the window
     myNav.style.display = 'block'
     const ed = myNav.classList.contains('editor-mode')
@@ -1739,11 +1756,21 @@
   function savedNote(msg, ms) { toastHold(msg, ms || 800) }						// save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
 
   async function saveEdited(json) {						// one direct POST, independent of inca() / incaBusy; true only when Node says the file is written
+    // After a long edit the browser's idle connection to Node may already be closed (Node drops idle keep-alive sockets), so the first POST can fail at once
+    // with no answer. A second try on a fresh connection works, so retry quietly (same bytes, the save overwrites the same file) and only report if every try failed.
+    const body = '#Edited#' + json + '#' + (selected || index + ',') + '#'
+    const headers = {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '0', 'X-Inca-Button': '0'}
     let r = ''
-    try {
-      const res = await fetch(server + 'generate-html', {method: 'POST', headers: {'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder), 'X-Inca-Long': '0', 'X-Inca-Button': '0'}, body: '#Edited#' + json + '#' + (selected || index + ',') + '#'})
-      r = res.status === 204 ? '' : String(await res.text()).replace(/^\uFEFF/, '')
-    } catch (e) {}
+    for (const wait of [0, 300, 1000, 2500]) {
+      if (wait) await new Promise(ok => setTimeout(ok, wait))
+      r = ''
+      try {
+        const res = await fetch(server + 'generate-html', {method: 'POST', headers, body})
+        r = res.status === 204 ? '' : String(await res.text()).replace(/^\uFEFF/, '')
+      } catch (e) {}
+      if (/^edited\|/.test(r)) break
+      if (/^toast\|NOT saved - (no source|cannot save captions)/.test(r)) break				// refused for good: another try gives the same answer
+    }
     if (/^edited\|/.test(r)) { if (r.split('|').includes('reload')) goReload(0, 1); return true }	// first save of this media: page rebuilt, 'saved' shown after it
     savedNote((/^toast\|NOT saved/.test(r) ? r.slice(6) : 'NOT saved - no answer from Inca') + ' - copy in Downloads', 6000)
     unsavedDump(json)
@@ -2673,4 +2700,10 @@ function openEditor(text) {
 
   myPanel.addEventListener('mousedown', e => {						// top panel entry click
     const c = e.target.closest('c')
-    if (c) { inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k) }})
+    if (!c) return
+    if (e.button == 1) {									// middle click: open the entry in a new tab
+      e.preventDefault()
+      if (c.dataset.c == 'Path' && c.dataset.on) window.open(location.href, '_blank')	// the folder this tab already shows
+      else inca(c.dataset.c, index, '', c.dataset.k, 1)
+      return}
+    inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k)})

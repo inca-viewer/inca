@@ -20,6 +20,7 @@ const DRIVE_ROOT = LAYOUT.INCA;				// /inca/... urls and the default drive lette
 // inca.exe / the AutoHotkey helper only keep input hooks and text keystrokes.
 
 try { fs.mkdirSync(LAYOUT.LOGS, { recursive: true }); } catch (e) {}	// fresh install: data\logs may not exist yet
+for (const d of ['fav', 'music']) { try { fs.mkdirSync(path.join(LAYOUT.INCA, d), { recursive: true }); } catch (e) {} }	// fresh install / folder deleted: inca\fav and inca\music must exist
 const NODE_CMDS_FILE = path.join(LAYOUT.DATA, 'node-cmds.txt');
 const TRACE_FILE = path.join(LAYOUT.LOGS, 'node-trace.log');	// not data/temp - inca.exe wipes that on start
 const BOOT_FILE = path.join(LAYOUT.LOGS, 'node-boot.log');		// written first, never the same file AHK FileAppends
@@ -209,6 +210,7 @@ const server = http.createServer(async (req, res) => {
             }
             res.writeHead(405); res.end(); return;
         }
+        if (require('./lib/favicon').route(req, res)) return;		// /favicon.ico + /favicon.png from data\icons (built-in icon if missing)
         if (ai.route(req, res)) return;				// Phase 12: /ai/answer (in-page Yes / No)
         if (require('./lib/setup').route(req, res, nav)) return;	// Batch 8: /setup (first run + settings)
         if (lifecycle.route(req, res, server)) return;			// Phase 7b: /yt-dlp, /quit (switches YtDlp, Quit)
@@ -723,4 +725,6 @@ function startListening(retries) {				// tests rewrite the port in the listen() 
     server.once('error', onErr);
     server.listen(3000, '127.0.0.1', onOk);
 }
+server.keepAliveTimeout = 10 * 60 * 1000;				// the page keeps one connection open while you edit: Node's 5 s default closed it under the browser and the next POST (the save) failed at once
+server.headersTimeout = server.keepAliveTimeout + 5000;
 startListening(3);
