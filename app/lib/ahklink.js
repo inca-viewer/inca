@@ -5,11 +5,31 @@
 // No poll seen (inca.exe closed / not started): send() resolves { fallback: true } and server.js answers with a
 // 'toast|<cmd> needs inca.exe' - there is no file relay.
 
+const fs = require('fs');
+const path = require('path');
+const { LOGS } = require('./paths');
+const TRACE = path.join(LOGS, 'node-trace.log');
+
 const HOLD = Number(process.env.INCA_AHKLINK_HOLD_MS) || 20000; // a poll is answered empty after this
 const DELIVER = Number(process.env.INCA_AHKLINK_DELIVER_MS) || 3000; // not picked up in time -> { fallback: true } (toast)
 const REPLY = Number(process.env.INCA_AHKLINK_REPLY_MS) || 15000; // inca.exe took it but did not answer
 let nextId = 1,
     lastPoll = 0;
+
+function cmdOf(body) {
+    return String(body || '').split('#')[1] || '';
+}
+function log(what, ms, detail) {
+    try {
+        const d = new Date();
+        const stamp = d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0');
+        fs.appendFileSync(
+            TRACE,
+            stamp + '\tahk\t' + what + '\t' + ms + 'ms\t' + JSON.stringify(String(detail || '')) + '\r\n'
+        );
+    } catch (e) {}
+}
+
 const pollers = []; // { res, timer }
 const queue = []; // messages waiting for a poll
 const waiting = new Map(); // id -> entry
@@ -26,6 +46,7 @@ function deliver(e, res) {
     e.delivered = true;
     clearTimeout(e.dtimer);
     e.rtimer = setTimeout(() => finish(e, null), REPLY);
+    log('deliver', 0, cmdOf(e.body) + ' id=' + e.id);
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(e.id + '|' + e.body);
     lastPoll = Date.now();
@@ -36,6 +57,7 @@ function finish(e, out) {
     clearTimeout(e.dtimer);
     clearTimeout(e.rtimer);
     waiting.delete(e.id);
+    if (out === null) log('timeout', REPLY, cmdOf(e.body) + ' id=' + e.id);
     e.resolve({ out, fallback: false });
 }
 
@@ -63,6 +85,7 @@ function reply(id, text) {
     lastPoll = Date.now();
     const e = waiting.get(Number(id));
     if (!e) return false;
+    log('reply', 0, cmdOf(e.body) + ' id=' + e.id);
     finish(e, String(text || '').replace(/^\uFEFF/, ''));
     return true;
 }
@@ -93,6 +116,7 @@ function send(body) {
             if (i >= 0) queue.splice(i, 1);
             e.finished = true;
             waiting.delete(e.id);
+            log('timeout', DELIVER, cmdOf(e.body) + ' id=' + e.id + ' no-pickup');
             resolve({ out: null, fallback: true });
         }, DELIVER);
     });

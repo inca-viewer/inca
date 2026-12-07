@@ -842,7 +842,7 @@ function mediaList(state, j, input, start, fold) {
     if (!Number(size)) size = 0; // "0.0" counts as zero
     src = '"' + SERVER + src + '"';
     const posterSrc = poster ? SERVER + poster : '';
-    poster = 'poster = "' + SERVER + poster + '"';
+    poster = poster ? 'poster = "' + SERVER + poster + '"' : '';
     data = '"' + SERVER + data + '"';
     const favj = existsLocal(path.join(DATA, 'json', media + '.json')) ? 'fj' : '';
     const caption = '<pre id="dat' + j + '" style=\'display: none\' type="text/plain" data=' + data + '></pre>\n';

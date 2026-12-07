@@ -72,6 +72,64 @@ function trace(route, command, ms, result) {
     traceChain = traceChain.then(() => writeTraceLine(r, c, m, d)).catch(() => {});
 }
 
+let httpOpen = 0;
+function shortUrl(u) {
+    const s = String(u || '').split('?')[0];
+    if (!s || s === '/' || s.toLowerCase() === '/null') return '/';
+    if (/css\.css$/i.test(s)) return 'css.css';
+    return s.length > 80 ? s.slice(0, 80) + '…' : s;
+}
+function shouldArrive(url) {
+    const s = String(url || '').split('?')[0];
+    if (!s || s === '/' || s.toLowerCase() === '/null') return true;
+    if (s === '/setup' || s.startsWith('/setup/')) return true;
+    if (/css\.css$/i.test(s)) return true;
+    return false;
+}
+function attachHttpTrace(req, res) {
+    const t0 = Date.now();
+    httpOpen++;
+    const method = req.method || '';
+    const url = req.url || '';
+    const dest = String((req.headers && req.headers['sec-fetch-dest']) || '');
+    if (shouldArrive(url))
+        trace('http', 'arrive', 0, method + ' ' + shortUrl(url) + ' dest=' + (dest || '-') + ' open=' + httpOpen);
+    let done = false;
+    const end = () => {
+        if (done) return;
+        done = true;
+        httpOpen--;
+        const ms = Date.now() - t0;
+        if (ms > 2000 && String(url).split('?')[0] !== '/ahk/poll')
+            trace(
+                'http',
+                'slow',
+                ms,
+                method +
+                    ' ' +
+                    shortUrl(url) +
+                    ' status=' +
+                    (res.statusCode || 0) +
+                    ' dest=' +
+                    (dest || '-') +
+                    ' open=' +
+                    httpOpen
+            );
+    };
+    res.on('finish', end);
+    res.on('close', end);
+}
+function watchEventLoop() {
+    let last = Date.now();
+    const iv = setInterval(() => {
+        const now = Date.now();
+        const lag = now - last - 1000;
+        if (lag > 500) trace('loop', 'lag', lag, 'open=' + httpOpen);
+        last = now;
+    }, 1000);
+    iv.unref();
+}
+
 bootLine(
     'process-start',
     'pid=' +
@@ -262,6 +320,7 @@ function rewriteLocalOrigin(text, req) {
 }
 
 const server = http.createServer(async (req, res) => {
+    attachHttpTrace(req, res);
     try {
         if (req.url === '/ahk/poll' || req.url.startsWith('/ahk/reply?')) {
             // Inca.exe only (custom header = no web page)
@@ -569,6 +628,13 @@ const server = http.createServer(async (req, res) => {
         if (/^inca[\\/]/i.test(relativePath)) relativePath = path.join(DRIVE_ROOT, relativePath.slice(5));
 
         if (!relativePath || relativePath === '/' || relativePath.toLowerCase() === 'null') {
+            const dest = String((req.headers && req.headers['sec-fetch-dest']) || '');
+            if (dest && dest !== 'document') {
+                // poster="" and other subresources used to hit GET / and trigger a full re-render
+                res.writeHead(204, { 'Cache-Control': 'no-store' });
+                res.end();
+                return;
+            }
             if (host.hostMode()) {
                 // GET / in host mode -> last folder/search, else Downloads
                 try {
@@ -733,11 +799,13 @@ const server = http.createServer(async (req, res) => {
             headers['Content-Length'] = chunkSize;
             res.writeHead(206, headers);
             const stream = fs.createReadStream(filePath, { start, end });
+            res.on('close', () => stream.destroy());
             stream.pipe(res);
         } else {
             headers['Content-Length'] = fileSize;
             res.writeHead(200, headers);
             const stream = fs.createReadStream(filePath);
+            res.on('close', () => stream.destroy());
             stream.pipe(res);
         }
     } catch (err) {
@@ -891,6 +959,7 @@ function onListening() {
         } catch (e) {
             logError('watch', e);
         }
+        watchEventLoop();
     });
 }
 
