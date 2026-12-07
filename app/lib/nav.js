@@ -70,6 +70,75 @@ const listLines = t =>
         .split(/\r?\n/)
         .filter(l => l !== '');
 const BAD_NAME = /[\\/:*?"<>|]/;
+
+// Page cache is keyed by the tab/folder name (html/<folder>.htm, temp/<folder>.txt, the URL and the
+// tab title). Two playlists or folders with the same bare name (fav\new.m3u and music\new.m3u) would
+// share one header — listView, sort, the playlist path. Keep the bare name when it is free or already
+// this page; on a clash, disambiguate (e.g. "new (music)"). AHK had the same bare-name key.
+function normIdPath(p) {
+    return lowerAscii(asWin(String(p || '')).replace(/[\\/]+/g, '\\')).replace(/\\+$/, '');
+}
+function pageIdentity(st) {
+    if (truthy(st.playlist)) return 'pl:' + normIdPath(st.playlist);
+    if (truthy(st.searchTerm)) return 'q:' + lowerAscii(String(st.searchTerm).trim());
+    return 'dir:' + normIdPath(st.path);
+}
+function cacheIdentity(folder) {
+    const html = readTextOrNull(htmFile(folder));
+    if (html == null) return null;
+    const line = firstLine(html);
+    if (!line.includes('<!--')) return '';
+    const tab = parseTabComment(line);
+    return pageIdentity(tab);
+}
+function parentLabel(st) {
+    if (truthy(st.searchTerm)) return 'search';
+    const src = asWin(truthy(st.playlist) ? st.playlist : st.path);
+    const parts = String(splitWinPath(src).dir || '')
+        .replace(/\\+$/, '')
+        .split('\\')
+        .filter(Boolean);
+    let label = parts[parts.length - 1] || '';
+    if (label && lowerAscii(label) === lowerAscii(st.folder) && parts.length >= 2) label = parts[parts.length - 2];
+    label = String(label)
+        .replace(/[\\/:*?"<>|()]/g, '')
+        .trim();
+    if (/^[a-zA-Z]:$/.test(label)) label = label[0];
+    if (!label) label = '2';
+    return label;
+}
+function uniqueFolder(st) {
+    const bare = st.folder;
+    if (!bare) return bare;
+    const want = pageIdentity(st);
+    const own = cacheIdentity(bare);
+    if (own === null || own === want) return bare;
+    let names = [];
+    try {
+        names = fs.readdirSync(path.join(DATA, 'html'));
+    } catch (e) {}
+    const prefix = lowerAscii(bare) + ' (';
+    for (const n of names) {
+        if (!/\.htm$/i.test(n)) continue;
+        const f = n.slice(0, -4);
+        if (lowerAscii(f) === lowerAscii(bare)) continue;
+        if (lowerAscii(f).indexOf(prefix) !== 0) continue;
+        if (cacheIdentity(f) === want) return f;
+    }
+    const suffix = parentLabel(st);
+    let n = 2,
+        name = bare + ' (' + suffix + ')';
+    while (n < 50) {
+        if (!BAD_NAME.test(name)) {
+            const id = cacheIdentity(name);
+            if (id === null || id === want) return name;
+        }
+        name = bare + ' (' + suffix + ' ' + n + ')';
+        n++;
+    }
+    return bare + ' (' + suffix + ' ' + Date.now() + ')';
+}
+
 const TRACE_FILE = path.join(LOGS, 'node-trace.log');
 function tlog(what, ms, extra) {
     // startup timing lines for node-trace.log (same format as server.js trace)
@@ -281,6 +350,7 @@ function doPath(st) {
         st.toast = 'cannot open ' + (st.folder || 'folder');
         return true;
     }
+    st.folder = uniqueFolder(st); // same bare name, different path: "new (music)" not the other "new.htm"
     getTabSettings(st, 0);
     st.searchTerm = '';
     st.searchPath = '';
@@ -307,6 +377,7 @@ function doSearch(st) {
             return true;
         }
         st.folder = st.searchTerm;
+        st.folder = uniqueFolder(st);
         getTabSettings(st, 0);
         st.searchPath = st.searchFolders;
         let found = false;
@@ -653,6 +724,9 @@ module.exports = {
     SORTS,
     SORT_LIST,
     getTabSettings,
+    _uniqueFolder: uniqueFolder,
+    _pageIdentity: pageIdentity,
+    _parentLabel: parentLabel,
     _mem: mem,
     _globalsOf: globalsOf,
     _loadTab: loadTab,
