@@ -689,6 +689,13 @@ const server = http.createServer(async (req, res) => {
 
         const fileSize = stats.size;
         const ext = path.extname(filePath).toLowerCase();
+        const dest = String((req.headers && req.headers['sec-fetch-dest']) || '');
+        if ((ext === '.htm' || ext === '.html') && dest && dest !== 'document') {
+            // empty poster/src used to resolve to this page URL and GET the .htm as an image
+            res.writeHead(204, { 'Cache-Control': 'no-store' });
+            res.end();
+            return;
+        }
 
         const mimeTypes = {
             '.ico': 'image/x-icon',

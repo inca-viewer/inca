@@ -1638,7 +1638,7 @@ function seekbar() {
     if (seek >= 0 && seek < dur) start = seek
     if (!thumbIndex || type != 'video') {
       myPic.style.backgroundSize = '100%'
-      myPic.style.backgroundImage = 'url(\"' + thumb.poster + '\")'
+      myPic.style.backgroundImage = thumb.poster ? 'url(\"' + thumb.poster + '\")' : ''
     } else if (type == 'video') {
       myPic.style.backgroundSize = null
       myPic.style.backgroundImage = 'url(\"' + sheetUrl + '\")'
@@ -2328,9 +2328,9 @@ function Param(i) {
   i = i || index
   if (previewMode && i === index) return
   index = i
-  if (zoom == 1) thumb.src = '' // release media from server
+  if (zoom == 1) thumb.removeAttribute('src') // release media from server
   if (!playing) {
-    myPlayer.poster = ''
+    myPlayer.removeAttribute('poster')
     myPlayer.removeAttribute('src')
   } // release from server
   if (!document.getElementById('thumb' + i)) return // end of media list
@@ -3276,11 +3276,11 @@ function swapMedia(src, time) {
     myPlayer.poster = newSrc
     myPlayer.load()
   } else if (isText) {
-    myPlayer.poster = ''
+    myPlayer.removeAttribute('poster')
     myPlayer.removeAttribute('src')
     myPlayer.load()
   } else {
-    if (type !== 'audio') myPlayer.poster = ''
+    if (type !== 'audio') myPlayer.removeAttribute('poster')
     if (changed) {
       myPlayer.src = newSrc
       myPlayer.load()
@@ -3460,7 +3460,7 @@ async function historyOpen() {
           myPlayer.src = (getEffectiveMedia(editingBlock)?.src || originalPlayerSrc)
             .replace(/%/g, '%25')
             .replace(/#/g, '%23')
-          myPlayer.poster = ''
+          myPlayer.removeAttribute('poster')
           myVoice.muted = false
           myPlayer.muted = !!editingBlock._voice?.src
           myPlayer.load()

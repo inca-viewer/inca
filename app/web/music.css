@@ -49,6 +49,7 @@
   display: block;
 }
 
+.music-row .mr-thumb:not([src]),
 .music-row .mr-thumb[src=""] {
   display: none !important;
 }
