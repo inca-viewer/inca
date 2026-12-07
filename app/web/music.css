@@ -93,7 +93,7 @@ body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top */
   flex-shrink: 0;
   background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%))}
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
-#soundPanel .sp-eq {display: none; align-items: flex-end; gap: 4px; min-width: 0; flex: 1}
+#soundPanel .sp-eq {display: none; align-items: flex-end; gap: 10px; min-width: 0; flex: 1}
 #soundPanel.eq-open .sp-words {display: none}
 #soundPanel.eq-open .sp-eq {display: flex}
 #soundPanel .sp-eq label {display: flex; flex-direction: column; align-items: center; font-size: 0.8em; flex: 1; min-width: 0}

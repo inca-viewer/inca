@@ -53,8 +53,8 @@ const music = (() => {
     row.classList.add('playing')
     buildViz(row)
     paintPlay()
-    // only an explicit #EXTVLCOPT:start-time on the current m3u (data-m3u-start). fav, cues and the thumb preview are ignored
-    const start = Number(r.dataset.m3uStart) || 0
+    // music always plays from 0: playlist start-times, fav, cues and the thumb preview are ignored
+    const start = 0
     if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
     const wantSrc = audio.src
