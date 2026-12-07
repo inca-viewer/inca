@@ -78,27 +78,21 @@ body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top */
 #soundPanel a.on {color: pink; border-bottom: 0.1px solid pink}
 #spOn {color: pink; min-width: 1.8em; text-align: center; border: 0.1px solid #ffc0cb55}
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
-#soundPanel.off .sp-words, #soundPanel.off .sp-eq, #soundPanel.off .sp-preset {opacity: 0.4}
-#soundPanel.eq-open #spEqToggle {color: pink; border-bottom: 0.1px solid pink}
-#spPlay {width: 1.2em; height: 1em; display: inline-flex; align-items: center; justify-content: center; color: pink; padding: 0; position: relative}
+#soundPanel.off .sp-words {opacity: 0.4}
+#spCustom.flash {animation: spFlash 0.45s ease}
+@keyframes spFlash {0%, 100% {background: transparent} 35% {background: #ffc0cb66; color: pink}}
+#spPlay {width: 1.8em; height: 1.5em; display: inline-flex; align-items: center; justify-content: center; color: pink; padding: 0; position: relative}
 #spPlay::before, #spPlay::after {content: ''; box-sizing: border-box}
-#spPlay:not(.is-playing)::before {width: 0; height: 0; border-style: solid; border-width: 0.32em 0 0.32em 0.55em; border-color: transparent transparent transparent currentColor; margin-left: 0.08em}
-#spPlay.is-playing::before, #spPlay.is-playing::after {width: 0.18em; height: 0.64em; background: currentColor; border-radius: 0.03em; margin: 0 0.07em}
-#soundPanel .sp-words {display: flex; align-items: center; gap: 0.2em; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-start}
+#spPlay:not(.is-playing)::before {width: 0; height: 0; border-style: solid; border-width: 0.48em 0 0.48em 0.825em; border-color: transparent transparent transparent currentColor; margin-left: 0.12em}
+#spPlay.is-playing::before, #spPlay.is-playing::after {width: 0.27em; height: 0.96em; background: currentColor; border-radius: 0.03em; margin: 0 0.105em}
+#soundPanel .sp-words {display: flex; align-items: center; gap: 0.15em; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-start}
 #soundPanel .sp-word {
   position: relative;
-  padding: 0.15em 0.5em;
+  padding: 0.15em 0.4em;
   border-radius: 1em;
   cursor: default;
   flex-shrink: 0;
   background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%))}
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
-#soundPanel .sp-eq {display: none; align-items: flex-end; gap: 10px; min-width: 0; flex: 1}
-#soundPanel.eq-open .sp-words {display: none}
-#soundPanel.eq-open .sp-eq {display: flex}
-#soundPanel .sp-eq label {display: flex; flex-direction: column; align-items: center; font-size: 0.8em; flex: 1; min-width: 0}
-#soundPanel .sp-eq input[type=range] {writing-mode: vertical-lr; direction: rtl; width: 0.85em; height: 3.2em}
-#soundPanel .sp-eq span {opacity: 0.7; font-size: 0.85em}
-#spEqFlat {font-size: 0.85em; align-self: center}
-#soundPanel input[type=range] {accent-color: pink; margin: 0; min-width: 0; opacity: 0.8}
-#soundPanel input[type=range]:hover {opacity: 1}
+#soundPanel .sp-eqw {font-size: 0.85em; padding: 0.15em 0.28em}
+#soundPanel .sp-word[data-k] + .sp-eqw {margin-left: 0.35em} /* a little gap after Bass */

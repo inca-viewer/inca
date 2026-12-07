@@ -1,7 +1,7 @@
 // Music view: a plain track list that plays inline, and a sound processor (Web Audio) in a ribbon above the icons.
 // Loaded only on music pages (render.js isMusicPage: a playlist or folder in <inca>\music\, not a search).
-// java.js still runs the ribbons, the panel, lazy loading and the right-click menu. Left and middle clicks on a
-// track row stop here and never reach java.js, so its player, mask and editor stay out of the way.
+// java.js still runs the ribbons, the panel, lazy loading, the right-click menu and the view cycle.
+// Left clicks on a track row stop here. Middle click is left to java.js so it can cycle list/thumbs/sheets.
 
 const music = (() => {
   const audio = new Audio()
@@ -33,7 +33,6 @@ const music = (() => {
 
   let metaListen = null // loadedmetadata handler for the src play() last set
   let playedAt = 0 // when play() last started a track (a double click's second press must not seek it)
-  const dbg = (...a) => console.log('[inca music]', ...a) // TEMP diagnostic (batch 26): remove once the 20s start is settled
 
   // ---------- playing ----------
 
@@ -54,16 +53,13 @@ const music = (() => {
     buildViz(row)
     paintPlay()
     // music always plays from 0: playlist start-times, fav, cues and the thumb preview are ignored
-    const start = 0
     if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
     const wantSrc = audio.src
     applyRate()
     const onMeta = () => {
       if (audio.src != wantSrc) return // a later play() has already set a new src
-      // always set the start (0 unless the current m3u has a start-time), so a previous track's time does not carry over
-      audio.currentTime = start > 0 && isFinite(audio.duration) && start < audio.duration - 1 ? start : 0
-      dbg('loadedmetadata: set currentTime', audio.currentTime, 'start', start, nameOf(row))
+      audio.currentTime = 0 // so a previous track's time does not carry over
       const d = row.querySelector('.mr-dur')
       if (!d.textContent && isFinite(audio.duration)) d.textContent = mmss(audio.duration)
     }
@@ -127,7 +123,6 @@ const music = (() => {
   }).observe(myView, { childList: true })
 
   audio.addEventListener('ended', playNext)
-  audio.addEventListener('seeking', () => dbg('seeking to', audio.currentTime))
   audio.addEventListener('error', () => {
     if (!row || !audio.getAttribute('src')) return
     if (typeof toast == 'function') toast('Cannot play ' + nameOf(row))
@@ -221,25 +216,19 @@ const music = (() => {
 
   myView.addEventListener('mousedown', e => {
     const r = e.target.closest('.music-row')
-    if (!r || e.button > 1) return // right click: java.js's context menu (it knows the hovered track)
-    e.stopPropagation() // java.js never sees it
-    e.preventDefault() // no middle-click autoscroll, no text selection
-    dbg('press', nameOf(r), 'btn', e.button, 'detail', e.detail, 'new', r != row, 'ms', Date.now() - playedAt)
-    if (r != row) return play(r) // a new row always starts at its start (or the m3u start-time)
-    // the second press of a double click (or a press right after the track started) is not a seek, or a double click
-    // on a new track would jump to wherever on the row the pointer was (about 20s in for a click near the title)
-    if (e.button == 0 && (e.detail > 1 || Date.now() - playedAt < 500)) return
-    if (e.button == 1 || audio.paused) return toggle() // middle click, or a click on the paused current row: pause / resume
+    if (!r || e.button != 0) return // right click: java.js context menu; middle click: java.js cycles list/thumbs/sheets
+    e.stopPropagation() // java.js never sees a left click on a row
+    e.preventDefault()
+    if (r != row) return play(r) // a new row always starts at 0
+    // the second press of a double click (or a press right after the track started) is not a seek
+    if (e.detail > 1 || Date.now() - playedAt < 500) return
+    if (audio.paused) return toggle() // a click on the paused current row: pause / resume
     if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
     const box = r.getBoundingClientRect() // only the already-playing row seeks
-    if (audio.duration) {
-      audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
-      dbg('click-seek to', audio.currentTime)
-    }
+    if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
     animate()
   })
-  myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button < 2 && e.stopPropagation())
-  myView.addEventListener('auxclick', e => e.target.closest('.music-row') && e.preventDefault())
+  myView.addEventListener('mouseup', e => e.target.closest('.music-row') && e.button == 0 && e.stopPropagation())
 
   // click on the page background (not a row, not the ribbons/menus) toggles play/pause
   document.addEventListener(
@@ -327,7 +316,8 @@ const music = (() => {
 
   // ---------- sound processor ----------
 
-  const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+  const EQ_HZ = [63, 160, 400, 1000, 2500, 6000, 15000] // 7 peaking bands; Bass stays a low shelf at 100 Hz
+  const EQ_LAB = ['63', '160', '400', '1k', '2.5k', '6k', '15k']
   const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
   const LABELS = {
     clarity: 'Clarity',
@@ -338,48 +328,27 @@ const music = (() => {
     bass: 'Bass'
   }
   const flat = () => EQ_HZ.map(() => 0)
-  const PRESETS = {
-    Default: { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() },
-    Voice: {
-      clarity: 65,
-      sparkle: 15,
-      ambience: 0,
-      width: 0,
-      boost: 60,
-      bass: 0,
-      eq: [-6, -4, -1, 0, 0, 1, 2, 2, 0, -1]
-    },
-    Bass: {
-      clarity: 25,
-      sparkle: 20,
-      ambience: 10,
-      width: 20,
-      boost: 40,
-      bass: 75,
-      eq: [4, 3, 1, 0, 0, 0, 0, 0, 0, 0]
-    },
-    Bright: {
-      clarity: 55,
-      sparkle: 60,
-      ambience: 10,
-      width: 30,
-      boost: 35,
-      bass: 15,
-      eq: [0, 0, 0, 0, 0, 0, 1, 2, 3, 3]
-    },
-    'Late night': { clarity: 45, sparkle: 15, ambience: 5, width: 10, boost: 90, bass: 10, eq: flat() }
+  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() }
+  const snap = () => {
+    const o = { on: !!sound.on }
+    for (const k of SLIDERS) o[k] = +sound[k] || 0
+    o.eq = sound.eq.slice()
+    return o
   }
-  const PRESET_LABEL = { Voice: 'Voice', Bass: 'Bass' }
 
-  let sound = { on: true, preset: 'Default', eqOpen: false, ...structuredClone(PRESETS.Default) }
+  let sound = { on: true, ...structuredClone(DEFAULTS) }
   try {
     const saved = JSON.parse(localStorage.getItem('incaSound') || 'null')
-    if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) {
-      sound = { ...sound, ...saved }
-      if (sound.preset == 'Off' || !PRESETS[sound.preset]) sound.preset = sound.preset == 'Default' ? 'Default' : ''
+    if (saved) {
+      const { eq, custom, preset, volume, eqOpen, ...rest } = saved
+      Object.assign(sound, rest)
+      if (Array.isArray(eq) && eq.length == EQ_HZ.length) sound.eq = eq
+      if (custom && Array.isArray(custom.eq) && custom.eq.length == EQ_HZ.length) sound.custom = custom
     }
   } catch (e) {}
   delete sound.volume // Volume left the ribbon; don't keep a saved level stuck below 1
+  delete sound.preset
+  delete sound.eqOpen
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
 
   function setupAudio() {
@@ -398,7 +367,7 @@ const music = (() => {
     fx.sparkle = g(0)
     fx.sum1 = g()
     fx.bass = filter('lowshelf', 100)
-    fx.eq = EQ_HZ.map(f => filter('peaking', f, 1.4))
+    fx.eq = EQ_HZ.map(f => filter('peaking', f, 1)) // slightly wider, the 7 bands sit ~1.3 octaves apart
     // width: mid/side. A forced-stereo gain first, so mono files come out on both sides at full level
     fx.stereo = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
     fx.split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
@@ -496,21 +465,11 @@ const music = (() => {
   panel.className = 'ribbon'
   panel.innerHTML =
     "<div class='sp-side sp-left'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
-    Object.keys(PRESETS)
-      .map(p => "<a class='sp-preset' data-preset='" + p + "'>" + (PRESET_LABEL[p] || p) + '</a>')
-      .join('') +
-    "</div><a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-words'>" +
+    "<a id='spCustom' title='Custom: click to recall, long click to save'>Custom</a></div>" +
+    "<a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-words'>" +
     SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
-    "</div><div class='sp-eq'>" +
-    EQ_HZ.map(
-      (f, i) =>
-        "<label><span></span><input type='range' min='-12' max='12' step='0.5' data-eq='" +
-        i +
-        "'>" +
-        (f < 1000 ? f : f / 1000 + 'k') +
-        '</label>'
-    ).join('') +
-    "<a id='spEqFlat'>flat</a></div><a id='spEqToggle'>EQ</a></div>"
+    EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('') +
+    '</div></div>'
   myPanel.append(panel) // last child of a column-reverse flex: visually above the icon ribbon
 
   function fitBar() {
@@ -529,50 +488,67 @@ const music = (() => {
 
   function paint() {
     panel.classList.toggle('off', !sound.on)
-    panel.classList.toggle('eq-open', !!sound.eqOpen)
     spOn.textContent = sound.on ? 'On' : 'Off'
-    panel.querySelectorAll('.sp-preset').forEach(a => a.classList.toggle('on', a.dataset.preset == sound.preset))
-    panel.querySelectorAll('.sp-word').forEach(el => {
+    spCustom.classList.toggle('on', !!sound.custom)
+    panel.querySelectorAll('.sp-word[data-k]').forEach(el => {
       const n = Math.max(0, Math.min(100, +sound[el.dataset.k] || 0))
       el.style.setProperty('--lvl', n)
       el.title = LABELS[el.dataset.k] + ' ' + n
     })
-    panel.querySelectorAll('[data-eq]').forEach(s => {
-      s.value = sound.eq[s.dataset.eq]
-      const x = +sound.eq[s.dataset.eq]
-      s.previousElementSibling.textContent = x > 0 ? '+' + x : x || ''
+    panel.querySelectorAll('.sp-word[data-eq]').forEach(el => {
+      const x = Math.max(-12, Math.min(12, +sound.eq[el.dataset.eq] || 0))
+      el.style.setProperty('--lvl', (Math.abs(x) / 12) * 100) // empty at 0 dB, fill is the cut or boost
+      el.title = el.textContent + ' ' + (x > 0 ? '+' + x : x) + ' dB'
     })
     paintPlay()
     fitBar()
   }
 
-  panel.addEventListener('mousedown', e => e.stopPropagation()) // java.js: no long-click, no gestures in here
+  let customHold = 0,
+    customTimer = 0
+  const endCustom = e => {
+    clearTimeout(customTimer)
+    document.removeEventListener('mouseup', endCustom, true)
+    if (e && !customHold && sound.custom && e.target.closest?.('#spCustom')) {
+      const keep = sound.custom
+      Object.assign(sound, structuredClone(keep))
+      sound.custom = keep
+      if (fx) route()
+      apply()
+      paint()
+      save()
+    }
+    customHold = 0
+  }
+  panel.addEventListener('mousedown', e => {
+    e.stopPropagation() // java.js: no long-click, no gestures in here
+    const a = e.target.closest('#spCustom')
+    if (!a || e.button > 1) return // left or middle, same as Inca (right click is unused here)
+    e.preventDefault()
+    customHold = 0
+    clearTimeout(customTimer)
+    document.removeEventListener('mouseup', endCustom, true)
+    customTimer = setTimeout(() => {
+      customHold = 1
+      sound.custom = snap()
+      save()
+      paint()
+      a.classList.remove('flash')
+      void a.offsetWidth
+      a.classList.add('flash')
+      a.addEventListener('animationend', () => a.classList.remove('flash'), { once: true })
+    }, 280) // Inca long-click delay
+    document.addEventListener('mouseup', endCustom, true)
+  })
   panel.addEventListener('mouseup', e => e.stopPropagation())
   panel.addEventListener('click', e => {
     const a = e.target.closest('a')
-    if (!a || a.classList.contains('sp-word')) return
+    if (!a || a.classList.contains('sp-word') || a.id == 'spCustom') return
     if (a.id == 'spPlay') return toggle()
     if (a.id == 'spOn') {
       sound.on = !sound.on
       if (fx) route()
-    } else if (a.id == 'spEqToggle') sound.eqOpen = !sound.eqOpen
-    else if (a.id == 'spEqFlat') {
-      sound.eq = flat()
-      sound.preset = ''
-    } else if (a.dataset.preset) {
-      sound.on = true
-      Object.assign(sound, structuredClone(PRESETS[a.dataset.preset]), { preset: a.dataset.preset })
-      if (fx) route()
-    }
-    apply()
-    paint()
-    save()
-  })
-  panel.addEventListener('input', e => {
-    const s = e.target
-    if (s.dataset.eq) sound.eq[s.dataset.eq] = +s.value
-    else return
-    sound.preset = ''
+    } else return
     apply()
     paint()
     save()
@@ -581,22 +557,19 @@ const music = (() => {
     'wheel',
     e => {
       const word = e.target.closest('.sp-word')
-      const eq = e.target.closest('input[data-eq]')
-      if (!word && !eq) return
+      if (!word) return
       e.preventDefault()
       e.stopPropagation()
       // same accumulation as java.js wheelEvent: count delta, then one step once it passes delay
       wheel += Math.ceil(Math.abs(e.deltaY))
       if (wheel < delay) return
       const up = wheelDir * e.deltaY > 0
-      if (word) {
+      if (word.dataset.eq != null) {
+        const i = +word.dataset.eq
+        sound.eq[i] = Math.max(-12, Math.min(12, Math.round((+sound.eq[i] || 0) + (up ? 1 : -1))))
+      } else {
         const k = word.dataset.k
         sound[k] = Math.max(0, Math.min(100, (+sound[k] || 0) + (up ? 5 : -5)))
-        sound.preset = ''
-      } else {
-        const i = +eq.dataset.eq
-        sound.eq[i] = Math.max(-12, Math.min(12, Math.round((+sound.eq[i] || 0) + (up ? 1 : -1))))
-        sound.preset = ''
       }
       apply()
       paint()
@@ -608,14 +581,9 @@ const music = (() => {
   )
   panel.addEventListener('dblclick', e => {
     const word = e.target.closest('.sp-word')
-    const eq = e.target.closest('input[data-eq]')
-    if (word) {
-      sound[word.dataset.k] = 0
-      sound.preset = ''
-    } else if (eq) {
-      sound.eq[+eq.dataset.eq] = 0
-      sound.preset = ''
-    } else return
+    if (!word) return
+    if (word.dataset.eq != null) sound.eq[+word.dataset.eq] = 0
+    else sound[word.dataset.k] = 0
     apply()
     paint()
     save()

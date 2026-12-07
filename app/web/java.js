@@ -356,7 +356,6 @@ function mouseUp(e) {
   if (fontWheel.used)
     fontWheel.used = 0 // the wheel changed the text size while held over the zoom icon: no click
   else if (!longClick) clickEvent(e)
-  else if (lastClick == 1 && e.target.id == 'myThumbs') clickEvent(e) // its long click waits for the release
   if (window.navHold) {
     window.navHold()
     window.navHold = null
@@ -574,8 +573,8 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
-    if (longClick && e.type == 'mousedown') return // still held: the wheel may be changing the text size (mouseUp)
-    longClick ? ((thumbSheet ^= 1), viewClick()) : ((sheets ^= 1), setThumbSize(), sheetPosters())
+    if (longClick) return // hold+wheel for text size only; a short click cycles the view
+    cycleView()
     return
   }
   if (['myChatterbox', 'myQwen', 'myKitten', 'myElevenLabs'].includes(id)) {
@@ -652,9 +651,9 @@ async function clickEvent(e) {
       return
     }
     if (!playing && !myNav.style.display) {
-      viewClick()
+      cycleView()
       return
-    } // list/thumb view
+    } // list -> thumbs -> sheets -> list
     if (longClick) {
       index--
     } else index++ // next media
@@ -2742,6 +2741,18 @@ function refreshDownloads() {
   if (folder != 'Downloads' || selected || playing || editing || incaBusy) return
   inca('Reload', 2, 0, 'back')
 } // Node checks the path, keeps the page's layout (keepOrder) and only reloads if the list changed
+
+function cycleView() {
+  // list -> thumbs (sheets off) -> thumbs with sheets on -> list.
+  // View reloads the page, which resets the `sheets` var to 0; that is what we want:
+  // leaving list always lands on thumbs with sheets off, and leaving sheets always goes to list.
+  if (listView) viewClick()
+  else if (!sheets) {
+    sheets = 1
+    setThumbSize()
+    sheetPosters()
+  } else viewClick()
+}
 
 function viewClick() {
   // View render: the one case that keeps the selection (one-shot flag, read once by globals() on the next page)
