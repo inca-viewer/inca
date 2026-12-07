@@ -49,7 +49,7 @@
 /* sound ribbon: under #myRibbon2, same 9px gap; every entry is the On pill */
 #soundPanel.ribbon {
   position: absolute;
-  top: calc(100% + 9px + 2em + 9px);
+  top: calc(100% + 9px + 2em + 9px + 16px);
   left: 0;
   display: flex;
   flex-wrap: nowrap;
