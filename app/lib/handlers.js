@@ -280,8 +280,9 @@ const handlers = {
             const want = Buffer.byteLength(A.BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
             saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + srcInJson + ' folder=' + msg.folder + ' index=' + A.firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
             if (err) { return toast('NOT saved - ' + err); }
-            if (A.eq(ext, 'txt') || A.eq(ext, 'srt')) {
-                const srcLocal = toLocal(jsonSrcWin);
+            const srtFile = A.eq(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media);		// a video's captions live in data\srt\<media>.srt
+            if (A.eq(ext, 'txt') || fs.existsSync(srtFile)) {
+                const srcLocal = A.eq(ext, 'txt') ? toLocal(jsonSrcWin) : srtFile;
                 if (A.eq(ext, 'txt')) {
                     const texts = textsFromJson(json, parsed);
                     if (texts.length || fs.existsSync(srcLocal)) {
