@@ -63,11 +63,11 @@ function shortName(p) {
     return splitWinPath(String(p || '').split('|')[0]).nameNoExt || String(p || '');
 }
 
-function ahkTrim(s) {
+function trimSpace(s) {
     return String(s).replace(/^[\s]+|[\s]+$/g, '');
 }
 
-function ahkRound(n, digits) {
+function roundTo(n, digits) {
     n = Number(n);
     if (!Number.isFinite(n)) n = 0;
     const f = 10 ** digits;
@@ -193,7 +193,7 @@ async function index(src, force, doThumb, job) {
         const stream = med === 'video' ? 'v:0' : 'a:0';
         const r = await probeMeta(source, stream);
         if (r.code) return;
-        dur = ahkRound(parseDuration(r.stdout), 2);
+        dur = roundTo(parseDuration(r.stdout), 2);
         deleteFile(durFile);
         appendText(durFile, String(dur));
     } else {
@@ -310,7 +310,7 @@ async function transcode(id, src, start, end, job) {
 
     const exten = id === 'myMp3' ? 'mp3' : 'mp4';
     let neu = P.downloads('temp_' + filen + ' ' + suffix + '.' + exten);
-    neu = ahkTrim(neu);
+    neu = trimSpace(neu);
     mkdirp(P.downloads());
 
     if (id === 'myMp3') {
@@ -501,7 +501,7 @@ async function transcode(id, src, start, end, job) {
         await recycle(toLocal(src));
     }
     let orig = P.downloads(filen + ' ' + suffix);
-    orig = ahkTrim(orig) + '.' + exten;
+    orig = trimSpace(orig) + '.' + exten;
     try {
         ensureDir(orig);
         fs.renameSync(toLocal(neu), toLocal(orig));
@@ -783,7 +783,7 @@ function readFileList(folder) {
             continue;
         }
         const parts = line.split('/');
-        fileList.push((parts[1] || '') + '|' + ahkRound(parts[3], 1));
+        fileList.push((parts[1] || '') + '|' + roundTo(parts[3], 1));
     }
     return fileList;
 }
@@ -797,8 +797,8 @@ function selectedIds(select) {
 // Ffmpeg sub-jobs
 async function ffmpegJob(msg, job) {
     const parts = String(msg.value || '').split('|');
-    const tim = ahkRound(msg.address, 2);
-    const cue = ahkRound(parts[0], 2);
+    const tim = roundTo(msg.address, 2);
+    const cue = roundTo(parts[0], 2);
     const el_id = parts[1] || '';
     const skinny = parts[2] || '';
     const playing = parts[3] || '';
