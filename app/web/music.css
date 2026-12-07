@@ -1,7 +1,6 @@
-/* Music view (music.js): the track list and the sound panel. Loaded only on music pages. */
+/* Music view (music.js): the track list and the sound ribbon. Loaded only on music pages. */
 
-body.music-page {--snd-h: 6.2em; --bar-h: calc(50mm + var(--snd-h))}		/* the sound panel sits on top of the bottom bar */
-body.music-page:has(#soundPanel.eq-open) {--snd-h: 10.4em}
+body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top, so the 10px fade (#z2) sits just above it */
 .music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {display: none !important}
 
 .music-row {
@@ -35,42 +34,55 @@ body.music-page:has(#soundPanel.eq-open) {--snd-h: 10.4em}
 .music-row.playing .mr-title {font-weight: bold}
 .music-row.paused {color: #ffc0cbaa}
 
-/* live bars at the end of the playing row */
-.mr-eq {display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 0.95em; padding-right: 0.2em}
-.mr-eq i {width: 3px; height: 100%; background: pink; border-radius: 1px; transform-origin: bottom; transform: scaleY(0.15); transition: transform 0.06s linear}
-.music-row.paused .mr-eq i {opacity: 0.5}
+/* live visualisation at the end of the playing row (click to cycle styles) */
+.mr-eq {display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 0.95em; padding-right: 0.2em; cursor: pointer}
+.mr-eq i {width: 3px; height: 100%; background: pink; border-radius: 1px; transform-origin: bottom; transform: scaleY(0.15); pointer-events: none}
+.mr-eq[data-viz=bars] i {transition: transform 0.06s linear}
+.mr-eq[data-viz=mirror] i {transform-origin: center; transition: transform 0.06s linear}
+.mr-eq[data-viz=dots] {align-items: flex-end}
+.mr-eq[data-viz=dots] i {width: 4px; height: 4px; border-radius: 50%; transform: none; margin-bottom: 0; transition: margin-bottom 0.06s linear}
+.mr-eq[data-viz=wave] {display: block; width: 2.6em; height: 0.95em; padding-right: 0}
+.mr-eq[data-viz=wave] svg {width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none}
+.mr-eq[data-viz=wave] polyline {fill: none; stroke: pink; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round}
+.music-row.paused .mr-eq i, .music-row.paused .mr-eq polyline {opacity: 0.5}
 
-/* sound panel */
-#soundPanel {
-  position: fixed;
-  left: 50%;
-  translate: -50% 0;
-  bottom: calc(50mm + 0.4em);
-  z-index: 3000;
-  width: 46em;
-  max-width: 96vw;
+/* sound ribbon: above the icon ribbon, no background of its own, tight like the other ribbons */
+#soundPanel.ribbon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0 0 14px;
+  padding: 0.15em 0.2em 0.1em;
   box-sizing: border-box;
-  padding: 0.4em 1em 0.3em;
-  font-size: 0.8em;
+  font-size: 0.7em;
+  font-weight: bold;
+  line-height: 1.1;
   color: var(--fg);
-  background: var(--bg-b);
-  border-radius: 1em;
+  background: none;
   user-select: none}
-#soundPanel a {cursor: pointer; padding: 0 0.6em; border-radius: 1em; transition: 0.3s}
-#soundPanel a:hover {color: pink}
+#soundPanel .sp-side {display: flex; align-items: center; gap: 0.25em; min-width: 0}
+#soundPanel .sp-left {justify-content: flex-start; flex-wrap: wrap}
+#soundPanel .sp-right {justify-content: flex-end; flex-wrap: wrap}
+#soundPanel a {cursor: pointer; padding: 0 0.35em; border-radius: 1em; transition: 0.3s; flex-shrink: 0}
+#soundPanel a:hover {color: pink; transition: 0.2s}
 #soundPanel a.on {color: pink; border-bottom: 0.1px solid pink}
-.sp-top {display: flex; align-items: center; justify-content: space-between; font-weight: bold; margin-bottom: 0.3em}
-#spOn {color: pink; min-width: 2.2em; text-align: center; border: 0.1px solid #ffc0cb55}
+#spOn {color: pink; min-width: 1.8em; text-align: center; border: 0.1px solid #ffc0cb55}
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
 #soundPanel.off .sp-sliders, #soundPanel.off .sp-eq, #soundPanel.off .sp-preset {opacity: 0.4}
-#soundPanel.eq-open #spEqToggle {color: pink}
-.sp-sliders {display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.1em 1.4em}
-.sp-sliders label {display: grid; grid-template-columns: 6.5em 1fr 2em; align-items: center}
-.sp-sliders span {text-align: right; opacity: 0.7}
-.sp-eq {display: none; grid-template-columns: repeat(10, 1fr) 3em; gap: 0.5em; align-items: end; margin-top: 0.4em; text-align: center}
-#soundPanel.eq-open .sp-eq {display: grid}
-.sp-eq label {display: flex; flex-direction: column; align-items: center; font-size: 0.9em}
-#soundPanel .sp-eq input[type=range] {writing-mode: vertical-lr; direction: rtl; width: 1.1em; height: 3.2em}
-.sp-eq span {opacity: 0.7; font-size: 0.9em}
-#soundPanel input[type=range] {accent-color: pink; height: 0.9em; margin: 0; min-width: 0; opacity: 0.8}
+#soundPanel.eq-open #spEqToggle {color: pink; border-bottom: 0.1px solid pink}
+#spPlay {width: 1.6em; text-align: center; font-size: 1.05em; color: pink; padding: 0 0.2em; line-height: 1; font-variant-emoji: text; font-family: inherit}
+#soundPanel .sp-sliders {display: flex; align-items: flex-end; gap: 0.35em; min-width: 0}
+#soundPanel .sp-sliders label {display: flex; flex-direction: column; align-items: center; font-size: 0.85em; min-width: 3.4em; flex: 1 1 3.4em; max-width: 5.5em}
+#soundPanel .sp-sliders input {width: 100%; height: 0.7em}
+#soundPanel .sp-eq {display: none; align-items: flex-end; gap: 0.15em; min-width: 0; flex: 1}
+#soundPanel.eq-open .sp-sliders {display: none}
+#soundPanel.eq-open .sp-eq {display: flex}
+#soundPanel .sp-eq label {display: flex; flex-direction: column; align-items: center; font-size: 0.8em; flex: 1; min-width: 0}
+#soundPanel .sp-eq input[type=range] {writing-mode: vertical-lr; direction: rtl; width: 0.85em; height: 3.2em}
+#soundPanel .sp-eq span {opacity: 0.7; font-size: 0.85em}
+#spEqFlat {font-size: 0.85em; align-self: center}
+#soundPanel input[type=range] {accent-color: pink; margin: 0; min-width: 0; opacity: 0.8}
 #soundPanel input[type=range]:hover {opacity: 1}

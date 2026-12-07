@@ -1,4 +1,4 @@
-// Music view: a plain track list that plays inline, and a sound processor (Web Audio) under it.
+// Music view: a plain track list that plays inline, and a sound processor (Web Audio) in a ribbon above the icons.
 // Loaded only on music pages (render.js isMusicPage: a playlist or folder in <inca>\music\, not a search).
 // java.js still runs the ribbons, the panel, lazy loading and the right-click menu. Left and middle clicks on a
 // track row stop here and never reach java.js, so its player, mask and editor stay out of the way.
@@ -40,7 +40,8 @@ const music = (() => {
     if (row) clearRow(row)
     row = r
     row.classList.add('playing')
-    row.querySelector('.mr-eq').innerHTML = '<i></i>'.repeat(6)
+    buildViz(row)
+    paintPlay()
     const start = Number(params(r)[1]) || 0 // the m3u start-time (#EXTVLCOPT:start-time) or the fav start
     audio.src = r.dataset.src
     audio.addEventListener(
@@ -88,6 +89,7 @@ const music = (() => {
     }
     if (row) clearRow(row)
     row = null
+    paintPlay()
   }
 
   function playPrevious() {
@@ -117,14 +119,50 @@ const music = (() => {
     row?.classList.remove('paused')
     if (ctx?.state == 'suspended') ctx.resume()
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+    paintPlay()
     animate()
   })
   audio.addEventListener('pause', () => {
     row?.classList.add('paused')
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+    paintPlay()
   })
 
-  // ---------- the row: played part as a background fill, live bars at the end ----------
+  // ---------- the row: played part as a background fill, live animation at the end ----------
+
+  const VIZ = ['bars', 'mirror', 'dots', 'wave']
+  let viz = 'bars'
+  try {
+    if (VIZ.includes(localStorage.getItem('incaViz'))) viz = localStorage.getItem('incaViz')
+  } catch (e) {}
+
+  function bandLevel(data, k, n) {
+    // log spaced bands from ~60 Hz to ~12 kHz
+    const hz = ctx.sampleRate / 2 / data.length
+    const lo = Math.floor((60 * Math.pow(200, k / n)) / hz),
+      hi = Math.max(lo + 1, Math.floor((60 * Math.pow(200, (k + 1) / n)) / hz))
+    let sum = 0
+    for (let i = lo; i < hi && i < data.length; i++) sum += data[i]
+    return Math.max(0, Math.min(1, sum / (hi - lo) / 255))
+  }
+
+  function buildViz(r) {
+    const el = r.querySelector('.mr-eq')
+    el.dataset.viz = viz
+    el.title = 'Click for another style'
+    if (viz == 'wave')
+      el.innerHTML = '<svg viewBox="0 0 32 12" preserveAspectRatio="none"><polyline points="0,10 32,10" /></svg>'
+    else el.innerHTML = '<i></i>'.repeat(viz == 'dots' ? 8 : 6)
+  }
+
+  function cycleViz(r) {
+    viz = VIZ[(VIZ.indexOf(viz) + 1) % VIZ.length]
+    try {
+      localStorage.setItem('incaViz', viz)
+    } catch (e) {}
+    buildViz(r)
+    if (!audio.paused) animate()
+  }
 
   function animate() {
     cancelAnimationFrame(raf)
@@ -132,23 +170,29 @@ const music = (() => {
     const frame = () => {
       if (!row) return
       if (audio.duration) row.style.setProperty('--pos', audio.currentTime / audio.duration)
-      const bars = row.querySelectorAll('.mr-eq i')
-      if (audio.paused) {
-        bars.forEach(b => (b.style.transform = 'scaleY(0.15)'))
-        return // stops the loop; play starts it again
-      }
-      if (fx) {
-        fx.analyser.getByteFrequencyData(data)
-        // log spaced bands from ~60 Hz to ~12 kHz
-        const hz = ctx.sampleRate / 2 / data.length
+      const el = row.querySelector('.mr-eq')
+      const paused = audio.paused
+      if (fx && !paused) fx.analyser.getByteFrequencyData(data)
+      if (viz == 'wave') {
+        const line = el.querySelector('polyline')
+        if (line) {
+          const n = 16,
+            pts = []
+          for (let k = 0; k < n; k++) {
+            const lv = paused || !fx ? 0.08 : Math.max(0.08, bandLevel(data, k, n))
+            pts.push(((k * 32) / (n - 1)).toFixed(1) + ',' + (11.2 - lv * 10).toFixed(1))
+          }
+          line.setAttribute('points', pts.join(' '))
+        }
+      } else {
+        const bars = el.querySelectorAll('i')
         bars.forEach((b, k) => {
-          const lo = Math.floor((60 * Math.pow(200, k / bars.length)) / hz),
-            hi = Math.max(lo + 1, Math.floor((60 * Math.pow(200, (k + 1) / bars.length)) / hz))
-          let sum = 0
-          for (let i = lo; i < hi; i++) sum += data[i]
-          b.style.transform = 'scaleY(' + Math.max(0.15, sum / (hi - lo) / 255).toFixed(2) + ')'
+          const lv = paused || !fx ? 0.15 : Math.max(0.15, bandLevel(data, k, bars.length))
+          if (viz == 'dots') b.style.marginBottom = ((lv - 0.15) * 0.8).toFixed(2) + 'em'
+          else b.style.transform = 'scaleY(' + lv.toFixed(2) + ')'
         })
       }
+      if (paused) return // stops the loop; play starts it again
       raf = requestAnimationFrame(frame)
     }
     frame()
@@ -162,7 +206,8 @@ const music = (() => {
     e.stopPropagation() // java.js never sees it
     e.preventDefault() // no middle-click autoscroll, no text selection
     if (r != row) return play(r)
-    if (e.button == 1 || e.target.closest('.mr-eq')) return toggle() // middle click or the bars: pause / resume
+    if (e.button == 1) return toggle() // middle click the playing row: pause / resume
+    if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
     const box = r.getBoundingClientRect() // left click on the playing row: seek to that point
     if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
     if (audio.paused) audio.play().catch(() => {})
@@ -250,12 +295,11 @@ const music = (() => {
     sparkle: 'Sparkle',
     ambience: 'Ambience',
     width: 'Width',
-    boost: 'Dynamic boost',
+    boost: 'Dynamic',
     bass: 'Bass'
   }
   const flat = () => EQ_HZ.map(() => 0)
   const PRESETS = {
-    Off: { clarity: 0, sparkle: 0, ambience: 0, width: 0, boost: 0, bass: 0, eq: flat() },
     Default: { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() },
     Voice: {
       clarity: 65,
@@ -286,12 +330,15 @@ const music = (() => {
     },
     'Late night': { clarity: 45, sparkle: 15, ambience: 5, width: 10, boost: 90, bass: 10, eq: flat() }
   }
-  const PRESET_LABEL = { Voice: 'Voice / podcast', Bass: 'Bass boost' }
+  const PRESET_LABEL = { Voice: 'Voice', Bass: 'Bass' }
 
   let sound = { on: true, preset: 'Default', eqOpen: false, ...structuredClone(PRESETS.Default) }
   try {
     const saved = JSON.parse(localStorage.getItem('incaSound') || 'null')
-    if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) sound = { ...sound, ...saved }
+    if (saved && Array.isArray(saved.eq) && saved.eq.length == EQ_HZ.length) {
+      sound = { ...sound, ...saved }
+      if (sound.preset == 'Off' || !PRESETS[sound.preset]) sound.preset = sound.preset == 'Default' ? 'Default' : ''
+    }
   } catch (e) {}
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
 
@@ -401,18 +448,26 @@ const music = (() => {
     set(fx.makeup.gain, Math.pow(10, (b * 9) / 20))
   }
 
-  // ---------- the panel ----------
+  // ---------- the sound ribbon (above the icon ribbon) ----------
 
   const panel = document.createElement('div')
   panel.id = 'soundPanel'
+  panel.className = 'ribbon'
   panel.innerHTML =
-    "<div class='sp-top'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
+    "<div class='sp-side sp-left'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
     Object.keys(PRESETS)
       .map(p => "<a class='sp-preset' data-preset='" + p + "'>" + (PRESET_LABEL[p] || p) + '</a>')
       .join('') +
-    "<a id='spEqToggle'>EQ</a></div><div class='sp-sliders'>" +
+    "</div><a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-sliders'>" +
     SLIDERS.map(
-      k => '<label>' + LABELS[k] + "<input type='range' min='0' max='100' data-k='" + k + "'><span></span></label>"
+      k =>
+        '<label title="' +
+        LABELS[k] +
+        '">' +
+        LABELS[k] +
+        "<input type='range' min='0' max='100' data-k='" +
+        k +
+        "'></label>"
     ).join('') +
     "</div><div class='sp-eq'>" +
     EQ_HZ.map(
@@ -423,8 +478,20 @@ const music = (() => {
         (f < 1000 ? f : f / 1000 + 'k') +
         '</label>'
     ).join('') +
-    "<a id='spEqFlat'>flat</a></div>"
-  document.body.append(panel)
+    "<a id='spEqFlat'>flat</a></div><a id='spEqToggle'>EQ</a></div>"
+  myPanel.append(panel) // last child of a column-reverse flex: visually above the icon ribbon
+
+  function fitBar() {
+    // --bar-h is the ribbon's top, so the 10px fade (#z2) sits just above it, as on a normal page
+    const top = panel.getBoundingClientRect().top
+    document.body.style.setProperty('--bar-h', Math.max(0, innerHeight - top) + 'px')
+  }
+  new ResizeObserver(fitBar).observe(panel)
+
+  function paintPlay() {
+    spPlay.textContent = row && !audio.paused ? '\u25AE\u25AE' : '\u25B6\uFE0E'
+    spPlay.title = row && !audio.paused ? 'Pause' : 'Play'
+  }
 
   function paint() {
     panel.classList.toggle('off', !sound.on)
@@ -433,13 +500,14 @@ const music = (() => {
     panel.querySelectorAll('.sp-preset').forEach(a => a.classList.toggle('on', a.dataset.preset == sound.preset))
     panel.querySelectorAll('[data-k]').forEach(s => {
       s.value = sound[s.dataset.k]
-      s.nextElementSibling.textContent = sound[s.dataset.k]
+      s.parentElement.title = LABELS[s.dataset.k] + ' ' + sound[s.dataset.k]
     })
     panel.querySelectorAll('[data-eq]').forEach(s => {
       s.value = sound.eq[s.dataset.eq]
       const x = +sound.eq[s.dataset.eq]
-      s.previousElementSibling.textContent = x > 0 ? '+' + x : x
+      s.previousElementSibling.textContent = x > 0 ? '+' + x : x || ''
     })
+    paintPlay()
   }
 
   panel.addEventListener('mousedown', e => e.stopPropagation()) // java.js: no long-click, no gestures in here
@@ -447,6 +515,7 @@ const music = (() => {
   panel.addEventListener('click', e => {
     const a = e.target.closest('a')
     if (!a) return
+    if (a.id == 'spPlay') return toggle()
     if (a.id == 'spOn') {
       sound.on = !sound.on
       if (fx) route()
@@ -455,7 +524,9 @@ const music = (() => {
       sound.eq = flat()
       sound.preset = ''
     } else if (a.dataset.preset) {
+      sound.on = true
       Object.assign(sound, structuredClone(PRESETS[a.dataset.preset]), { preset: a.dataset.preset })
+      if (fx) route()
     }
     apply()
     paint()
@@ -465,11 +536,27 @@ const music = (() => {
     const s = e.target
     if (s.dataset.k) sound[s.dataset.k] = +s.value
     else if (s.dataset.eq) sound.eq[s.dataset.eq] = +s.value
+    else return
     sound.preset = ''
     apply()
     paint()
     save()
   })
+  panel.addEventListener(
+    'wheel',
+    e => {
+      const s = e.target.closest('input[type=range]')
+      if (!s) return
+      e.preventDefault()
+      e.stopPropagation() // WheelDir, same sense as the other wheels; one step per notch
+      const up = wheelDir * e.deltaY > 0
+      const step = s.dataset.eq != null ? 1 : 5
+      const v = +s.value + (up ? step : -step)
+      s.value = Math.max(+s.min, Math.min(+s.max, v))
+      s.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    { passive: false }
+  )
   panel.addEventListener('dblclick', e => {
     // double click a slider: back to 0
     const s = e.target.closest('input[type=range]')
@@ -478,6 +565,7 @@ const music = (() => {
     s.dispatchEvent(new Event('input', { bubbles: true }))
   })
   paint()
+  fitBar()
 
   return {
     audio,
