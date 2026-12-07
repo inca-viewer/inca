@@ -179,7 +179,6 @@ const music = (() => {
   function buildViz(r) {
     const el = r.querySelector('.mr-eq')
     el.dataset.viz = viz
-    el.title = 'Click for another style'
     if (viz == 'wave')
       el.innerHTML = '<svg viewBox="0 0 32 12" preserveAspectRatio="none"><polyline points="0,10 32,10" /></svg>'
     else el.innerHTML = '<i></i>'.repeat(viz == 'dots' ? 8 : 6)
@@ -509,34 +508,25 @@ const music = (() => {
     set(fx.makeup.gain, Math.pow(10, (b * 9) / 20))
   }
 
-  // ---------- the sound ribbon (above the icon ribbon) ----------
+  // ---------- the sound ribbon (under the sort ribbon, same 9px gap) ----------
 
   const panel = document.createElement('div')
   panel.id = 'soundPanel'
   panel.className = 'ribbon'
   panel.innerHTML =
-    "<div class='sp-side sp-left'><a id='spOn' title='On / off (true bypass) to compare'></a>" +
-    "<a id='spCustom' title='Custom: click to recall, long click to save'>Custom</a>" +
-    "<a id='spDefault' title='Default: reset all sound controls to zero'>Default</a></div>" +
-    "<a id='spPlay' title='Play / pause'></a><div class='sp-side sp-right'><div class='sp-words'>" +
+    "<a id='spOn'></a>" +
+    "<a id='spCustom'>Custom</a>" +
+    "<a id='spDefault'>Default</a>" +
+    "<a id='spPlay'></a>" +
     SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
-    EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('') +
-    '</div></div>'
-  myPanel.append(panel) // last child of a column-reverse flex: visually above the icon ribbon
-
-  function fitBar() {
-    // --bar-h is the ribbon's top, so the 20px fade (#z2) sits just above it, as on a normal page
-    const top = panel.getBoundingClientRect().top
-    document.body.style.setProperty('--bar-h', Math.max(0, innerHeight - top) + 'px')
-  }
-  new ResizeObserver(fitBar).observe(panel)
+    EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('')
+  myPanel.append(panel) // last child of myPanel, position:absolute under #myRibbon2 (not in the flex flow)
 
   function paintPlay() {
     const el = isList ? audio : typeof myPlayer !== 'undefined' ? myPlayer : null
     const on = !!(el && !el.paused && (isList ? row : typeof playing !== 'undefined' && playing))
     spPlay.classList.toggle('is-playing', on)
     spPlay.textContent = ''
-    spPlay.title = on ? 'Pause' : 'Play'
   }
 
   function paint() {
@@ -546,17 +536,14 @@ const music = (() => {
     panel.querySelectorAll('.sp-word[data-k]').forEach(el => {
       const n = Math.max(0, Math.min(100, +sound[el.dataset.k] || 0))
       el.style.setProperty('--lvl', n)
-      el.title = LABELS[el.dataset.k] + ' ' + n
     })
     panel.querySelectorAll('.sp-word[data-eq]').forEach(el => {
       const x = Math.max(-12, Math.min(12, +sound.eq[el.dataset.eq] || 0))
       const amt = (Math.abs(x) / 12) * 100
       el.style.setProperty('--cut', x < 0 ? amt : 0)
       el.style.setProperty('--boost', x > 0 ? amt : 0)
-      el.title = el.textContent + ' ' + (x > 0 ? '+' + x : x) + ' dB'
     })
     paintPlay()
-    fitBar()
   }
 
   let customHold = 0,
@@ -659,7 +646,6 @@ const music = (() => {
     save()
   })
   paint()
-  fitBar()
 
   // thumbs: shape myPlayer; reuse our source if pitch.js later calls setupContext
   if (!isList) {

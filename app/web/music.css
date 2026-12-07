@@ -1,11 +1,7 @@
 /* Music view (music.js): the track list (list view) and the sound ribbon (list and thumbs). Loaded on music pages. */
 
-body.music-page {--bar-h: 50mm}		/* JS sets --bar-h to the sound ribbon top */
+/* list uses the same myContent/myView placement as every other page (no extra offsets, gap or fade). */
 .music-page #myPic, .music-page #myPlayerWrap, .music-page #mySeek, .music-page #editor, .music-page #myMask {display: none !important}
-.music-page .mycontent {top: 0; bottom: calc(var(--bar-h) + 20px); height: auto}	/* list ends 20px above the ribbon, also when EQ is open */
-.music-page .myview {padding-bottom: 0}
-.music-page #z2 {height: 20px}		/* the bottom fade fills that 20px gap, as on a normal page */
-body.music-thumbs {--bar-h: 50mm}	/* JS sets --bar-h to the sound ribbon top, so the fade sits above it */
 
 .music-row {
   position: relative;
@@ -50,19 +46,22 @@ body.music-thumbs {--bar-h: 50mm}	/* JS sets --bar-h to the sound ribbon top, so
 .mr-eq[data-viz=wave] polyline {fill: none; stroke: pink; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round}
 .music-row.paused .mr-eq i, .music-row.paused .mr-eq polyline {opacity: 0.5}
 
-/* sound ribbon: above the icon ribbon, no background of its own, tight like the other ribbons */
+/* sound ribbon: under #myRibbon2, same 9px gap; every entry is the On pill */
 #soundPanel.ribbon {
+  position: absolute;
+  top: calc(100% + 9px + 2em + 9px);
+  left: 0;
   display: flex;
   flex-wrap: nowrap;
   white-space: nowrap;
   justify-content: center;
   align-items: center;
-  gap: 0.45em;
+  gap: 0.35em;
   width: 100%;
   min-width: 0;
   max-width: none;
-  margin: 0 0 14px;
-  padding: 0.15em 0.2em 0.1em;
+  margin: 0;
+  padding: 0.1em 0;
   box-sizing: border-box;
   font-size: 0.7em;
   font-weight: bold;
@@ -71,34 +70,41 @@ body.music-thumbs {--bar-h: 50mm}	/* JS sets --bar-h to the sound ribbon top, so
   background: none;
   user-select: none;
   overflow: hidden}
-#soundPanel .sp-side {display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 0.25em; flex: 0 0 auto}
-#soundPanel .sp-left {justify-content: flex-end}
-#soundPanel .sp-right {justify-content: flex-start}
-#soundPanel a {cursor: pointer; padding: 0 0.35em; border-radius: 1em; transition: 0.3s; flex-shrink: 0}
+#soundPanel a {
+  cursor: pointer;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 1.8em;
+  padding: 0.15em 0.45em;
+  border-radius: 1em;
+  text-align: center;
+  color: pink;
+  border: 0.1px solid #ffc0cb55;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: 0.3s;
+  flex-shrink: 0}
 #soundPanel a:hover {color: pink; transition: 0.2s}
-#soundPanel a.on {color: pink; border-bottom: 0.1px solid pink}
-#spOn {color: pink; min-width: 1.8em; text-align: center; border: 0.1px solid #ffc0cb55}
+#soundPanel a.on {color: pink}
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
-#soundPanel.off .sp-words {opacity: 0.4}
+#soundPanel.off .sp-word {opacity: 0.4}
 #spCustom.flash {animation: spFlash 0.45s ease}
 @keyframes spFlash {0%, 100% {background: transparent} 35% {background: #ffc0cb66; color: pink}}
-#spPlay {width: 1.8em; height: 1.5em; display: inline-flex; align-items: center; justify-content: center; color: pink; padding: 0; position: relative}
+#spPlay {width: 1.8em; height: 1.5em; padding: 0}
 #spPlay::before, #spPlay::after {content: ''; box-sizing: border-box}
 #spPlay:not(.is-playing)::before {width: 0; height: 0; border-style: solid; border-width: 0.48em 0 0.48em 0.825em; border-color: transparent transparent transparent currentColor; margin-left: 0.12em}
 #spPlay.is-playing::before, #spPlay.is-playing::after {width: 0.27em; height: 0.96em; background: currentColor; border-radius: 0.03em; margin: 0 0.105em}
-#soundPanel .sp-words {display: flex; align-items: center; gap: 0.15em; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-start}
 #soundPanel .sp-word {
-  position: relative;
-  padding: 0.15em 0.4em;
-  border-radius: 1em;
+  color: var(--fg);
   cursor: default;
-  flex-shrink: 0;
   background: linear-gradient(to right, #ffc0cb14 calc(var(--lvl, 0) * 1%), #ffc0cb05 calc(var(--lvl, 0) * 1%))}
 #soundPanel .sp-word:hover {color: pink; transition: 0.2s}
 #soundPanel .sp-eqw {
   font-size: 0.85em;
-  padding: 0.15em 0.28em;
-  /* bipolar fill: empty at 0 dB, grows left for cut and right for boost */
+  /* bipolar fill: empty at 0 dB, grows left for cut and right for boost, inside the pill */
   background: linear-gradient(to right,
     transparent calc(50% - var(--cut, 0) * 0.5%),
     #ffc0cb22 calc(50% - var(--cut, 0) * 0.5%),
@@ -114,4 +120,3 @@ body.music-thumbs {--bar-h: 50mm}	/* JS sets --bar-h to the sound ribbon top, so
   margin-left: -0.5px;
   background: #ffc0cb44;
   pointer-events: none}
-#soundPanel .sp-word[data-k] + .sp-eqw {margin-left: 0.35em} /* a little gap after Bass */
