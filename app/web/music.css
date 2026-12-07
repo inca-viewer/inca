@@ -180,7 +180,7 @@
   white-space: nowrap;
   justify-content: safe center;
   align-items: center;
-  gap: 0.15em;
+  gap: 0.2em;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -204,7 +204,7 @@
   justify-content: center;
   width: auto;
   min-width: 1.8em;
-  padding: 0.15em 0.2em;
+  padding: 0.15em 0.325em;
   border-radius: 1em;
   text-align: center;
   color: var(--fg);
