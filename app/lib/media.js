@@ -4,8 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, replaceAllCI, DATA, TOOLS, LOGS } = require('./paths');
-const A = require('./ahk');
+const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, replaceAllCI, DATA, TOOLS, LOGS, splitWinPath } = require('./paths');
+const { includesCI } = require('./text');
+const { appendText, deleteFile, readText } = require('./textfile');
+const { getMedia, mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const { recycle } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
@@ -36,7 +38,7 @@ function stepMsg(job, verb, name) {			// a step inside a job: keep the "3 of 10 
 }
 
 function shortName(p) {
-    return require('./ahk').splitPath(String(p || '').split('|')[0]).nameNoExt || String(p || '');
+    return splitWinPath(String(p || '').split('|')[0]).nameNoExt || String(p || '');
 }
 
 
@@ -109,14 +111,14 @@ async function index(src, force, doThumb, job) {
     if (force === undefined) force = 0;
     if (doThumb === undefined) doThumb = 1;
     let source = src, seek;
-    if (A.inStr(String(src), '|')) {
+    if (includesCI(String(src), '|')) {
         const sp = String(src).split('|');
         source = sp[0];
         seek = sp[1];
     }
-    const parts = A.splitPath(source);
+    const parts = splitWinPath(source);
     const filen = parts.nameNoExt;
-    const med = A.decodeExt(parts.ext);
+    const med = mediaType(parts.ext);
     if (med !== 'video' && med !== 'audio') return;
     if (med === 'video' && sizeK(source) < 100) return;
 
@@ -128,10 +130,10 @@ async function index(src, force, doThumb, job) {
         const r = await probeMeta(source, stream);
         if (r.code) return;
         dur = ahkRound(parseDuration(r.stdout), 2);
-        A.fileDelete(durFile);
-        A.fileAppend(durFile, String(dur));
+        deleteFile(durFile);
+        appendText(durFile, String(dur));
     } else {
-        dur = Number(String(A.fileRead(durFile)).trim()) || 0;
+        dur = Number(String(readText(durFile)).trim()) || 0;
     }
 
     if (med === 'audio') return;
@@ -143,12 +145,12 @@ async function index(src, force, doThumb, job) {
     if (dur < 200) t = 0;   // poster at start for videos under ~3.3 min
 
     mkdirp(path.join(DATA, 'posters'));
-    const poster = A.inStr(String(src), '|')
+    const poster = includesCI(String(src), '|')
         ? path.join(DATA, 'posters', filen + ' ' + seek + '.jpg')
         : path.join(DATA, 'posters', filen + '.jpg');
     if (!exists(poster) || force) {
         stepMsg(job, 'making poster', filen);
-        if (A.inStr(String(src), '|'))
+        if (includesCI(String(src), '|'))
             await ffmpeg.run(['-ss', String(seek), '-i', toLocal(source), '-y', '-vf', 'scale=1280:1280/dar', '-vframes', '1', toLocal(poster)]);
         else
             await ffmpeg.run(['-ss', String(t), '-i', toLocal(source), '-y', '-vf', 'scale=480:480/dar', '-vframes', '1', toLocal(poster)]);
@@ -190,7 +192,7 @@ async function transcode(id, src, start, end, job) {
     if (start) suffix = '@' + start;
     else if (end) suffix = '@' + end;
 
-    const sp = A.splitPath(src);
+    const sp = splitWinPath(src);
     const type = sp.ext, filen = sp.nameNoExt;
     const st = fileTime(src);
     if (!st) return;
@@ -206,11 +208,11 @@ async function transcode(id, src, start, end, job) {
         const r = await ffmpeg.run([...ss, '-i', toLocal(src), '-y', 'file:' + toLocal(neu)]);
         if (r.code) return;
     } else {
-        if (A.decodeExt(type) !== 'video') return;
+        if (mediaType(type) !== 'video') return;
         const pr = await probeMeta(src, 'v:0');
         if (pr.code) return;
         const meta = pr.stdout || '';
-        if (!start && !end && A.inStr(meta, 'Inca')) return;	// already transcoded (!join is always true)
+        if (!start && !end && includesCI(meta, 'Inca')) return;	// already transcoded (!join is always true)
 
         let Width = 0, Height = 0, FrameRate = 25, Bitrate = 0;
         let m = meta.match(/"width":\s*(\d+)/);
@@ -321,7 +323,7 @@ async function join(folder, select, job) {
     for (const id of ids) {
         i++;
         if (!id) continue;
-        const m = A.getMedia(folder, id);
+        const m = getMedia(folder, id);
         if (!m) continue;
         setProgress(job, ofMsg(i, total, 'joining - ' + m.media));
         last = m;
@@ -336,7 +338,7 @@ async function join(folder, select, job) {
     if (!last) return { toast: 'failed' };
     const listFile = path.join(DATA, 'temp', 'temp.txt');
     mkdirp(path.dirname(listFile));
-    A.fileDelete(listFile);
+    deleteFile(listFile);
     fs.writeFileSync(listFile, str, { encoding: 'utf8' });		// UTF-8-RAW: no BOM
     const outJoin = path.join(toLocal(last.mediaPath) || last.mediaPath, last.media + ' -join.' + last.ext);
     mkdirp(path.dirname(outJoin));
@@ -348,8 +350,8 @@ async function join(folder, select, job) {
         const neu = await transcode('myMp4', inp, 0, 0, job);
         if (neu) await index(neu, 1, 1, job);
     }
-    for (const f of copied) A.fileDelete(f);
-    A.fileDelete(listFile);
+    for (const f of copied) deleteFile(f);
+    deleteFile(listFile);
     return { toast };
 }
 
@@ -360,13 +362,13 @@ async function loudNormSelected(folder, selected, job) {
     let i = 0;
     for (const id of ids) {
         i++;
-        const m = A.getMedia(folder, id);
+        const m = getMedia(folder, id);
         if (!m || (m.type !== 'video' && m.type !== 'audio')) continue;
         setProgress(job, ofMsg(i, ids.length, 'fixing volume - ' + m.media));
         const ex = (m.type === 'video') ? 'mp4' : 'mp3';
         const tmp = path.join(DATA, 'temp', 'temp.' + ex);
         mkdirp(path.dirname(tmp));
-        A.fileDelete(tmp);
+        deleteFile(tmp);
         let args;
         if (m.type === 'video') {
             args = ['-y', '-i', 'file:' + toLocal(m.src), '-af', 'loudnorm=I=-23:TP=-3:LRA=7:linear=true',
@@ -387,7 +389,7 @@ async function loudNormSelected(folder, selected, job) {
             try { fs.renameSync(tmp, dest); } catch (e) { try { fs.copyFileSync(tmp, dest); fs.unlinkSync(tmp); } catch (e2) {} }
             if (st) setFileTimes(dest, st.mtime, st.mtime);
             any = true;
-        } else A.fileDelete(tmp);
+        } else deleteFile(tmp);
     }
     return { toast: any ? 'normalised' : '' };
 }
@@ -432,7 +434,7 @@ async function parakeetSrt(source, med) {
         catch (e) { throw srtFail(med, 'ffmpeg did not start', e && e.message); }
         let size = 0; try { size = fs.statSync(wav).size; } catch (e) {}
         if (!size) throw srtFail(med, 'no audio in ' + med, 'ffmpeg exit ' + (r && r.code) + ' ' + String((r && r.err) || '').trim().split(/\r?\n/).slice(-2).join(' / '));
-        A.fileDelete(srt);
+        deleteFile(srt);
         const c = srtCommand(wav, srt, log, process.platform === 'win32');
         if (!fs.existsSync(c.py)) throw srtFail(med, 'AI tools not found (app\\tools\\ai)', c.py);
         let res;
@@ -442,12 +444,12 @@ async function parakeetSrt(source, med) {
         if (!outSize) throw srtFail(med, 'no captions were created (see data\\temp\\parakeet.log)',
             'exit ' + (res && res.code) + ' ' + tail(log, 4) + ' ' + String((res && (res.err || res.stdout)) || '').trim().split(/\r?\n/).slice(-3).join(' / '));
     } finally {
-        A.fileDelete(wav);
+        deleteFile(wav);
     }
 }
 
 function readFileList(folder) {
-    const text = A.fileRead(P.list(folder));
+    const text = readText(P.list(folder));
     const fileList = [];
     for (const line of text.split(/\r?\n/)) {
         if (line === '') { fileList.push(''); continue; }
@@ -487,7 +489,7 @@ async function ffmpegJob(msg, job) {
     const select = msg.selected || '';
     setProgress(job, verbFor(el_id, '', cue) + ' ...');
 
-    if (A.inStr(el_id, 'Join')) {
+    if (includesCI(el_id, 'Join')) {
         const r = await join(msg.folder, select, job);
         if (r && r.toast) toast = r.toast;
     } else if (el_id === 'myIndex' && !select) {
@@ -525,20 +527,20 @@ async function ffmpegJob(msg, job) {
             i++;
             const entry = fileList[Number(id) - 1] || '';
             let source = entry.split('|')[0];
-            const sp = A.splitPath(source);
+            const sp = splitWinPath(source);
             if (sp.ext === 'txt') {
                 source = auxSrc;
                 // tim override: AHK sets tim := auxStart but sta/end already computed from address
             }
             const playlist = (parseTabSettings(msg.folder) || {}).playlist;
-            if (playlist && A.inStr(el_id, 'myIndex')) source = entry;
-            const med = A.splitPath(source).nameNoExt;
+            if (playlist && includesCI(el_id, 'myIndex')) source = entry;
+            const med = splitWinPath(source).nameNoExt;
             setProgress(job, ofMsg(i, ids.length, verbFor(el_id, sp.ext, cue) + ' - ' + med));
             const output = P.downloads(med + ' @' + (sp.ext === 'txt' ? auxStart : tim) + '.jpg');
-            if (A.inStr(el_id, 'mySrt')) {
+            if (includesCI(el_id, 'mySrt')) {
                 await parakeetSrt(source, med);
-            } else if (A.inStr(el_id, 'myJpg')) {
-                const typ = A.decodeExt(A.splitPath(source).ext);
+            } else if (includesCI(el_id, 'myJpg')) {
+                const typ = mediaType(splitWinPath(source).ext);
                 const vf = 'scale=iw*' + skinny + ':ih';
                 mkdirp(P.downloads());
                 if (typ === 'image' && exists(source))
@@ -547,14 +549,14 @@ async function ffmpegJob(msg, job) {
                     await ffmpeg.run(['-ss', String(sp.ext === 'txt' ? auxStart : tim), '-i', toLocal(source), '-vf', vf, '-y', toLocal(output)]);
                 PL.append(P.history, { path: asWin(output) });
             }
-            if (A.inStr(el_id, 'myIndex')) await index(source, 1, 1, job);
-            if (A.inStr(el_id, 'myMp3') || A.inStr(el_id, 'myMp4')) {
+            if (includesCI(el_id, 'myIndex')) await index(source, 1, 1, job);
+            if (includesCI(el_id, 'myMp3') || includesCI(el_id, 'myMp4')) {
                 const neu = await transcode(el_id, source, sta, end, job);
                 if (neu) await index(neu, 1, 1, job);
             }
         }
     }
-    if (!cue && A.inStr(el_id, 'myMp4')) toast = 'original sent to recycle bin';
+    if (!cue && includesCI(el_id, 'myMp4')) toast = 'original sent to recycle bin';
     return { toast };
 }
 

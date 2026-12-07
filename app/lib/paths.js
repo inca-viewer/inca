@@ -146,6 +146,15 @@ function parseTabSettings(folder) {
 }
 
 
+// Split a backslash path into folder, file name, extension (no dot) and name without extension.
+// Only backslash separates, and ".bashrc" has extension "bashrc"; path.win32.parse differs on both, so it is not used here.
+function splitWinPath(p) {
+    const i = p.lastIndexOf('\\');
+    const name = p.slice(i + 1), dir = i >= 0 ? p.slice(0, i) : '';
+    const d = name.lastIndexOf('.');
+    return { dir, name, ext: d >= 0 ? name.slice(d + 1) : '', nameNoExt: d >= 0 ? name.slice(0, d) : name };
+}
+
 function asWin(p) { return String(p || '').split('/').join('\\'); }
 
-module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, SETTINGS, SETTINGS_LEGACY, ensureSettings, physical, PROFILE, SERVER, urlToPath, stripServer, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin };
+module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, SETTINGS, SETTINGS_LEGACY, ensureSettings, physical, PROFILE, SERVER, urlToPath, stripServer, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin, splitWinPath };

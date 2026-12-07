@@ -6,7 +6,8 @@
 // An entry is { path, start } where start is a string ('' = none).
 const fs = require('fs');
 const path = require('path');
-const A = require('./ahk');
+const { lowerAscii } = require('./text');
+const { appendText, writeTextAtomic } = require('./textfile');
 const { asWin, toLocal } = require('./paths');
 
 function decode(buf) {
@@ -61,7 +62,7 @@ const hasStart = s => s !== undefined && s !== null && String(s).trim() !== '' &
 const lines = entries => entries.map(e => (hasStart(e.start) ? '#EXTVLCOPT:start-time=' + String(e.start).trim() + '\r\n' : '') + e.path + '\r\n').join('');
 const format = entries => '#EXTM3U\r\n' + lines(entries);
 
-function write(file, entries) { return A.writeAtomic(toLocal(file), format(entries)); }
+function write(file, entries) { return writeTextAtomic(toLocal(file), format(entries)); }
 
 // add entries at the end. A file that is not UTF-8 (someone's UTF-16 list) is rewritten as UTF-8 first.
 function append(file, entries) {
@@ -69,15 +70,15 @@ function append(file, entries) {
     let buf = null;
     try { buf = fs.readFileSync(toLocal(file)); } catch (e) {}
     const empty = !buf || !buf.length || (buf.length === 3 && buf[0] === 0xEF);
-    if (empty) return A.fileAppend(toLocal(file), format(entries));
+    if (empty) return appendText(toLocal(file), format(entries));
     if (!isUtf8(buf)) return write(file, read(file).concat(entries));
     const nl = buf[buf.length - 1] === 0x0A ? '' : '\r\n';
-    return A.fileAppend(toLocal(file), nl + lines(entries));
+    return appendText(toLocal(file), nl + lines(entries));
 }
 
 // same entry? path without case (A-Z, NTFS), start to one decimal ('' = 0), as getMedia's seek
 const round1 = s => (Math.round((Number(s) || 0) * 10) / 10).toFixed(1);
-const same = (e, src, seek) => A.lowerAZ(e.path) === A.lowerAZ(src) && round1(e.start) === round1(seek);
-const has = (entries, src) => entries.some(e => A.lowerAZ(e.path) === A.lowerAZ(src));
+const same = (e, src, seek) => lowerAscii(e.path) === lowerAscii(src) && round1(e.start) === round1(seek);
+const has = (entries, src) => entries.some(e => lowerAscii(e.path) === lowerAscii(src));
 
 module.exports = { decode, parse, read, format, write, append, same, has, round1 };

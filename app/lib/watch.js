@@ -12,8 +12,10 @@
 // else every 5 min).
 const fs = require('fs');
 const path = require('path');
-const { INCA, P, toLocal, asWin, DATA, LOGS, APP } = require('./paths');
-const A = require('./ahk');
+const { INCA, P, toLocal, asWin, DATA, LOGS, APP, splitWinPath } = require('./paths');
+const { includesCI } = require('./text');
+const { readText } = require('./textfile');
+const { mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const R = require('./render');
 const media = require('./media');
@@ -81,11 +83,11 @@ async function scan(entry) {
         const src = asWin(f.full);					// AHK-style path (Index, History); no change on Windows
         if (baseline.get(f.full) === f.key || done.get(f.full) === f.key) continue;
         const ext = path.extname(f.name).slice(1).toLowerCase();
-        const type = A.decodeExt(ext);
+        const type = mediaType(ext);
         const age = Date.now() - f.mtime;
         if (entry.downloads && ext === 'mp3') {				// SlowTimer: voice mp3 -> History + duration
-            const history = A.fileRead(P.history);
-            if (!A.inStr(history, f.name)) {
+            const history = readText(P.history);
+            if (!includesCI(history, f.name)) {
                 PL.append(P.history, { path: src });
                 await media.index(src, 1);
                 log('history+index', f.full);
@@ -97,12 +99,12 @@ async function scan(entry) {
         if (entry.downloads && ext === 'webm') {
             if (autoIndex) {
                 await media.index(src, 1);
-                const msgWebm = 'converting webm to mp4 - ' + A.splitPath(src).nameNoExt;
+                const msgWebm = 'converting webm to mp4 - ' + splitWinPath(src).nameNoExt;
                 popup.set(msgWebm, { sticky: true });
                 const out = await media.transcode('myMp4', src, 0, 0);
                 popup.clearIf(msgWebm);
                 log('webm->mp4', f.full + ' -> ' + (out || 'failed'));
-                if (out) popup.set(A.splitPath(src).nameNoExt, { ms: 2500 });		// AHK: PopUp(nameNoExt, 999) when the background conversion finished
+                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 });		// AHK: PopUp(nameNoExt, 999) when the background conversion finished
             }
             done.set(f.full, f.key);
             continue;
@@ -163,7 +165,7 @@ async function checkPath(entry, full) {
     if (!st.isFile() || newest(st) < entry.since) return;
     const key = st.mtimeMs + '/' + st.size;
     if (done.get(full) === key) return;
-    const type = A.decodeExt(path.extname(full).slice(1).toLowerCase());
+    const type = mediaType(path.extname(full).slice(1).toLowerCase());
     if (type !== 'video' && type !== 'audio') { done.set(full, key); return; }
     if (Date.now() - newest(st) < SETTLE) { queueFile(entry, full, SETTLE); return; }	// still copying
     await media.index(asWin(full), 0);

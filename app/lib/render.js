@@ -2,24 +2,18 @@
 
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS, ensureSettings } = require('./paths');
-const A = require('./ahk');
+const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS, ensureSettings, splitWinPath } = require('./paths');
+const { includesCI, lowerAscii, truthy } = require('./text');
+const { readText } = require('./textfile');
+const { mediaType } = require('./mediainfo');
 const PL = require('./playlist');
-const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
+const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 
 const HEADER_TPL = "<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=%playlist%|path=%path%|searchPath=%searchPath%|searchTerm=%searchTerm%|subfolders=%subfolders%|defPause=%defPause% -->`n<!doctype html>`n<html>`n<head>`n<meta charset=\"UTF-8\">`n<title>Inca - %title%</title>`n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`n<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\">`n<link rel=\"icon\" type=\"image/png\" href=\"/favicon.png\">`n<link rel=\"stylesheet\" href=\"%server%%inca%/css.css\">`n</head>`n`n";
 const BODY1_TPL = "<body id='myBody' class='myBody' data-sort=\"%sort%\" data-toggles=\"%toggles%\" data-lit=\"%lit%\" onload=\"myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')\">`n`n";
 const CHROME_TPL = "  <div id=\"editor\">\n    <div id=\"ribbon\">\n      <span id=\"edPause\" style=\"position:absolute;left:5px;color:red;transition:0.3s\"></span>\n      <div id=\"media-header\" class=\"dropdown\">\n        <div class=\"header\"></div>\n        <div class=\"dropdown-content\"><div>No media</div></div>`n\n      </div>\n      <div id=\"search-header\">\n        <input type=\"text\" id=\"caption-search-input\" placeholder=\"&#x1F50D;&#xFE0E;\" autocomplete=\"off\">\n        <span id=\"search-match-count\"></span>`n\n      </div>\n      <div id='myCancel' onmouseout=\"this.innerHTML='&#x2715;'\" class=\"dropdown-header\">&#8978;</div>`n\n    </div>\n    <div id=\"viewport\" class=\"caption-viewport\"></div>\n  </div>`n`n\n\n<video id='myPic' class='pic' muted onwheel='wheelEvent(event)' onmouseout='thumb.pause()'></video>`n\n\n<div id=\"myPlayerWrap\" class=\"player-wrap\">`n\n<video id=\"myPlayer\" class='player' type=\"video/mp4\" muted onwheel='wheelEvent(event)'></video></div>`n\n\n<div id='mySeek' class='seekbar'><span id='myDur'></span></div>`n\n<span id='mySelected' class='selected'></span>`n\n<div id='myContent' class='mycontent' onwheel='if (mouseDown) wheelEvent(event)'>`n \n  <div id='myView' class='myview'>`n`n %mediaList%</div></div>`n`n\n\n<div id=\"myNav\" class=\"context\">\n  <div class=\"menu main\">`n\n    <a id=\"myInca\">&#9881;&#xFE0E;</a>\n    <a id=\"mySelect\">Select</a>`n\n    <div class=\"nav-grid\"><a id=\"myFavorite\">fav</a><a id=\"myMute\">mute</a><a id=\"myPause\">pause</a><a id=\"myCut\">cut</a><a id=\"myCopy\">copy</a><a id=\"myPaste\">paste</a><a id=\"myMp4\">mp4</a><a id=\"myMp3\">mp3</a><a id=\"myJpg\">jpg</a><a id=\"mySrt\">srt</a><a id=\"myJoin\">join</a><a id=\"myIndex\">index</a></div>`n\n    <a id=\"myDelete\">Delete</a>`n\n    <a id=\"myCue\">Cue</a>`n\n    <a id=\"myCap\">Caption</a>`n\n    <a id=\"myPitch\">Pitch</a>`n\n    <a id=\"mySpeed\"></a>`n\n    <a id=\"mySkinny\"></a>`n\n    <a id=\"myFlip\">Flip</a>`n\n    <a id='myClone'>new clone</a>`n\n    <a id='myLoudnorm'>fix volume</a>`n\n  </div>\n  <div class=\"menu editor\">`n\n    <div class=\"nav-grid\"><a data-act=\"myCut\">cut</a><a data-act=\"myCopy\">copy</a><a data-act=\"myPaste\">paste</a></div>`n\n    <div class=\"nav-grid2\"><a id='myBookmark'>Bookmark</a><a id='myRate'>Speed</a><a id='myVol'>Volume</a><a id='myDelay'>Delay</a></div>`n\n<a id=\"myVoiceHeader\" style=\"color:pink\">voice:</a>\n      <div id=\"voiceSub\" class=\"submenu\"></div>\n      <a id='myEmotion'>Emotion</a>`n\n        <div id='emotionSub' class='submenu'>`n\n          <a data-tag='crying'>crying</a>`n\n          <a data-tag='fear'>fear</a>`n\n          <a data-tag='angry'>angry</a>`n\n          <a data-tag='surprised'>surprised</a>`n\n          <a data-tag='whispering'>whispering</a>`n\n          <a data-tag='sarcastic'>sarcastic</a>`n\n          <a data-tag='happy'>happy</a>`n\n          <a data-tag='dramatic'>dramatic</a>`n\n          <hr class='sub-div'>`n\n          <a data-tag='clear throat'>clear throat</a>`n\n          <a data-tag='sniff'>sniff</a>`n\n          <a data-tag='groan'>groan</a>`n\n          <a data-tag='shush'>shush</a>`n\n          <a data-tag='gasp'>gasp</a>`n\n          <a data-tag='cough'>cough</a>`n\n          <a data-tag='sigh'>sigh</a>`n\n          <a data-tag='chuckle'>chuckle</a>`n\n          <a data-tag='laugh'>laugh</a>`n\n        </div>\n      <a id='myChatterbox'>Chatterbox</a>`n\n      <a id='myKitten'>Kitten</a>`n\n ;     <a id='myQwen'>Qwen</a>`n\n      <a id='myElevenLabs'>Elevenlabs</a>`n\n  </div>\n</div>`n`n\n\n<div id='myMenu'>\n  <div id='z1' class='fade'></div><div id='z2' class='fade'></div>`n\n  <div id='myPanel' class='myPanel' data-music=\"%pdMusic%\" data-sub=\"%pdSub%\" data-fol=\"%pdFol%\" data-fav=\"%pdFav%\" data-search=\"%pdSearch%\" data-cur=\"%pdCur%\" data-term=\"%pdTerm%\"><div class='panel'><div class='innerPanel'></div></div>`n`n\n\n<div id='myRibbon1'>`n\n  <a id='myBack' onmousedown='window.history.back()'>&#129028;</a>`n\n  <a id='myMusic' onwheel=\"wheelEvent(event)\" onmousedown=\"inca('Path','','','music|1')\">&#x266B;</a>`n\n  <a id='mySub' onwheel=\"wheelEvent(event)\" onmousedown=\"inca('Recurse')\">%subs%</a>`n\n  <a id='myFol' onwheel=\"wheelEvent(event)\" onmousedown=\"inca('Path','','','fol|2')\">&#x1F4BB;&#xFE0E;</a>`n\n  <a id='myFav' onwheel=\"wheelEvent(event)\" onmousedown=\"inca('Path','','','fav|1')\">&#10084;</a>`n\n  <a id='mySearch' onwheel=\"wheelEvent(event)\" onmousedown=\"inca('SearchBox','','',myInput.value)\">&#x1F50D;&#xFE0E;</a>`n\n  <input id='myInput' class='searchbox' type='search' autocomplete='off' placeholder='%heading%' value='%st%' onclick=\"if (this.value=='%st%') {this.value='%lastSearch%'; this.select()}\" onmouseover=\"overText=1; this.focus()\" onmouseout='overText=0'>\n  <a id='Add' onmousedown=\"inca('Add','','',myInput.value)\">%add%</a>`n\n  <a id='myList'>%listSize%</a>`n\n  </div>`n`n\n\n  <div id='myRibbon2' class='ribbon' style='width: 100`%; background:#ffc0cb06' onwheel=\"wheelEvent(event)\">`n\n  <a id='myWidth' style='padding-left: 2em; width: 2.6em'>|&harr;|</a>\n  <a id='myThumbs' style='width: 2.6em'><svg width=\"0.9em\" height=\"0.9em\" viewBox=\"0 0 24 24\" fill=\"currentColor\" style=\"pointer-events:none\"><path d=\"M0 0h10v10H0zM14 0h10v10H14zM0 14h10v10H0zM14 14h10v10H14z\"/></svg></a>`n \n  <a id='myPlaylist' onmousedown=\"inca('Playlist')\">%pl%</a>`n\n  <a id='myDate' style='width: 3.5em' onmousedown=\"inca('Date', filt)\">Date</a>`n\n  <a id='myLength' style='width: 5em' onmousedown=\"inca('Length', filt)\">Length</a>`n\n  <a id='mySize' style='width: 3.5em' onmousedown=\"inca('Size', filt)\">Size</a>`n\n  <a id='myType' style='width: 3.5em' onmousedown=\"inca('Type', filt)\">%type%</a>`n\n  <a id='myShuffle' onmousedown=\"inca('Shuffle')\">Shuffle</a>`n\n  <a id='myAlpha' onmousedown=\"inca('Alpha', filt)\">Alpha</a>`n\n  <a style='width: 2.5em'></a>\n  <a id='mySpeed2' style='width: 1em; color: red; translate:-1em 0.1em'></a>\n  <a id='myPause2' style='width: 1em; color: red'></a>\n  <a id='myMute2' style='width: 1em; color: red'></a>\n  <a id='myPitch2' style='width: 1em; color: red'></a>\n  <a id='myHelp'>?</a>`n\n  </div></div></div>`n`n\n  <a style='width: 1.5em'></a></div></div></div>`n`n\n<div id='myMask' class=\"mask\" onwheel=\"wheelEvent(event)\"></div>`n`n";
 const ROW_TPL = "%mediaList%%foldr%<div id='entry%j%' class='entry-row' data-params='%type%,%start%,%dur%,%size%' onmouseenter='if (gesture) sel(%j%)' onmouseover='Param(%j%); thumb%j%.style.opacity=1'`n onmouseout=\"thumb%j%.style.opacity=0\"><div class=\"thumb-wrap\"><video id='thumb%j%' class='thumb2' onwheel='if (zoom > 1) wheelEvent(event)'`n %poster% preload=%preload% muted loop disableRemotePlayback type=\"video/mp4\"></video><video id=\"vid%j%\" style='display: none'`n src=%src% preload='none' type='video/mp4'></video>`n </div><div>%j%</div><div>%size%</div><div>%ext%</div><div>%date%</div><div>%durT%</div><div id='myFavicon%j%' class='favicon %favj%' style='position: relative; text-align: right; translate:1.6em 0.4em'>%favicon%</div><div class='title-cell'><textarea id=\"title%j%\" class='title' style='top:0.1em' autocomplete='off' onmouseenter='Param(%j%)'>`n %media_s%</textarea></div>%fo%</div>`n %caption%<span id='cues%j%' style='display: none'>%cues%</span>`n`n";
 const GRID_TPL = "%mediaList%<div id=\"entry%j%\" class='entry' data-params='%type%,%start%,%dur%,%size%'>`n <span id='myFavicon%j%' onmouseenter='Param(%j%)' class='favicon %favj%'>%favicon%</span>`n <textarea id='title%j%' class='title' style='opacity:0.7' type='text'`n onmouseenter='Param(%j%)'>%media_s%</textarea>`n <div class=\"thumb-wrap\">`n <video id=\"thumb%j%\" class='thumb' onwheel='if (zoom > 1) wheelEvent(event)' onmouseenter=\"Param(%j%); if (gesture && !playing) sel(%j%)\"`n onmouseout=\"thumb.pause()\"`n %poster%`n preload=%preload% loop muted disableRemotePlayback type='video/mp4'></video></div>`n <video id=\"vid%j%\" style='display: none' src=%src% preload='none' type='video/mp4'></video>%noIndex%`n <span id='cues%j%' style='display: none'>%cues%</span></div>`n %caption%`n";
-
-function ahkTrue(v) {
-    if (v === undefined || v === null || v === false || v === '') return false;
-    if (typeof v === 'number') return v !== 0;
-    const s = String(v).trim();
-    if (s === '' || /^[-+]?0+(\.0+)?$/.test(s)) return false;
-    return true;
-}
 
 function expandAhk(str, vars) {
     str = String(str ?? '');
@@ -89,7 +83,7 @@ function loadSettings() {
 function setting(config, key) {
     for (const field of String(config || '').split('|')) {
         const k = field.split('/')[0];
-        if (A.inStr(k, key)) return field.split('/').slice(1).join('/');
+        if (includesCI(k, key)) return field.split('/').slice(1).join('/');
     }
     return '';
 }
@@ -121,7 +115,7 @@ function readAllFav() {
             try { st = fs.statSync(full); } catch (e) { continue; }
             if (st.isDirectory()) { walk(full); continue; }
             if (!/\.m3u$/i.test(name)) continue;
-            if (A.inStr(full, '\\History.m3u') || A.inStr(full, '/History.m3u')) continue;
+            if (includesCI(full, '\\History.m3u') || includesCI(full, '/History.m3u')) continue;
             out = out.concat(PL.read(full));
         }
     };
@@ -168,7 +162,7 @@ function existsLocal(p) {
 }
 
 function readDur(filen) {
-    return String(A.fileRead(path.join(DATA, 'durations', filen + '.txt'))).trim();
+    return String(readText(path.join(DATA, 'durations', filen + '.txt'))).trim();
 }
 
 function resolveLnk(input) {
@@ -356,7 +350,7 @@ function parentFolderName(searchEntry) {
     // Do not strip a trailing slash first: AHK SplitPath on "C:\Pictures\"
     // yields OutDir "C:\Pictures", then the folder name "Pictures".
     const s = asWin(searchEntry);
-    return A.splitPath(A.splitPath(s).dir).nameNoExt;
+    return splitWinPath(splitWinPath(s).dir).nameNoExt;
 }
 
 function sortEntries(list, options) {
@@ -380,7 +374,6 @@ function sortEntries(list, options) {
         }
         return lines.join('\r\n');
     }
-    const lower = s => String(s).replace(/[A-Z]/g, c => c.toLowerCase());
     lines.sort((a, b) => {
         const ka = keyOf(a), kb = keyOf(b);
         if (numeric) {
@@ -389,7 +382,7 @@ function sortEntries(list, options) {
             const bN = Number.isFinite(nb) && /^\s*[-+]?\d/.test(kb);
             if (aN && bN && na !== nb) return na - nb;
         }
-        const la = lower(ka), lb = lower(kb);
+        const la = lowerAscii(ka), lb = lowerAscii(kb);
         return la < lb ? -1 : la > lb ? 1 : (ka < kb ? -1 : ka > kb ? 1 : 0);
     });
     if (reverse) lines.reverse();
@@ -398,18 +391,18 @@ function sortEntries(list, options) {
 
 function spool(state, input, count, start, fold) {
     const { toggles, searchTerm, sort, filt, playlist, allFav } = state;
-    if (A.splitPath(input).ext.toLowerCase() === 'lnk') input = resolveLnk(input);
-    const sp = A.splitPath(input);
+    if (splitWinPath(input).ext.toLowerCase() === 'lnk') input = resolveLnk(input);
+    const sp = splitWinPath(input);
     const ex = sp.ext, filen = sp.nameNoExt;
-    const med = A.decodeExt(ex);
+    const med = mediaType(ex);
     if (!med) return '';
-    if (A.inStr(toggles, 'Video') && med !== 'video') return '';
-    if (A.inStr(toggles, 'Image') && med !== 'image') return '';
-    if (A.inStr(toggles, 'Audio') && med !== 'audio') return '';
+    if (includesCI(toggles, 'Video') && med !== 'video') return '';
+    if (includesCI(toggles, 'Image') && med !== 'image') return '';
+    if (includesCI(toggles, 'Audio') && med !== 'audio') return '';
     if (searchTerm) {
         const parts = String(searchTerm).split('+');
         for (const term of parts) {
-            if (term && !A.inStr(filen, term)) return '';
+            if (term && !includesCI(filen, term)) return '';
         }
     }
     let listId = state.listSize;
@@ -419,30 +412,29 @@ function spool(state, input, count, start, fold) {
         const pos = win.lastIndexOf('\\');
         const first = win.slice(pos + 1, pos + 2);		// StringMid after last \, 1 char
         const f = Number(filt) || 0;
-        const lo = s => String(s).replace(/[A-Z]/g, c => c.toLowerCase());
-        if (!A.inStr(toggles, 'Reverse') && ahkTrue(filt) && sort === 'Alpha' && lo(first) < lo(String.fromCharCode(f + 64)))
+        if (!includesCI(toggles, 'Reverse') && truthy(filt) && sort === 'Alpha' && lowerAscii(first) < lowerAscii(String.fromCharCode(f + 64)))
             return '';
-        else if (A.inStr(toggles, 'Reverse') && ahkTrue(filt) && sort === 'Alpha' && lo(first) > lo(String.fromCharCode(f + 63)))
+        else if (includesCI(toggles, 'Reverse') && truthy(filt) && sort === 'Alpha' && lowerAscii(first) > lowerAscii(String.fromCharCode(f + 63)))
             return '';
     } else if (sort === 'Date') {
         if (!existsLocal(input)) return '';
         listId = fileTimeStamp(input);
         const sort_date = daysBetweenStamp(listId);
         const f = Number(filt) || 0;
-        if (!A.inStr(toggles, 'Reverse') && ahkTrue(filt) && sort_date / 30 < f) return '';
-        else if (A.inStr(toggles, 'Reverse') && ahkTrue(filt) && sort_date / 30 > f) return '';
+        if (!includesCI(toggles, 'Reverse') && truthy(filt) && sort_date / 30 < f) return '';
+        else if (includesCI(toggles, 'Reverse') && truthy(filt) && sort_date / 30 > f) return '';
     } else if (sort === 'Size') {
         listId = sizeK(input);
         const f = Number(filt) || 0;
-        if (!A.inStr(toggles, 'Reverse') && ahkTrue(filt) && listId < f * 10000) return '';
-        else if (A.inStr(toggles, 'Reverse') && ahkTrue(filt) && listId > f * 10000) return '';
+        if (!includesCI(toggles, 'Reverse') && truthy(filt) && listId < f * 10000) return '';
+        else if (includesCI(toggles, 'Reverse') && truthy(filt) && listId > f * 10000) return '';
     } else if (sort === 'Length') {
         listId = readDur(filen) || 0;
         const f = Number(filt) || 0;
-        if (!A.inStr(toggles, 'Reverse') && ahkTrue(filt) && Number(listId) / 60 < f) return '';
-        else if (A.inStr(toggles, 'Reverse') && ahkTrue(filt) && Number(listId) / 60 > f) return '';
+        if (!includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 < f) return '';
+        else if (includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 > f) return '';
     }
-    if (A.inStr(toggles, 'Fav') && !A.inStr(allFav, filen)) return '';
+    if (includesCI(toggles, 'Fav') && !includesCI(allFav, filen)) return '';
     state.listSize += 1;
     if (state.onScan) scanTick(state, state.listSize);			// every page rebuild (search, shuffle, sort, filter, type, folder open): live count, throttled
     let st = start;
@@ -477,7 +469,7 @@ function createList(state) {
     }
     let list = '';
     state.listSize = 0;
-    const recurse = A.inStr(state.toggles, 'Recurse') || state.searchTerm;
+    const recurse = includesCI(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
@@ -486,14 +478,14 @@ function createList(state) {
             for (const name of names) {
                 if (!/\.m3u$/i.test(name)) continue;
                 const full = path.join(f, name);
-                if (state.searchTerm && A.inStr(name, '-history.m3u')) continue;
+                if (state.searchTerm && includesCI(name, '-history.m3u')) continue;
                 if (!state.searchTerm && !samePath(full, toLocal(state.playlist))) continue;
                 if (state.searchTerm && samePath(full, path.join(INCA, 'fav', 'all fav.m3u'))) continue;
-                const fold = A.splitPath(asWin(full)).nameNoExt;
+                const fold = splitWinPath(asWin(full)).nameNoExt;
                 let idx = 0;
                 for (const e of PL.read(full)) {
                     idx++;
-                    if (!state.searchTerm || A.inStr(e.path, state.searchTerm))
+                    if (!state.searchTerm || includesCI(e.path, state.searchTerm))
                         list += spool(state, e.path, idx, e.start, fold);
                 }
             }
@@ -515,12 +507,12 @@ function createList(state) {
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);		// StringTrimRight, list, 2
     let sort = state.sort;
-    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
+    if (includesCI(state.playlist, '\\cache\\temp\\') || includesCI(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
         sort = 'Playlist';
     let reverse = '';
-    if (A.inStr(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
-    if (!A.inStr(state.toggles, 'Reverse') && (sort === 'Date' || sort === 'Playlist')) reverse = 'R';
-    if (A.inStr(state.playlist, '-history.m3u')) reverse = '';
+    if (includesCI(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
+    if (!includesCI(state.toggles, 'Reverse') && (sort === 'Date' || sort === 'Playlist')) reverse = 'R';
+    if (includesCI(state.playlist, '-history.m3u')) reverse = '';
     if (sort === 'Playlist' && !state.playlist) sort = 'Shuffle';
     state.sort = sort;
     if (sort === 'Type') list = sortEntries(list, reverse + ' Z');
@@ -548,7 +540,7 @@ async function createListAsync(state) {
     }
     let list = '';
     state.listSize = 0;
-    const recurse = A.inStr(state.toggles, 'Recurse') || state.searchTerm;
+    const recurse = includesCI(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
@@ -558,14 +550,14 @@ async function createListAsync(state) {
             for (const name of names) {
                 if (!/\.m3u$/i.test(name)) continue;
                 const full = path.join(f, name);
-                if (state.searchTerm && A.inStr(name, '-history.m3u')) continue;
+                if (state.searchTerm && includesCI(name, '-history.m3u')) continue;
                 if (!state.searchTerm && !samePath(full, toLocal(state.playlist))) continue;
                 if (state.searchTerm && samePath(full, path.join(INCA, 'fav', 'all fav.m3u'))) continue;
-                const fold = A.splitPath(asWin(full)).nameNoExt;
+                const fold = splitWinPath(asWin(full)).nameNoExt;
                 let idx = 0;
                 for (const e of PL.read(full)) {
                     idx++;
-                    if (!state.searchTerm || A.inStr(e.path, state.searchTerm))
+                    if (!state.searchTerm || includesCI(e.path, state.searchTerm))
                         list += spool(state, e.path, idx, e.start, fold);
                     throwIfCancelled(state);
                     if (++n % 40 === 0) await yieldTick();
@@ -595,12 +587,12 @@ async function createListAsync(state) {
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);
     let sort = state.sort;
-    if (A.inStr(state.playlist, '\\cache\\temp\\') || A.inStr(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
+    if (includesCI(state.playlist, '\\cache\\temp\\') || includesCI(state.playlist, '/cache/temp/') || inDataTemp(state.playlist))
         sort = 'Playlist';
     let reverse = '';
-    if (A.inStr(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
-    if (!A.inStr(state.toggles, 'Reverse') && (sort === 'Date' || sort === 'Playlist')) reverse = 'R';
-    if (A.inStr(state.playlist, '-history.m3u')) reverse = '';
+    if (includesCI(state.toggles, 'Reverse') && sort !== 'Date' && sort !== 'Playlist') reverse = 'R';
+    if (!includesCI(state.toggles, 'Reverse') && (sort === 'Date' || sort === 'Playlist')) reverse = 'R';
+    if (includesCI(state.playlist, '-history.m3u')) reverse = '';
     if (sort === 'Playlist' && !state.playlist) sort = 'Shuffle';
     state.sort = sort;
     if (sort === 'Type') list = sortEntries(list, reverse + ' Z');
@@ -621,33 +613,33 @@ let noIndex = '';							// AHK mediaList: undeclared, leaks between items in the
 
 function mediaList(state, j, input, start, fold) {
     let poster = '';
-    if (A.inStr(state.transcoding, input) || (state.transcoding && A.inStr(input, 'temp_')))
+    if (includesCI(state.transcoding, input) || (state.transcoding && includesCI(input, 'temp_')))
         input = '';
-    const sp0 = A.splitPath(asWin(input));
+    const sp0 = splitWinPath(asWin(input));
     const ext = (sp0.ext || '').toLowerCase();
     const media = sp0.nameNoExt;
-    const type = state._type || A.decodeExt(ext);
+    const type = state._type || mediaType(ext);
     const srcPath = input;
     let thumb = '';
     if (existsLocal(input) && input) thumb = srcPath;
 
     let fo = '';
-    if (state.searchTerm || A.inStr(state.toggles, 'Recurse'))
+    if (state.searchTerm || includesCI(state.toggles, 'Recurse'))
         fo = "<div style='overflow: hidden; text-overflow: ellipsis; width: 8em'>" + fold + '</div>';
 
     let dur = readDur(media);
     const durT = timeFmt(dur);
     if (type === 'document' || type === 'image' || !dur) dur = 0;
 
-    const cues = A.fileRead(path.join(DATA, 'cues', media + '.txt'));
+    const cues = readText(path.join(DATA, 'cues', media + '.txt'));
     let favicon = '&#8203';
     const x = media + '.' + ext;
     if (!state.playlist) {
         if (state._favSrc !== state.allFav) {			// lower-case the fav lines once per render, not once per entry (was seconds on big pages)
             state._favSrc = state.allFav;
-            state._favLines = PL.parse(state.allFav).map(e => ({ e, k: A.lowerAZ(e.path) }));
+            state._favLines = PL.parse(state.allFav).map(e => ({ e, k: lowerAscii(e.path) }));
         }
-        const xk = A.lowerAZ(x);
+        const xk = lowerAscii(x);
         for (const e of state._favLines) {
             if (e.k.includes(xk)) {
                 favicon = '&#x2764';
@@ -680,9 +672,9 @@ function mediaList(state, j, input, start, fold) {
 
     if (type === 'audio' || type === 'm3u')
         thumb = path.join(DATA, 'icons', 'music.png');
-    if (type === 'document' || A.inStr(media, '-history'))
+    if (type === 'document' || includesCI(media, '-history'))
         thumb = path.join(DATA, 'icons', 'ebook.png');
-    if (type === 'document' && ahkTrue(state.listView))
+    if (type === 'document' && truthy(state.listView))
         thumb = '';
 
     let preload = "'auto'";
@@ -720,7 +712,7 @@ function mediaList(state, j, input, start, fold) {
     };
     // caption and cues are inserted via %caption% / %cues% in the templates
     vars.caption = caption;
-    const tpl = ahkTrue(state.listView) ? ROW_TPL : GRID_TPL;
+    const tpl = truthy(state.listView) ? ROW_TPL : GRID_TPL;
     // templates already start with %mediaList%...
     state.mediaList = (state.mediaList || '') + expandAhk(tpl, vars);		// the template's own %mediaList% is empty now: append, don't re-copy the whole page per entry
 }
@@ -729,9 +721,9 @@ function discoverSubfolders(state) {
     let subfolders = state.subfolders || '';
     let showSubs = '';
     const x = (state.folder || '') + '\\';
-    if (A.inStr(state.fol, x) || state.playlist) showSubs = '';
-    if (A.inStr(subfolders, x)) showSubs = 'true';
-    if (A.inStr(state.fol, x) || A.inStr(subfolders, x)) {
+    if (includesCI(state.fol, x) || state.playlist) showSubs = '';
+    if (includesCI(subfolders, x)) showSubs = 'true';
+    if (includesCI(state.fol, x) || includesCI(subfolders, x)) {
         if (!showSubs) subfolders = '';
         let newSubs = '';
         const dir = toLocal(state.path);
@@ -742,19 +734,19 @@ function discoverSubfolders(state) {
             try { if (!fs.statSync(full).isDirectory()) continue; } catch (e) { continue; }
             if (name[0] === '.') continue;
             const win = asWin(full) + '\\';
-            if (!A.inStr(subfolders, win)) newSubs += win + '|';
+            if (!includesCI(subfolders, win)) newSubs += win + '|';
         }
         subfolders = (newSubs + subfolders).replace(/^\|+|\|+$/g, '');
     }
     if (state.playlist || state.searchTerm) subfolders = '';
-    if (A.inStr(state.fol, x)) showSubs = '';
+    if (includesCI(state.fol, x)) showSubs = '';
     state.subfolders = subfolders;
     state.showSubs = showSubs;
 }
 
 function renderPage(state, list) {
     if (!state.path) return { htm: '', mediaList: '', skipped: 'no-path' };
-    if (!ahkTrue(state.index)) state.index = 0;
+    if (!truthy(state.index)) state.index = 0;
     state.mediaList = '';
     noIndex = '';
     const pathParts = String(state.path).split('\\').filter(Boolean);
@@ -767,7 +759,7 @@ function renderPage(state, list) {
         ? rawParts[rawParts.length - 2]
         : rawParts[rawParts.length - 1];
     if (state.searchTerm) heading = '';
-    if (state.playlist) heading = A.splitPath(asWin(state.playlist)).nameNoExt;
+    if (state.playlist) heading = splitWinPath(asWin(state.playlist)).nameNoExt;
     let lastIndex = state.command === 'More' ? (Number(state.value) || 0) - 1 : 0;
     let page;
     if (Number(state.index) > 32) page = Number(state.index);
@@ -799,25 +791,25 @@ function renderPage(state, list) {
     discoverSubfolders(state);
     const title = state.safeTitle ? htmlText(state.folder) : state.folder;	// Phase 7 Titles: the tab title shows exactly the folder name
     let typ = 'Type';
-    if (A.inStr(state.toggles, 'Fav')) typ = 'Fav';
-    else if (A.inStr(state.toggles, 'Audio')) typ = 'Audio';
-    else if (A.inStr(state.toggles, 'Image')) typ = 'Image';
-    else if (A.inStr(state.toggles, 'Video')) typ = 'Video';
+    if (includesCI(state.toggles, 'Fav')) typ = 'Fav';
+    else if (includesCI(state.toggles, 'Audio')) typ = 'Audio';
+    else if (includesCI(state.toggles, 'Image')) typ = 'Image';
+    else if (includesCI(state.toggles, 'Video')) typ = 'Video';
     let lit = '';
     if (state.searchTerm) lit += 'Search ';
-    if (A.inStr(state.toggles, 'Recurse')) lit += 'Sub ';
-    if (!state.playlist && A.inStr(state.fol, state.folder)) lit += 'Fol ';
-    else if (state.playlist && A.inStr(state.path, '\\music\\')) lit += 'Music ';
-    else if (state.playlist && A.inStr(state.path, '\\fav\\')) lit += 'Fav ';
-    const pl = !state.playlist ? '' : (A.inStr(state.path, '\\music\\') ? '&#x266B;' : '&#10084;');
+    if (includesCI(state.toggles, 'Recurse')) lit += 'Sub ';
+    if (!state.playlist && includesCI(state.fol, state.folder)) lit += 'Fol ';
+    else if (state.playlist && includesCI(state.path, '\\music\\')) lit += 'Music ';
+    else if (state.playlist && includesCI(state.path, '\\fav\\')) lit += 'Fav ';
+    const pl = !state.playlist ? '' : (includesCI(state.path, '\\music\\') ? '&#x266B;' : '&#10084;');
     let scroll = 'Fol';
     let st = '';
     if (state.searchTerm) {
         st = String(state.searchTerm).split('#').join('%23').split("'").join('&apos;');
         scroll = 'Fol';
     } else if (Number(state.silent) !== 999) {
-        if (A.inStr(state.path, '\\inca\\fav\\')) scroll = 'Fav';
-        if (A.inStr(state.path, '\\inca\\music\\')) scroll = 'Music';
+        if (includesCI(state.path, '\\inca\\fav\\')) scroll = 'Fav';
+        if (includesCI(state.path, '\\inca\\music\\')) scroll = 'Music';
         if (state.showSubs) scroll = 'Sub';
     }
     let x = String(state.searchTerm || '').slice(0, 1).toUpperCase();
@@ -827,11 +819,11 @@ function renderPage(state, list) {
     const pdFav = attr(state.fav), pdSearch = attr(state.search), pdCur = attr(state.folder);
     const pdTerm = attr(state.searchTerm);
     let add = '', subs = '';
-    if (state.searchTerm && !A.inStr(state.search, state.searchTerm + '|')) add = '&#xFF0B;';
+    if (state.searchTerm && !includesCI(state.search, state.searchTerm + '|')) add = '&#xFF0B;';
     if (state.subfolders) subs = '&#x1F5C1;';
     const folder_s = String(state.folder || '').split("'").join('&apos');	// no semicolon, as AHK
     const mute = 'no';								// Mute is the page's own memory now (localStorage incaMute)
-    const wheelDir = ahkTrue(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
+    const wheelDir = truthy(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
     const keepSelected = state.command === 'View' ? (state.selected || '') : '';
 
     const vars = {
@@ -865,6 +857,6 @@ function tabStateFromHeader(folder) {
 
 module.exports = {
     loadSettings, setting, readAllFav, htmlText, titleRoundTrips, timeFmt, attr, createList, createListAsync, spool, renderPage,
-    mediaList, sortEntries, expandAhk, writeUtf8Bom, listFiles, listFilesAsync, ahkTrue, daysBetweenStamp, fileTimeStamp,
+    mediaList, sortEntries, expandAhk, writeUtf8Bom, listFiles, listFilesAsync, daysBetweenStamp, fileTimeStamp,
     parentFolderName, _setWalkDelay, _setIncludeDirRoot, _clearWalkCache, formatStart, joinAhkContinuation, extraRootFile, extraRootFileAsync,
 };

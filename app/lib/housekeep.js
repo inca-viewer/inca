@@ -7,7 +7,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { INCA, P, toLocal, DATA } = require('./paths');
-const A = require('./ahk');
+const { includesCI } = require('./text');
 const R = require('./render');
 const PL = require('./playlist');
 
@@ -59,7 +59,7 @@ async function pruneHtm(now) {
         let st; try { st = await fsp.stat(f); } catch (e) { continue; }
         if (!st.isFile()) continue;
         const days = Math.floor((now - st.mtimeMs) / DAY);
-        if (!A.inStr(known, name.slice(0, -4)) && days > 30) { try { await fsp.unlink(f); n++; } catch (e) {} }
+        if (!includesCI(known, name.slice(0, -4)) && days > 30) { try { await fsp.unlink(f); n++; } catch (e) {} }
         if ((i & 15) === 15) await yieldTick();
     }
     return n;

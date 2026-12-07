@@ -5,7 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 const { INCA, SERVER, PROFILE, asWin, toLocal, parseTabComment, DATA, LOGS } = require('./paths');
-const A = require('./ahk');
+const { firstSelected, truthy } = require('./text');
+const { getMedia } = require('./mediainfo');
 const R = require('./render');
 const platform = require('./platform');
 
@@ -74,9 +75,9 @@ async function startPage(nav) {
     let msg = { command: 'Path', value: '', selected: '', address: asWin(PROFILE) + '\\Downloads\\', folder: 'Downloads' };
     const t = lastTab();
     if (t) {
-        if (R.ahkTrue(t.searchTerm)) msg = { command: 'Search', value: '', selected: '', address: t.searchTerm, folder: 'Downloads' };
-        else if (R.ahkTrue(t.playlist) && fs.existsSync(toLocal(t.playlist))) msg.address = t.playlist;
-        else if (R.ahkTrue(t.path) && fs.existsSync(toLocal(t.path))) msg.address = t.path;
+        if (truthy(t.searchTerm)) msg = { command: 'Search', value: '', selected: '', address: t.searchTerm, folder: 'Downloads' };
+        else if (truthy(t.playlist) && fs.existsSync(toLocal(t.playlist))) msg.address = t.playlist;
+        else if (truthy(t.path) && fs.existsSync(toLocal(t.path))) msg.address = t.path;
     }
     const reply = await nav.handlers.Path(msg, { headers: { 'x-inca-open': '1', 'x-inca-long': '0', 'x-inca-button': '1' } });
     const m = /^open\|(.*)$/.exec(String(reply || ''));
@@ -112,7 +113,7 @@ async function onListen(nav) {
 // Notepad() ahk.ahk L501: open the cue / json / srt / document in its app
 function notepad(msg) {
     if (!active('Notepad')) return null;
-    const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+    const m = getMedia(msg.folder, firstSelected(msg.selected));
     if (m === undefined) return standalone() ? 'toast|page out of date - open the folder again' : null;
     if (!m) return 'done';
     const f = (dir, ext) => path.join(DATA, dir, m.media + ext);

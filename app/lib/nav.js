@@ -8,10 +8,11 @@
 const fs = require('fs');
 const path = require('path');
 const popup = require('./popup');
-const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader, DATA, LOGS } = require('./paths');
-const A = require('./ahk');
+const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader, DATA, LOGS, splitWinPath } = require('./paths');
+const { includesCI, isNumeric, looseEquals, looseEqualsCase, lowerAscii, truthy } = require('./text');
+const { deleteFile, readText } = require('./textfile');
 const PL = require('./playlist');
-const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
+const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 const R = require('./render');
 const media = require('./media');
 
@@ -19,12 +20,9 @@ const SORT_LIST = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Ima
 const SORTS = SORT_LIST.split('|');
 const COMMANDS = ['Path', 'Search', 'SearchBox', 'View', 'Reload', 'More', 'Pause'].concat(SORTS);
 
-const ahkTrue = R.ahkTrue;
-const eqCS = (a, b) => (A.isNum(a) && A.isNum(b)) ? A.num(a) === A.num(b) : String(a) === String(b);	// AHK ==
-const eq = A.eq;										// AHK = and !=
 function replaceFirstCI(hay, needle) {							// StringReplace (first match only)
     hay = String(hay || '');
-    const i = A.lowerAZ(hay).indexOf(A.lowerAZ(needle));
+    const i = lowerAscii(hay).indexOf(lowerAscii(needle));
     return i < 0 ? hay : hay.slice(0, i) + hay.slice(i + String(needle).length);
 }
 const isDownloads = p => {								// the profile Downloads folder, however the path is written
@@ -33,7 +31,7 @@ const isDownloads = p => {								// the profile Downloads folder, however the p
 };
 const htmFile = f => path.join(DATA, 'html', f + '.htm');
 const listFile = f => path.join(DATA, 'temp', f + '.txt');
-function readText(p) {
+function readTextOrNull(p) {
     try { return fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''); }
     catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
@@ -92,7 +90,7 @@ function syncGlobals() {
         }
     } catch (e) { return; }
     if (!newest) return;
-    const html = readText(newest.f);
+    const html = readTextOrNull(newest.f);
     mem.file = newest.f; mem.mtime = newest.t;
     const g = globalsOf(html);
     mem.lastSearch = lastSearchOf(html);
@@ -102,15 +100,15 @@ function syncGlobals() {
 function getTabSettings(st, all) {
     st.listView = 0; st.filt = 0; st.toggles = ''; st.defPause = 0; st.sort = 'Shuffle';
     if (st.command === 'SearchBox') st.sort = 'Length';
-    if (ahkTrue(st.playlist)) st.sort = 'Playlist';
-    const html = readText(htmFile(st.folder));
+    if (truthy(st.playlist)) st.sort = 'Playlist';
+    const html = readTextOrNull(htmFile(st.folder));
     const line = firstLine(html);
     if (line && line.includes('<!--')) {
         const tab = parseTabComment(line);
         for (const k of ['sort', 'toggles', 'listView', 'defPause', 'filt']) if (k in tab) st[k] = tab[k];
         if (all) {
             for (const k of ['playlist', 'path', 'searchPath', 'subfolders']) if (k in tab) st[k] = tab[k];
-            if ('searchTerm' in tab) { st.searchTerm = tab.searchTerm; if (ahkTrue(st.searchTerm)) st.folder = st.searchTerm; }
+            if ('searchTerm' in tab) { st.searchTerm = tab.searchTerm; if (truthy(st.searchTerm)) st.folder = st.searchTerm; }
         }
         return { html, header: true, hasFilt: 'filt' in tab };
     }
@@ -142,7 +140,7 @@ function loadTab(msg, settings) {
 function panelAddress(st) {
     const parts = String(st.address || '').split('|');
     const x = parts[1], y = parts[0];
-    if (!ahkTrue(x)) return;
+    if (!truthy(x)) return;
     const pick = list => String(list || '').split('|')[Number(x) - 1] || '';
     if (y === 'subs') st.address = pick(st.subfolders);
     else if (y === 'fol') st.address = pick(st.fol);
@@ -156,14 +154,14 @@ function doPath(st) {
     const address = st.address;
     if (!exists(address)) { st.toast = 'not found'; return true; }
     st.reload = 3;
-    if (A.inStr(address, '.m3u')) {
-        const sp = A.splitPath(address);
+    if (includesCI(address, '.m3u')) {
+        const sp = splitWinPath(address);
         st.playlist = address;
         st.path = sp.dir + '\\';
         st.folder = sp.nameNoExt;
     } else {
         let dir = String(address);
-        if (!isDir(dir)) dir = A.splitPath(dir).dir;			// a file: open the folder it is in
+        if (!isDir(dir)) dir = splitWinPath(dir).dir;			// a file: open the folder it is in
         if (!dir.endsWith('\\')) dir += '\\';
         st.playlist = '';
         st.path = dir;
@@ -182,21 +180,21 @@ function doSearch(st) {
     st.reload = 3;
     if (st.long || st.command !== 'SearchBox') st.playlist = '';
     let address = st.address;
-    if (!ahkTrue(address)) return true;
+    if (!truthy(address)) return true;
     address = String(address).replace(/^[ \t]+|[ \t]+$/g, '');
     if (st.command === 'SearchBox') address = st.long ? address.split(' ').join('+') : address.split('+').join(' ');
     address = address.replace(/^\w/, c => c.toUpperCase());
     st.searchTerm = address;
     mem.lastSearch = address;
-    if (ahkTrue(st.searchTerm)) {
+    if (truthy(st.searchTerm)) {
         if (BAD_NAME.test(st.searchTerm)) { st.toast = 'cannot search for ' + st.searchTerm; return true; }
         st.folder = st.searchTerm;
         getTabSettings(st, 0);
         st.searchPath = st.searchFolders;
         let found = false;
-        for (const f of String(st.searchPath).split('|')) if (A.inStr(st.path, f)) found = true;
-        if (ahkTrue(st.path) && !found) st.searchPath = st.path + '|' + st.searchPath;
-        if (!A.inStr(SORT_LIST, st.command)) {
+        for (const f of String(st.searchPath).split('|')) if (includesCI(st.path, f)) found = true;
+        if (truthy(st.path) && !found) st.searchPath = st.path + '|' + st.searchPath;
+        if (!includesCI(SORT_LIST, st.command)) {
             if (st.command === 'SearchBox') { st.toggles = ''; st.listView = 1; st.sort = 'Length'; }
             st.filt = 0;
         }
@@ -208,34 +206,34 @@ function doSearch(st) {
 function doSort(st) {
     let command = st.command;
     let value = st.value;
-    if (!A.isNum(value)) value = 0;
-    if (eqCS(value, st.filt) && !eq(st.sort, command)) value = st.filt = 0;
-    if (!eq(st.sort, command)) st.filt = 0;
-    if (eq(command, 'Type')) {
-        command = eq(value, 1) ? 'Video' : eq(value, 2) ? 'Image' : eq(value, 3) ? 'Audio' : eq(value, 4) ? 'Fav' : command;
-        if (ahkTrue(value) || !eq(st.sort, 'Type')) st.toggles = '';
-        if (ahkTrue(value) && eqCS(st.sort, 'Type')) st.sort = 'Alpha';
+    if (!isNumeric(value)) value = 0;
+    if (looseEqualsCase(value, st.filt) && !looseEquals(st.sort, command)) value = st.filt = 0;
+    if (!looseEquals(st.sort, command)) st.filt = 0;
+    if (looseEquals(command, 'Type')) {
+        command = looseEquals(value, 1) ? 'Video' : looseEquals(value, 2) ? 'Image' : looseEquals(value, 3) ? 'Audio' : looseEquals(value, 4) ? 'Fav' : command;
+        if (truthy(value) || !looseEquals(st.sort, 'Type')) st.toggles = '';
+        if (truthy(value) && looseEqualsCase(st.sort, 'Type')) st.sort = 'Alpha';
         value = 0;
-    } else if (A.inStr(SORT_LIST, command) && !eq(st.sort, command)) {
-        if (eqCS(value, st.filt)) st.filt = 0;
+    } else if (includesCI(SORT_LIST, command) && !looseEquals(st.sort, command)) {
+        if (looseEqualsCase(value, st.filt)) st.filt = 0;
         else st.filt = value;
     }
     st.reload = 3;
-    if (!eq(st.filt, value) && !eq(value, st.searchTerm)) st.filt = value;
-    else if (A.inStr(SORT_LIST, command)) {
+    if (!looseEquals(st.filt, value) && !looseEquals(value, st.searchTerm)) st.filt = value;
+    else if (includesCI(SORT_LIST, command)) {
         const toggleList = 'Reverse Recurse Video Image Audio Fav';
-        if (!eq(st.sort, command)) {
-            if (!eq(command, 'Reverse') && !A.inStr(toggleList, command)) st.toggles = replaceFirstCI(st.toggles, 'Reverse');
-        } else if (!eq(st.sort, 'Shuffle')) command = 'Reverse';
-        if (A.inStr(toggleList, command)) {
-            if (!A.inStr(st.toggles, command)) st.toggles = String(st.toggles || '') + command;
+        if (!looseEquals(st.sort, command)) {
+            if (!looseEquals(command, 'Reverse') && !includesCI(toggleList, command)) st.toggles = replaceFirstCI(st.toggles, 'Reverse');
+        } else if (!looseEquals(st.sort, 'Shuffle')) command = 'Reverse';
+        if (includesCI(toggleList, command)) {
+            if (!includesCI(st.toggles, command)) st.toggles = String(st.toggles || '') + command;
             else st.toggles = replaceFirstCI(st.toggles, command);
         } else st.sort = command;
         if (String(st.toggles || '').length < 3) st.toggles = '';
     }
     st.command = command;
     st.value = value;
-    if (ahkTrue(st.searchTerm)) return doSearch(st);
+    if (truthy(st.searchTerm)) return doSearch(st);
     return true;
 }
 
@@ -249,7 +247,7 @@ function checkPlaylist(st) {
     for (const e of list) {
         const source = e.path;
         if (exists(source)) continue;
-        const sp = A.splitPath(source);
+        const sp = splitWinPath(source);
         for (const f of space.split('|')) {
             const y = f + sp.nameNoExt + '.' + sp.ext;
             const local = f ? toLocal(y) : path.join(INCA, sp.nameNoExt + '.' + sp.ext);	// "" -> working dir (inca)
@@ -266,7 +264,7 @@ function checkPlaylist(st) {
 // keeps the page's layout. Sorted pages (Alpha, Date, Size, Length, Type, Playlist): the fresh list is already in the page's sort order,
 // so new files land where that sort puts them (Date = newest first = top) and entries that are gone just drop out.
 // Shuffle: entries that are still there keep the order the page already had, new files go first (top), gone ones drop out.
-const isShuffle = st => st.sort === 'Shuffle' || (st.sort === 'Playlist' && !ahkTrue(st.playlist));	// Playlist with no playlist is a shuffle
+const isShuffle = st => st.sort === 'Shuffle' || (st.sort === 'Playlist' && !truthy(st.playlist));	// Playlist with no playlist is a shuffle
 function keepOrder(fresh, oldList, shuffle) {
     if (!shuffle) return fresh;
     const key = l => String(l.split('/')[1] || '').toLowerCase();
@@ -284,10 +282,10 @@ function keepOrder(fresh, oldList, shuffle) {
 }
 
 async function createList(st) {
-    if (ahkTrue(st.playlist)) checkPlaylist(st);
-    if (!ahkTrue(st.searchPath)) st.searchPath = st.path;
+    if (truthy(st.playlist)) checkPlaylist(st);
+    if (!truthy(st.searchPath)) st.searchPath = st.path;
     R._clearWalkCache();							// real render: never use a cached walk
-    const before = st.keepOrder ? readText(listFile(st.folder)) : null;
+    const before = st.keepOrder ? readTextOrNull(listFile(st.folder)) : null;
     st.list = await R.createListAsync(st);
     if (before) st.list = keepOrder(st.list, before, isShuffle(st));
     st.changed = before == null || listLines(before).join('\n') !== listLines(st.list).join('\n');
@@ -296,11 +294,11 @@ async function createList(st) {
 
 // RenderPage() L2036 side effects (History, -history.m3u, Index) then the page itself
 async function renderPage(st, silent) {
-    if (!ahkTrue(st.path)) return { skipped: true };
-    if (!ahkTrue(st.index)) st.index = 0;
+    if (!truthy(st.path)) return { skipped: true };
+    if (!truthy(st.index)) st.index = 0;
     let list = st.list;
     if (list == null) {
-        list = readText(listFile(st.folder)) || '';
+        list = readTextOrNull(listFile(st.folder)) || '';
         st.listSize = listLines(list).length;
     }
     const more = st.command === 'More';
@@ -308,11 +306,11 @@ async function renderPage(st, silent) {
     const page = Number(st.index) > 32 ? Number(st.index) : st.folder === 'History' ? 300 : 32;
     const histSrc = asWin(INCA) + '\\cache\\temp\\' + st.folder + '-history.m3u';
     const histFile = toLocal(histSrc);
-    const inTemp = A.inStr(st.path, '\\cache\\temp\\') || inDataTemp(st.path);	// old name (History.m3u) or the real folder
-    if (!more && !inTemp) A.fileDelete(histFile);
-    if (list && !A.inStr(st.folder, '-history') && !A.inStr(st.playlist, 'History.m3u')) {
-        const history = A.fileRead(P.history);					// History() L382
-        if (!eq(st.folder, 'History') && !A.inStr(history, histSrc) && histSrc.length > 4)
+    const inTemp = includesCI(st.path, '\\cache\\temp\\') || inDataTemp(st.path);	// old name (History.m3u) or the real folder
+    if (!more && !inTemp) deleteFile(histFile);
+    if (list && !includesCI(st.folder, '-history') && !includesCI(st.playlist, 'History.m3u')) {
+        const history = readText(P.history);					// History() L382
+        if (!looseEquals(st.folder, 'History') && !includesCI(history, histSrc) && histSrc.length > 4)
             PL.append(P.history, { path: histSrc });
     }
     let n = 0;
@@ -323,7 +321,7 @@ async function renderPage(st, silent) {
         if (!(n > lastIndex && n < lastIndex + page + 1)) continue;
         const item = line.split('/');
         const src = item[1] || '';
-        if (eq(item[2] || '', 'video')) toIndex.push(src);
+        if (looseEquals(item[2] || '', 'video')) toIndex.push(src);
         if (!inTemp) histList.push({ path: src });
     }
     if (histList.length) PL.append(histFile, histList);
@@ -369,7 +367,7 @@ async function run(msg, opts) {
     const st = loadTab(msg, settings);
     st.long = !!(opts && opts.long);
     const cmd = st.command;
-    if (cmd === 'Path' || cmd === 'Search' || A.inStr(SORT_LIST, cmd)) panelAddress(st);
+    if (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd)) panelAddress(st);
     // inca.exe cannot render any more: a tab with no page state can still navigate, everything else says so
     if (!st.known && cmd !== 'Path' && cmd !== 'Search' && cmd !== 'SearchBox')
         return cmd === 'Rerender' ? '' : 'toast|page out of date - open the folder again';
@@ -377,7 +375,7 @@ async function run(msg, opts) {
     if (cmd === 'Rerender') {						// inca.exe changed files (Delete, Rename, Move, ...): Messages() reload
         if (msg.override) Object.assign(st, msg.override);			// MoveEntry: sort = Playlist, toggles = (AHK globals)
         st.reload = st.value;
-        st.index = ahkTrue(st.address) ? st.address : 0;
+        st.index = truthy(st.address) ? st.address : 0;
         st.keepOrder = 1;						// delete / move / rename: what is left keeps its Shuffle order
     } else if (cmd === 'Path') ok = doPath(st);
     else if (SORTS.includes(cmd)) ok = doSort(st);
@@ -394,14 +392,14 @@ async function run(msg, opts) {
         } else if (st.address === 'back') {			// returned from the player to prof\Downloads: re-list so job outputs show; reload only if the list changed
             if (!isDownloads(st.path)) return 'done';
             st.reload = 2; st.index = 0; st.keepOrder = 1; st.onlyIfChanged = 1;
-        } else if (ahkTrue(st.reload) && st.sort === 'Shuffle') st.reload = 1;
+        } else if (truthy(st.reload) && st.sort === 'Shuffle') st.reload = 1;
     } else if (cmd === 'Pause') {
         st.defPause = st.value;
         await renderPage(st, 1);
     }
     if (!ok) return null;
     if (st.toast) return 'toast|' + st.toast;
-    const scanning = eqCS(st.reload, 2) || eqCS(st.reload, 3);
+    const scanning = looseEqualsCase(st.reload, 2) || looseEqualsCase(st.reload, 3);
     if (scanning) startScan(st);
     const T0 = Date.now(), tr = !!(opts && opts.open);
     if (tr) tlog('node-recv', 0, cmd + ' ' + st.folder);
@@ -409,7 +407,7 @@ async function run(msg, opts) {
         if (scanning) await createList(st);
         if (st.onlyIfChanged && !st.changed) return 'done';
         if (tr) tlog('list-done', Date.now() - T0, 'walk=' + (st.walkMs || 0) + 'ms files=' + (st.listSize || 0));
-        if (ahkTrue(st.reload)) {
+        if (truthy(st.reload)) {
             if (scanning && st.listSize >= 2) scanProgress(st.listSize);
             const r = await renderPage(st, 0);
             if (tr) tlog('render-done', Date.now() - T0, st.folder);
@@ -435,7 +433,7 @@ function handle(msg, req) {
     const long = h['x-inca-long'] === '1';					// missing (old java.js) = short click
     const button = String(h['x-inca-button'] || '');
     const open = h['x-inca-open'] === '1';
-    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || A.inStr(SORT_LIST, cmd))) return Promise.resolve('');	// right click: nothing (as AHK)
+    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd))) return Promise.resolve('');	// right click: nothing (as AHK)
     if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req);	// MoveFiles (Phase 6 strip: always Node)
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
         navGen++;							// a long follow-up cancels the short render still in flight

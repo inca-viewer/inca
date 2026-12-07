@@ -6,15 +6,17 @@
 // Phase 2 replies use toast|<message> so java.js can show an in-page message in place of AHK PopUp.
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, urlToPath, stripServer, DATA, LOGS } = require('./paths');
-const A = require('./ahk');
+const { P, INCA, urlToPath, stripServer, DATA, LOGS, splitWinPath } = require('./paths');
+const { firstSelected, includesCI, isNumeric, looseEquals, toNumber } = require('./text');
+const { BOM, appendText, deleteFile, readText } = require('./textfile');
+const { getMedia } = require('./mediainfo');
 const PL = require('./playlist');
 const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
 const queue = require('./queue');
 const media = require('./media');
 
-const OUT = text => A.BOM + text;				// as AhkReply(...) in ahk.ahk, UTF-8
+const OUT = text => BOM + text;				// as AhkReply(...) in ahk.ahk, UTF-8
 const toast = msg => OUT('toast|' + msg);
 
 const { toLocal } = require('./paths');			// AHK paths -> real paths (old cache\ names -> data\)
@@ -56,7 +58,7 @@ function binLater(file) {
 // No retries, waits, read-back or per-file queue: the write is synchronous, so saves of one file cannot interleave.
 // The previous version is copied aside first and goes to the Recycle Bin after the reply (never the new file).
 function writeOnce(file, text) {
-    const body = Buffer.from(A.BOM + String(text).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
+    const body = Buffer.from(BOM + String(text).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (e) { return e.code || e.message || 'write failed'; }
     for (let tries = 1; ; tries++) {				// Windows: retry briefly if something has the file open
         try { fs.writeFileSync(file, body); return ''; }
@@ -83,11 +85,11 @@ function pruneSpeechLater(media, jsonFile) {
         try {
             const speechDir = P.speech(media);
             if (!fs.existsSync(jsonFile) || !fs.existsSync(speechDir)) return;
-            const txt = A.fileRead(jsonFile);			// read now (not at save time): a newer save may have added a voice
+            const txt = readText(jsonFile);			// read now (not at save time): a newer save may have added a voice
             const used = {};
             for (const raw of txt.split('\n')) {
                 const line = raw.replace(/\r$/, '');
-                if (!A.inStr(line, '"voice"')) continue;
+                if (!includesCI(line, '"voice"')) continue;
                 const mm = /"voice"\s*:\s*"(\/[^"]+)"/.exec(line);
                 if (mm) {
                     const p = speechUsedPath(mm[1]);
@@ -194,55 +196,55 @@ const handlers = {
 
     // History() L382: append the selected media with its start time
     async History(msg) {
-        const sel = A.firstSelected(msg.selected);
+        const sel = firstSelected(msg.selected);
         let src = '';
         if (msg.selected) {						// Messages(): if selected getMedia(...)
-            const m = A.getMedia(msg.folder, sel);
+            const m = getMedia(msg.folder, sel);
             if (m === undefined) return toast('page out of date - open the folder again');
             src = m ? m.src : '';
         }
-        const history = A.fileRead(P.history);
+        const history = readText(P.history);
         const start = msg.value !== '' ? msg.value : '0.0';
-        if (!A.eq(msg.folder, 'History') && !A.inStr(history, src) && src.length > 4)
+        if (!looseEquals(msg.folder, 'History') && !includesCI(history, src) && src.length > 4)
             PL.append(P.history, { path: src, start });
         return OUT('done');
     },
 
     // "Goto" in ProcessMessage() L256: append a cue line, return the whole cue file
     async Goto(msg) {
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+        const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return toast('page out of date - open the folder again');
         const file = P.cues(m.media);
-        A.fileAppend(file, '\r\n' + msg.value);
-        return OUT('cues|' + A.fileRead(file));
+        appendText(file, '\r\n' + msg.value);
+        return OUT('cues|' + readText(file));
     },
 
     // addCue() L1185: replace the rate/skinny cue at time `address`, return the cue file
     async addCue(msg) {
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+        const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return toast('page out of date - open the folder again');
-        if (!A.isNum(msg.address) && msg.address !== '') return toast('page out of date - open the folder again');
+        if (!isNumeric(msg.address) && msg.address !== '') return toast('page out of date - open the folder again');
         const vals = msg.value.split(',');				// StringSplit, vals, value, `,
         const v = i => vals[i - 1] ?? '';
-        const cue = (A.num(msg.address) ?? 0).toFixed(2);		// Format("{:.2f}", address)
-        const n1 = A.num(v(1)), n2 = A.num(v(2));
+        const cue = (toNumber(msg.address) ?? 0).toFixed(2);		// Format("{:.2f}", address)
+        const n1 = toNumber(v(1)), n2 = toNumber(v(2));
         if (n1 !== null && n2 !== null && n1 + n2 > 4) return '';	// guard: no write, no reply
         const file = P.cues(m.media);
-        const cues = A.fileRead(file);
+        const cues = readText(file);
         let updated = '';
         for (const raw of cues.split('\n')) {				// Loop, Parse, cues, `n, `r
             const line = raw.replace(/^\r+|\r+$/g, '');
             if (!line) continue;
             const a = line.split('|');
             const a1 = a[0] ?? '', a2 = a[1] ?? '';
-            if ((A.eq(a2, 'rate') || A.eq(a2, 'skinny')) && A.eq(a1, cue)) {
-                const i = A.eq(a2, 'rate') ? 1 : 2;
-                if (A.eq(v(i), 'undefined')) updated += line + '\r\n';
+            if ((looseEquals(a2, 'rate') || looseEquals(a2, 'skinny')) && looseEquals(a1, cue)) {
+                const i = looseEquals(a2, 'rate') ? 1 : 2;
+                if (looseEquals(v(i), 'undefined')) updated += line + '\r\n';
             }
             else updated += line + '\r\n';
         }
         ['rate', 'skinny'].forEach((type, k) => {
-            const n = A.num(v(k + 1));
+            const n = toNumber(v(k + 1));
             if (n) updated += cue + '|' + type + '|' + v(k + 1) + '\r\n';
         });
         updated = updated.replace(/[\r\n]+$/, '');			// RTrim(updatedCues, "`r`n")
@@ -252,9 +254,9 @@ const handlers = {
         }
         // Toggle/clear is "if 1*vals" above (a 0 or empty value drops that type).
         // The old FileDelete-then-maybe-write meant a no-change save deleted the file; only rewrite when changed.
-        if (!A.eq(updated, cues)) {
-            A.fileDelete(file);
-            if (updated) A.fileAppend(file, updated);
+        if (!looseEquals(updated, cues)) {
+            deleteFile(file);
+            if (updated) appendText(file, updated);
         }
         return OUT('cues|' + updated);
     },
@@ -268,22 +270,22 @@ const handlers = {
             || ((/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1]);
         if (!srcInJson) { saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length); return toast('NOT saved - no source in the captions'); }
         const jsonSrcWin = editedSrcPath(srcInJson);
-        const sp = A.splitPath(jsonSrcWin);
+        const sp = splitWinPath(jsonSrcWin);
         const media = sp.nameNoExt, ext = sp.ext;
-        if (!media || !ext || A.eq(ext, 'htm')) { saveTrace('EditedSave', 'FAILED bad src=' + srcInJson); return toast('NOT saved - cannot save captions for this page'); }
+        if (!media || !ext || looseEquals(ext, 'htm')) { saveTrace('EditedSave', 'FAILED bad src=' + srcInJson); return toast('NOT saved - cannot save captions for this page'); }
         const jsonFile = P.json(media);
         let existed = false;
         try { existed = fs.existsSync(jsonFile); } catch (e) {}
         const reload = !existed;				// first json of this media: the page is rebuilt so its data= points at it
         if (json) {
             let err = saveKeepingOld(jsonFile, json);
-            const want = Buffer.byteLength(A.BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-            saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + srcInJson + ' folder=' + msg.folder + ' index=' + A.firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
+            const want = Buffer.byteLength(BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
+            saveTrace('EditedSave', (err ? 'FAILED ' + err + ' ' : 'ok ') + 'file=' + jsonFile + ' wanted=' + want + ' ondisk=' + diskBytes(jsonFile) + ' src=' + srcInJson + ' folder=' + msg.folder + ' index=' + firstSelected(msg.selected) + ' new=' + (!existed ? 1 : 0));
             if (err) { return toast('NOT saved - ' + err); }
-            const srtFile = A.eq(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media);		// a video's captions live in data\srt\<media>.srt
-            if (A.eq(ext, 'txt') || fs.existsSync(srtFile)) {
-                const srcLocal = A.eq(ext, 'txt') ? toLocal(jsonSrcWin) : srtFile;
-                if (A.eq(ext, 'txt')) {
+            const srtFile = looseEquals(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media);		// a video's captions live in data\srt\<media>.srt
+            if (looseEquals(ext, 'txt') || fs.existsSync(srtFile)) {
+                const srcLocal = looseEquals(ext, 'txt') ? toLocal(jsonSrcWin) : srtFile;
+                if (looseEquals(ext, 'txt')) {
                     const texts = textsFromJson(json, parsed);
                     if (texts.length || fs.existsSync(srcLocal)) {
                         err = saveKeepingOld(srcLocal, texts.map(t => t + '\n\n').join(''));
@@ -301,7 +303,7 @@ const handlers = {
             }
         }
         if (fs.existsSync(jsonFile)) pruneSpeechLater(media, jsonFile);		// after the reply, batched; only touches cache\speech\<media>, never caption files
-        const index = A.firstSelected(msg.selected);
+        const index = firstSelected(msg.selected);
         const hasMedia = (fs.existsSync(P.srt(media)) || fs.existsSync(jsonFile)) ? 1 : 0;
         let reply = 'edited|' + hasMedia + '|' + index;
         if (reload) reply += '|reload';			// first json: AHK set reload:=1 → RenderPage / F5
@@ -315,7 +317,7 @@ const handlers = {
 
     // Crop() L411: one cropped frame (or image) into Downloads
     async Crop(msg) {
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+        const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return OUT('done');				// AHK returns, Messages still writes done (no popup)
         const c = String(msg.value).split(',');
         const cx = c[0] ?? '', cy = c[1] ?? '', cw = c[2] ?? '', ch = c[3] ?? '';
@@ -330,10 +332,10 @@ const handlers = {
     // newClone() L461: 20-second voice reference from the current media
     async newClone(msg) {
         if (!msg.address) return toast('no name');
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+        const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (m === undefined) return toast('page out of date - open the folder again');
         if (m && (m.type === 'video' || m.type === 'audio')) {
-            const end = round1((A.num(msg.value) ?? 0) + 20);
+            const end = round1((toNumber(msg.value) ?? 0) + 20);
             const dest = P.voiceFile(msg.address);
             if (fs.existsSync(dest)) await recycle(dest);
             const args = ['-ss', msg.value, '-to', String(end), '-i', m.src, '-y', 'file:' + dest];
@@ -345,7 +347,7 @@ const handlers = {
 
     // Thumb: Messages() L294 — Index(src) of the current media, wait, then done. No reload.
     async Thumb(msg) {
-        const m = A.getMedia(msg.folder, A.firstSelected(msg.selected));
+        const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (m === undefined) return toast('page out of date - open the folder again');
         if (!m) return OUT('done');
         await media.index(m.src, 0, 1);
@@ -357,7 +359,7 @@ const handlers = {
         if (!msg.folder) return toast('page out of date - open the folder again');
         const ids = String(msg.selected || '').split(',').filter(s => s !== '');
         for (const id of ids) {
-            if (A.getMedia(msg.folder, id) === undefined) return toast('page out of date - open the folder again');
+            if (getMedia(msg.folder, id) === undefined) return toast('page out of date - open the folder again');
         }
         const folder = msg.folder, selected = msg.selected;
         const job = queue.enqueue(j => media.loudNormSelected(folder, selected, j));
