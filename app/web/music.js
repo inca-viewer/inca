@@ -50,7 +50,8 @@ const music = (() => {
     row.classList.add('playing')
     buildViz(row)
     paintPlay()
-    const start = Number(params(r)[1]) || 0 // the m3u start-time (#EXTVLCOPT:start-time) or the fav start
+    // playlist only: #EXTVLCOPT:start-time. Folder pages stay at 0 (not the video thumb preview, not a fav seek).
+    const start = playlist ? Number(params(r)[1]) || 0 : 0
     if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
     const wantSrc = audio.src

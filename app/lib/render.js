@@ -546,7 +546,9 @@ function spool(state, input, count, start, fold) {
     if (!playlist) {
         st = 0;
         const dur = readDur(filen);
-        if (dur && med === 'video') {
+        // music view plays from 0 (or an m3u start-time). The ~20s offset is only
+        // the grid/list thumbnail preview, not a playback start.
+        if (dur && med === 'video' && !isMusicPage(state)) {
             const d = Number(dur) || 0;
             if (d > 61) st = 20.1 + (4 * (d - 20)) / 200;
             else st = (4 * d) / 200;
