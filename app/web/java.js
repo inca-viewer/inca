@@ -1784,7 +1784,7 @@ function popBox() {
     const t = document.createElement('span')
     t.id = 'incaToast'
     t.style.cssText =
-      'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;display:inline-block;transform-origin:50% 50%'
+      'opacity:0;transition:opacity .2s;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:80vw;transform-origin:50% 50%'
     box.append(t)
     ;(document.documentElement || document.body).appendChild(box) // not on body: body stays opacity 0 until onload (images), which hid the residual for ~1.5s or left it on the old page
     if (typeof mySelected !== 'undefined' && mySelected) box.prepend(mySelected)
@@ -1803,9 +1803,12 @@ function popPlace(box) {
 function toastClip(msg) {
   // filenames in every popup: first 15 characters + …; the rest of the wording stays
   msg = String(msg ?? '')
-  const clip = s => (s.length <= 16 ? s : s.slice(0, 15) + '…')
+  const clip = s => {
+    const c = Array.from(s) // whole characters, so emoji and other UTF stay intact
+    return c.length <= 16 ? s : c.slice(0, 15).join('') + '…'
+  }
   if (/^NOT saved|^page out of date/.test(msg)) return msg
-  const m = msg.match(/^((?:\d+(?: of \d+)? - )?[a-z][a-z ]*? - )(.+)$/) // "3 of 9 - indexing - " then the name; a title with its own " - " is still clipped
+  const m = msg.match(/^((?:\d+(?: of \d+)? - )?[a-z][a-z0-9 ]*? - )(.+)$/s) // "3 of 9 - indexing - " then the name; a title with its own " - " is still clipped
   if (m) return m[1] + clip(m[2])
   const i = msg.lastIndexOf(' - ')
   if (i >= 0) return msg.slice(0, i + 3) + clip(msg.slice(i + 3))

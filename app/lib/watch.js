@@ -138,7 +138,7 @@ async function scan(entry) {
                 const out = await media.transcode('myMp4', src, 0, 0);
                 popup.clearIf(msgWebm);
                 log('webm->mp4', f.full + ' -> ' + (out || 'failed'));
-                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 }); // name popup when the background conversion finished
+                if (out) popup.set('converted to mp4 - ' + splitWinPath(src).nameNoExt, { ms: 2500 }); // labelled so the popup clips the name
             }
             done.set(f.full, f.key);
             continue;
