@@ -702,7 +702,11 @@
     Global inca
     DllCall("winmm\mciSendString", "Str", "close incaSilent", "Ptr", 0, "UInt", 0, "Ptr", 0)
     if (on = "")
+      {
       on := Setting("AudioAwake")
+      if (on = "")
+        on := 1					; no saved token: default on
+      }
     if !on
       return
     wav := inca . "\app\helper\silent.wav"

@@ -16,7 +16,7 @@ const DEF = {
     AutoIndex: '1',
     EdgeAlign: '1',
     NotepadBack: '1',
-    AudioAwake: '0',
+    AudioAwake: '1',
     FontSize: '16',
     BgHue: '40',
     BgTint: '4',
