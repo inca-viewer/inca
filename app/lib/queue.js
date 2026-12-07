@@ -1,4 +1,4 @@
-// Async job queue for ffmpeg work. Concurrency 1: AHK uses shared temp names
+// Async job queue for ffmpeg work. Concurrency 1: the jobs use shared temp names
 // (cache\temp\temp.mp4, temp.txt) and a single GPU encoder, so two jobs at once
 // would stomp each other. Tests can call _reset() and _setConcurrency().
 

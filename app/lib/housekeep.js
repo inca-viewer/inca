@@ -1,6 +1,6 @@
-// Phase 8 strip: the start-up clean-up of Initialize() (ahk.ahk), always done by Node when it starts.
+// The start-up clean-up, done by Node when it starts.
 //   cache\temp\*.*            deleted (files only)
-//   fav\History.m3u           last 90 entries kept (same off-by-one as AHK), entries whose file is gone dropped
+//   fav\History.m3u           last 90 entries kept (really 91: the long-standing off-by-one is kept), entries whose file is gone dropped
 //   cache\html\*.htm          older than 30 days deleted unless the name is in Fol / Fav / Music / Search
 // Runs after node-ready.txt (deferred from the listen callback) and yields so it cannot delay startup or the first render.
 const fs = require('fs');
@@ -22,13 +22,13 @@ async function clearTemp() {
     for (let i = 0; i < names.length; i++) {
         const f = path.join(dir, names[i]);
         if (/\.txt$/i.test(names[i]) && fs.existsSync(path.join(DATA, 'html', names[i].slice(0, -4) + '.htm'))) continue;	// list of a page that still exists: an open browser tab (or its restored copy) numbers its thumbs from it
-        try { if ((await fsp.stat(f)).isFile()) { await fsp.unlink(f); n++; } } catch (e) {}	// open (chatterbox.log) = skipped, like AHK
+        try { if ((await fsp.stat(f)).isFile()) { await fsp.unlink(f); n++; } } catch (e) {}	// open (chatterbox.log) = skipped
         if ((i & 15) === 15) await yieldTick();
     }
     return n;
 }
 
-// Initialize(): keep the last 90 History entries (plus one, as AHK did) whose file still exists
+// keep the last 90 History entries (plus one, as always) whose file still exists
 async function trimHistory() {
     if (!fs.existsSync(P.history)) return 0;
     const list = PL.read(P.history);
@@ -67,7 +67,7 @@ async function pruneHtm(now) {
 
 // -> a summary for the trace, or null when the work is skipped
 async function run(now) {
-    // Phase 8 strip: always runs (inca.exe no longer does this clean-up)
+    // Always runs (inca.exe no longer does this clean-up)
     const t0 = Date.now();
     const temp = await clearTemp();
     const history = await trimHistory();

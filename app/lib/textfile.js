@@ -1,6 +1,6 @@
 // Text files in Inca's own format (UTF-8 with BOM, CRLF), which the Windows helper and other tools also read.
 const fs = require('fs');
-const { physical } = require('./paths');		// old cache\ names -> data\ (batch 6 layout)
+const { physical } = require('./paths');		// old cache\ names -> data\
 
 const BOM = '\uFEFF';
 

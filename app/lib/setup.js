@@ -1,4 +1,4 @@
-// Batch 8: first-run / settings page, served by Node at /setup (no AHK, works on any OS).
+// First-run / settings page, served by Node at /setup (works on any OS).
 // Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
 // Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed
 // on save). Every other key and token (Fol, Search, Fav, Music, anything else, even old Mute/Pause) is left as it is, via iniWrite.
@@ -76,7 +76,7 @@ function apply(f) {
     if (list) { const t = []; for (const x of String(f.terms || '').split(/\r?\n/)) { const y = x.replace(/\|/g, '').trim(); if (y && !t.some(z => z.toLowerCase() === y.toLowerCase())) t.push(y); } w('Search', t.join('|')); }
     if (list) { const v = list.map(x => x + '\\').join('|'); w('searchFolders', v); w('indexFolders', v); w('Fol', favs.map(x => x + '\\').join('|')); }
     else if (fresh) { w('searchFolders', ''); w('indexFolders', ''); }
-    if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, '');	// AHK IniRead gives "ERROR" for a missing key
+    if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, '');	// a missing key would read as "ERROR" in the helper
     return { ok: true };
 }
 
@@ -131,7 +131,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)};
-document.addEventListener('pointerdown', e => {					// AHK Find() searches on a long click over IBeam; don't do that in text fields
+document.addEventListener('pointerdown', e => {					// the helper searches on a long click over text; don't do that in text fields
   const f = e.target.closest && e.target.closest('input,textarea'); if (!f) return;
   f.style.cursor = 'default';
   const up = () => { f.style.cursor = ''; document.removeEventListener('pointerup', up); };

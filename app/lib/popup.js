@@ -1,4 +1,4 @@
-// Phase 9: live user messages for the Inca page (stand-in for AHK PopUp / Indexer).
+// Live user messages for the Inca page (popups and indexer progress).
 // The page polls GET /popup and shows the text near the mouse. Sticky messages
 // (scan counter, indexer progress) stay until clear(); timed ones expire.
 let text = '';

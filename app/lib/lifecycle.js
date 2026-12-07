@@ -1,4 +1,4 @@
-// Phase 7b / 9: YtDlp and Quit are always Node (no node-cmds.txt line).
+// YtDlp and Quit are always Node (no node-cmds.txt line).
 //   YtDlp  POST /yt-dlp  body = url   -> cache\apps\yt-dlp(.exe) --no-mtime -P <Downloads> -f bestvideo+bestaudio <url>
 //          (the input helper Find() sends the YouTube url here; Watch then indexes it)
 //   Quit   POST /quit                 -> stop the AI servers (ports 8004-8006), inca.exe, then Node itself

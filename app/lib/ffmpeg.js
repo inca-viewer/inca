@@ -1,5 +1,5 @@
 // ffmpeg / ffprobe runner. Uses cache\apps\ffmpeg.exe (or ffprobe.exe) when
-// present (AHK's path), otherwise the same name on PATH.
+// present, otherwise the same name on PATH.
 // _setRun() lets tests intercept the command without a real ffmpeg.
 // INCA_FFMPEG_LOG: record {bin,args} as JSON lines and touch the -y output.
 // INCA_FFPROBE_STDOUT: returned as stdout for mocked probe calls.
@@ -11,7 +11,7 @@ const { INCA } = require('./paths');
 
 let runFn;
 
-function binFor(name) {					// Phase 7: lib/platform.js (cache\apps\<name>.exe on Windows, cache/apps/<name> or PATH on Linux)
+function binFor(name) {					// Lib/platform.js (cache\apps\<name>.exe on Windows, cache/apps/<name> or PATH on Linux)
     return require('./platform').bin(name);
 }
 
@@ -26,7 +26,7 @@ function touchDashY(args) {
         fs.writeFileSync(out, 'mock');
         return;
     }
-    // some AHK commands put -y later, or use the last arg as output (concat, jpg)
+    // some commands put -y later, or use the last arg as output (concat, jpg)
     const last = args[args.length - 1];
     if (last && !String(last).startsWith('-') && args.includes('-y')) {
         const out = String(last).replace(/^file:/, '');

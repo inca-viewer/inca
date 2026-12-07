@@ -1,8 +1,8 @@
-// Inca folder layout and path conversions, matching what ahk.ahk uses.
+// Inca folder layout and path conversions (the helper uses the same layout).
 const fs = require('fs');
 const path = require('path');
 
-// Layout (batch 6):  inca\inca.exe  inca\fav  inca\music
+// Layout:  inca\inca.exe  inca\fav  inca\music
 //                    inca\app\server.js  app\lib  app\web  app\helper  app\tools (node, ffmpeg, yt-dlp, Ahk2Exe, ai, python ...)
 //                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\settings.ini (with fav, music)
 const APP = path.dirname(__dirname);				// inca\app (holds server.js and lib)
@@ -12,8 +12,8 @@ const HELPER = path.join(APP, 'helper');			// ahk.ahk, compile.cmd, inca.exe
 const TOOLS = path.join(APP, 'tools');				// third-party programs (was cache\apps)
 const DATA = path.join(INCA, 'data');				// user data (was cache\), never replaced by an update
 const LOGS = path.join(DATA, 'logs');
-const PROFILE = process.env.USERPROFILE || process.env.HOME || '';	// AHK: EnvGet, profile, UserProfile
-const SERVER = 'http://localhost:3000/';			// AHK: Global server
+const PROFILE = process.env.USERPROFILE || process.env.HOME || '';
+const SERVER = 'http://localhost:3000/';
 const SETTINGS = path.join(INCA, 'settings.ini');		// [Settings] (was ini.ini)
 const SETTINGS_LEGACY = path.join(INCA, 'ini.ini');
 
@@ -69,7 +69,7 @@ function physical(p) {
     return rest ? path.join(base, ...rest.split('/')) : base;
 }
 
-// AHK StrReplace is case-insensitive for A-Z only (StringCaseSense Off)
+// case-insensitive for A-Z only, as everywhere in Inca
 function replaceAllCI(hay, needle, rep) {
     if (!needle) return hay;
     const low = s => s.replace(/[A-Z]/g, c => c.toLowerCase());
@@ -85,23 +85,23 @@ function stripServer(p) {
     return replaceAllCI(p, 'http://127.0.0.1:3000/', '');
 }
 
-// Browser src/url -> Windows path, exactly as addHistory() in ahk.ahk (no URL-decoding, like AHK)
+// Browser src/url -> Windows path, exactly as addHistory has always done it (no URL-decoding)
 function urlToPath(p) {
     p = stripServer(p);
     p = p.split('/').join('\\');
     if (/^\\?inca\\/i.test(p)) p = INCA + '\\' + p.replace(/^\\?inca\\/i, '');
-    else if (!/^[a-zA-Z]:\\/.test(p)) p = INCA.slice(0, 2) + p;	// AHK: SubStr(A_ScriptDir, 1, 2) . p
+    else if (!/^[a-zA-Z]:\\/.test(p)) p = INCA.slice(0, 2) + p;	// no drive: use the Inca drive
     return p;
 }
 
-// X-Inca-Folder header (sent by inca() in java.js) -> AHK `folder`
+// X-Inca-Folder header (sent by inca() in java.js) -> the tab's folder
 function folderFromHeader(h) {
     if (typeof h !== 'string' || h === '') return null;
     try { h = decodeURIComponent(h); } catch (e) { return null; }
     return h.replace(/&apos;?/g, "'");			// RenderPage writes ' as "&apos" (no ;) into globals()
 }
 
-// AHK paths use backslashes; on Linux we turn them into real paths under INCA.
+// Inca paths use backslashes; on Linux we turn them into real paths under INCA.
 function toLocal(p) {
     p = String(p || '');
     if (process.platform === 'win32') return physical(p);
@@ -111,9 +111,9 @@ function toLocal(p) {
 }
 
 // First-line <!-- key=val|... --> of cache\html\<folder>.htm (GetTabSettings).
-// Returns null if the .htm is missing (caller should decline to AHK).
+// Returns null if the .htm is missing (caller should leave it to the helper).
 // Longer keys first so `path=` cannot steal the tail of `searchPath=`.
-// filt: Phase 5 Node pages add it at the end (AHK pages don't have it).
+// filt: Node pages add it at the end (old pages don't have it).
 const TAB_KEYS = ['searchPath', 'searchTerm', 'subfolders', 'listView', 'playlist', 'defPause', 'toggles', 'sort', 'path', 'filt'];
 
 // Values like searchPath and subfolders contain `|`, so we must not split the whole comment on `|`.

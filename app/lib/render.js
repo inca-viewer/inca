@@ -1,4 +1,4 @@
-// CreateList / Spool / RenderPage / mediaList, ported from ahk.ahk.
+// Media lists (createList, spool) and the page itself (renderPage, one mediaList entry at a time).
 
 const fs = require('fs');
 const path = require('path');
@@ -88,9 +88,9 @@ function setting(config, key) {
     return '';
 }
 
-// Phase 7 (switch Titles). GetBrowser() in ahk.ahk (Keith's, untouched) reads the folder back from the window title
+// Titles: the helper reads the folder back from the window title
 // "Inca - <folder> - <browser>". Escape & and < so the browser shows the name literally, and tell whether that
-// name survives GetBrowser's clean-up (names ending in a dash/space or containing " - Google Chrome" etc. do not).
+// name survives the helper's clean-up (names ending in a dash/space or containing " - Google Chrome" etc. do not).
 function htmlText(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 function titleRoundTrips(folder) {
     let t = 'Inca - ' + folder + ' \u2014 Mozilla Firefox';				// same three RegExReplace + RegExMatch as GetBrowser()
@@ -171,7 +171,7 @@ function resolveLnk(input) {
     return input;
 }
 
-// AHK Round(x, 3) stringifies with exactly 3 decimals (24.020, 0.000, 21.300).
+// Three decimals, always (24.020, 0.000, 21.300).
 function formatStart(st) {
     const n = Math.round((Number(st) + Number.EPSILON) * 1000) / 1000;
     if (!Number.isFinite(n)) return '0.000';
@@ -203,8 +203,8 @@ function skipName(name) {					// cheap, every platform: no Explorer hidden/syste
 let testIncludeDirRoot = false;
 function _setIncludeDirRoot(on) { testIncludeDirRoot = !!on; }
 
-// AHK Loop, Files can yield the search folder itself as a no-ext "image"
-// (DecodeExt("") is image via InStr) when Windows reports it as a file-like
+// The folder walk can yield the search folder itself as a no-ext "image"
+// (mediaType("") is image) when Windows reports it as a file-like
 // entry — a junction/symlink or a directory with size > 0. Pictures stayed
 // at 2 entries; Downloads (often a redirected folder) gained the folder row.
 function extraRootCandidate(entry) {
@@ -346,8 +346,8 @@ function folderNameFromPath(p) {
 }
 
 function parentFolderName(searchEntry) {
-    // SplitPath, A_LoopField,, fold  then SplitPath, fold,,,, fold
-    // Do not strip a trailing slash first: AHK SplitPath on "C:\Pictures\"
+    // fold = name of the parent folder
+    // Do not strip a trailing slash first: splitting "C:\Pictures\"
     // yields OutDir "C:\Pictures", then the folder name "Pictures".
     const s = asWin(searchEntry);
     return splitWinPath(splitWinPath(s).dir).nameNoExt;
@@ -410,7 +410,7 @@ function spool(state, input, count, start, fold) {
     if (sort === 'Alpha') {
         const win = asWin(input);
         const pos = win.lastIndexOf('\\');
-        const first = win.slice(pos + 1, pos + 2);		// StringMid after last \, 1 char
+        const first = win.slice(pos + 1, pos + 2);		// first letter of the file name
         const f = Number(filt) || 0;
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && sort === 'Alpha' && lowerAscii(first) < lowerAscii(String.fromCharCode(f + 64)))
             return '';
@@ -609,7 +609,7 @@ function writeUtf8Bom(file, text) {
     fs.writeFileSync(file, '\uFEFF' + body, 'utf8');
 }
 
-let noIndex = '';							// AHK mediaList: undeclared, leaks between items in the same run
+let noIndex = '';							// shared on purpose: once set, it carries over to later entries of the same render
 
 function mediaList(state, j, input, start, fold) {
     let poster = '';
@@ -648,7 +648,7 @@ function mediaList(state, j, input, start, fold) {
             }
         }
     }
-    const seek = (Math.round((Number(start) || 0) * 10) / 10).toFixed(1);   // AHK Round(x,1) keeps one decimal: 24.0
+    const seek = (Math.round((Number(start) || 0) * 10) / 10).toFixed(1);   // one decimal kept: 24.0
     if (type === 'video') {
         const favPoster = path.join(DATA, 'posters', media + ' ' + seek + '.jpg');
         const defPoster = path.join(DATA, 'posters', media + '.jpg');
@@ -658,7 +658,7 @@ function mediaList(state, j, input, start, fold) {
     }
     let size = sizeK(srcPath);
     if (type === 'document') size = Math.round(size);
-    else if (size < 9900) size = (Math.round((size / 1000) * 10) / 10).toFixed(1);   // AHK Round(x,1): 2.0 not 2
+    else if (size < 9900) size = (Math.round((size / 1000) * 10) / 10).toFixed(1);   // 2.0 not 2
     else size = Math.round(size / 1000);
 
     let date = 'today';
@@ -698,7 +698,7 @@ function mediaList(state, j, input, start, fold) {
     src = src.split('%').join('%25').split('#').join('%23');
     data = String(data).split('%').join('%25').split('#').join('%23');
     const media_s = String(media).split("'").join('&apos;');
-    if (!Number(size)) size = 0;   // AHK: "0.0" counts as zero
+    if (!Number(size)) size = 0;   // "0.0" counts as zero
     src = '"' + SERVER + src + '"';
     poster = 'poster = "' + SERVER + poster + '"';
     data = '"' + SERVER + data + '"';
@@ -751,9 +751,7 @@ function renderPage(state, list) {
     noIndex = '';
     const pathParts = String(state.path).split('\\').filter(Boolean);
     let heading = pathParts[pathParts.length - 1] || '';
-    // str[str.MaxIndex()-1] — last segment if path has trailing slash was already in MaxIndex-1
-    // AHK: str := StrSplit(path, "\"), heading := str[str.MaxIndex()-1]
-    // For "C:\Videos\" SplitPath-like: trailing empty element, MaxIndex-1 is Videos. Good if we don't filter empties...
+    // heading = the last folder name; "C:\Videos\" ends with an empty element, so take the one before it
     const rawParts = String(state.path).split('\\');
     heading = rawParts[rawParts.length - 2] !== undefined && rawParts[rawParts.length - 1] === ''
         ? rawParts[rawParts.length - 2]
@@ -784,12 +782,11 @@ function renderPage(state, list) {
     }
     if (state.command === 'More') {
         if (lastIndex + page >= state.listSize || !state.mediaList) {
-            // lastIndex := listSize  (AHK memory only)
         }
         return { htm: '', mediaList: state.mediaList, more: true };
     }
     discoverSubfolders(state);
-    const title = state.safeTitle ? htmlText(state.folder) : state.folder;	// Phase 7 Titles: the tab title shows exactly the folder name
+    const title = state.safeTitle ? htmlText(state.folder) : state.folder;	// The tab title shows exactly the folder name
     let typ = 'Type';
     if (includesCI(state.toggles, 'Fav')) typ = 'Fav';
     else if (includesCI(state.toggles, 'Audio')) typ = 'Audio';
@@ -821,7 +818,7 @@ function renderPage(state, list) {
     let add = '', subs = '';
     if (state.searchTerm && !includesCI(state.search, state.searchTerm + '|')) add = '&#xFF0B;';
     if (state.subfolders) subs = '&#x1F5C1;';
-    const folder_s = String(state.folder || '').split("'").join('&apos');	// no semicolon, as AHK
+    const folder_s = String(state.folder || '').split("'").join('&apos');	// no semicolon, as always
     const mute = 'no';								// Mute is the page's own memory now (localStorage incaMute)
     const wheelDir = truthy(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
     const keepSelected = state.command === 'View' ? (state.selected || '') : '';

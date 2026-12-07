@@ -1,8 +1,8 @@
-// Phase 7: everything that differs between Windows and Linux, in one place.
+// Everything that differs between Windows and Linux, in one place.
 //   recycle / recycleMany  Recycle Bin (Windows, via lib/recycle.js) | gio trash, trash-put, or the freedesktop Trash folder
 //   clipboard.get / set     PowerShell Get/Set-Clipboard | wl-paste/wl-copy, xclip, xsel
 //   openPath / openUrl      explorer.exe (folders/URLs), cmd start (files) | xdg-open
-//   editFile                AHK "Run file.txt" (cmd start / default app) | $VISUAL / $EDITOR, else xdg-open
+//   editFile                cmd start (default app) | $VISUAL / $EDITOR, else xdg-open
 //   bin(name)               app\tools\<name>.exe, else <name> on PATH | app/tools/<name> if executable, else PATH
 //   staticFile(rel)         URL path -> file for the static server on Linux (Windows keeps its drive-letter code)
 // Test hooks: INCA_CLIPBOARD_FILE (clipboard = that file), INCA_OPEN_LOG (record opens, run nothing).
@@ -117,7 +117,7 @@ const clipboard = {
 // (spaces are safe, no quoting). Detached, stdio ignored, unref. Do not use PowerShell Start-Process:
 // a detached hidden PowerShell often exits without a visible Explorer window, and a trailing \ in a
 // quoted path can break the command. Do not wait on explorer.exe (it often exits 1 even when it worked).
-// Windows files (Notepad, a Path to an m3u): cmd /c start "" file  =  AHK  Run, "%file%".
+// Windows files (Notepad, a Path to an m3u): cmd /c start "" file (the file's default app).
 function explorerExe() {
     return path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'explorer.exe');
 }
@@ -128,7 +128,7 @@ function winStripSlash(p) {					// explorer.exe: drop a trailing \ ; keep "C:\"
     return p.replace(/\\+$/, '');
 }
 function winIsDir(p) {
-    if (/[\\\/]$/.test(String(p || ''))) return true;		// "C:\Inca\" (AHK: Run, %inca%\)
+    if (/[\\\/]$/.test(String(p || ''))) return true;		// "C:\Inca\" (a folder)
     if (/^[a-zA-Z]:\\*$/.test(winNorm(p))) return true;
     try { return fs.statSync(p).isDirectory(); } catch (e) { return false; }
 }
@@ -156,7 +156,7 @@ function openUrl(url) {
 }
 function editFile(p) {
     if (openLog('edit', p)) return true;
-    if (isWin) { const plan = winOpenPlan(p, 'edit'); return detached(plan.cmd, plan.args, plan); }	// AHK: Run, file.txt -> Notepad / default app
+    if (isWin) { const plan = winOpenPlan(p, 'edit'); return detached(plan.cmd, plan.args, plan); }	// file.txt -> Notepad / default app
     const ed = process.env.VISUAL || process.env.EDITOR;
     if (ed) return detached('sh', ['-c', ed + ' "$INCA_EDIT"'], { env: { INCA_EDIT: p } });
     return openPath(p);
@@ -222,8 +222,8 @@ function closeInca() {						// WM_CLOSE (no /F): inca.exe exits as with ^Esc
     try { return spawnSync('taskkill', ['/IM', 'inca.exe'], { windowsHide: true, timeout: 5000 }).status === 0; } catch (e) { return false; }
 }
 
-// Phase 9: reuse an existing Inca tab (window title "Inca - <folder>") instead of opening a new one.
-// Windows: WScript.Shell AppActivate (same idea as AHK WinActivate). Linux: wmctrl if present.
+// Reuse an existing Inca tab (window title "Inca - <folder>") instead of opening a new one.
+// Windows: WScript.Shell AppActivate. Linux: wmctrl if present.
 async function activateIncaTab(folder) {
     const title = 'Inca - ' + String(folder || '').trim();
     if (process.env.INCA_OPEN_LOG) {					// tests: do not touch real windows

@@ -1,11 +1,11 @@
-// Phase 8 strip: Node always watches the media folders (the Downloads part of SlowTimer is gone from ahk.ahk).
-//   Downloads (as SlowTimer): a new mp3 not in History -> append the path to fav\History.m3u + Index(path, 1)
+// Node watches the media folders.
+//   Downloads: a new mp3 not in History -> append the path to fav\History.m3u + Index(path, 1)
 //                             a finished .webm (folder quiet 20 s) with AutoIndex on -> Index + Transcode myMp4
 //   Downloads + ini indexFolders: any new/changed video or audio file -> Index(src) (durations, poster, thumb sheet)
 //     the same way Thumb/Index already do in Node (lib/media.js). Files that were there before the watcher
 //     started are left alone (no surprise re-index of a whole library).
 // fs.watch per folder (top level), debounced; a slow poll (mtime/size listing) covers drives where fs.watch is silent.
-// Phase 7b: index folders are watched with their subfolders (fs.watch recursive, one debounce per file). Only files
+// Index folders are watched with their subfolders (fs.watch recursive, one debounce per file). Only files
 // created / copied / moved in after the watcher started count as new (newest of mtime, ctime, birthtime), so no
 // listing of the whole library is kept. cache, temp, recycle-bin and dot folders (and the Inca cache) are ignored.
 // The fallback poll stats folders only and lists just the ones whose mtime changed (every 30 s if fs.watch failed,
@@ -21,8 +21,8 @@ const R = require('./render');
 const media = require('./media');
 const popup = require('./popup');
 
-const QUIET = Number(process.env.INCA_WATCH_QUIET_MS) || 3000;		// AHK: A_Now - downloads > 3
-const SETTLE = Number(process.env.INCA_WATCH_SETTLE_MS) || 20000;	// AHK: > 20 s = finished downloading
+const QUIET = Number(process.env.INCA_WATCH_QUIET_MS) || 3000;		// folder quiet for 3 s
+const SETTLE = Number(process.env.INCA_WATCH_SETTLE_MS) || 20000;	// quiet for 20 s = finished downloading
 const POLL = Number(process.env.INCA_WATCH_POLL_MS) || 30000;
 const CHECK = Number(process.env.INCA_WATCH_SWITCH_MS) || 5000;		// how often the Watch line is re-read
 const POLL_OK = Number(process.env.INCA_WATCH_POLL_OK_MS) || 300000;	// recursive poll when fs.watch works
@@ -80,7 +80,7 @@ async function scan(entry) {
     const settings = R.loadSettings();
     const autoIndex = Number(R.setting(settings.config, 'AutoIndex')) || 0;
     for (const f of listing(entry.dir)) {
-        const src = asWin(f.full);					// AHK-style path (Index, History); no change on Windows
+        const src = asWin(f.full);					// backslash path (Index, History); no change on Windows
         if (baseline.get(f.full) === f.key || done.get(f.full) === f.key) continue;
         const ext = path.extname(f.name).slice(1).toLowerCase();
         const type = mediaType(ext);
@@ -104,7 +104,7 @@ async function scan(entry) {
                 const out = await media.transcode('myMp4', src, 0, 0);
                 popup.clearIf(msgWebm);
                 log('webm->mp4', f.full + ' -> ' + (out || 'failed'));
-                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 });		// AHK: PopUp(nameNoExt, 999) when the background conversion finished
+                if (out) popup.set(splitWinPath(src).nameNoExt, { ms: 2500 });		// name popup when the background conversion finished
             }
             done.set(f.full, f.key);
             continue;
@@ -238,7 +238,7 @@ function stop() {
     watchers.clear(); baseline.clear();
     log('off', '');
 }
-function init() {				// Phase 8 strip: always on (inca.exe no longer watches Downloads)
+function init() {				// Always on (inca.exe no longer watches Downloads)
     start().catch(e => log('error', e && e.stack || e));	// async tree walk; must not block listen
 }
 

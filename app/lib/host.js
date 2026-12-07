@@ -1,7 +1,7 @@
-// Phase 7 / 9: Node as host. Phase 9: Host, PathOpen, Notepad and Settings are always Node (no node-cmds.txt line).
+// Node as host. Host, PathOpen, Notepad and Settings are always Node (no node-cmds.txt line).
 // When inca.exe is NOT running, Node can open the start page itself (`inca.cmd` / --launch, or --host), answers
 // what inca.exe used to (Notepad, Settings, long-click Path) and never needs the in/out files. When inca.exe IS running
-// it still opens the page (the Compile / main fallback). --launch also starts the AutoHotkey helper.
+// it still opens the page (the Compile / main fallback). --launch also starts the input helper.
 const fs = require('fs');
 const path = require('path');
 const { INCA, SERVER, PROFILE, asWin, toLocal, parseTabComment, DATA, LOGS } = require('./paths');
@@ -22,7 +22,7 @@ function log(what, extra) {
     } catch (e) {}
 }
 
-const hostMode = () => true;					// Phase 9: always on (node-cmds.txt not needed)
+const hostMode = () => true;					// Always on (node-cmds.txt not needed)
 function ahkSeen() { lastAhk = Date.now(); incaAlive = true; }		// inca.exe sent X-Inca-Open (its NodePost)
 function standalone() {
     const launch = process.argv.includes('--launch') || process.env.INCA_LAUNCH === '1';
@@ -30,11 +30,11 @@ function standalone() {
     if (!timer) { check(); timer = setInterval(check, 15000); timer.unref(); }	// first use (also if Host is switched on later)
     return !incaAlive;
 }
-const ALWAYS = ['Notepad', 'Settings', 'PathOpen'];		// Phase 9: always Node, even with inca.exe running
+const ALWAYS = ['Notepad', 'Settings', 'PathOpen'];		// Always Node, even with inca.exe running
 const active = name => ALWAYS.includes(name) || standalone();
 function check() { incaAlive = platform.incaRunning() || (Date.now() - lastAhk < 30000 && lastAhk > 0); }
 
-// the tab written last (AHK main: start page = the active Inca tab, else Downloads)
+// the tab written last (start page = the active Inca tab, else Downloads)
 function lastTab() {
     const dir = path.join(DATA, 'html');
     let best = null;
@@ -110,7 +110,7 @@ async function onListen(nav) {
     if (!incaAlive && wantPage) return openStart(nav);
 }
 
-// Notepad() ahk.ahk L501: open the cue / json / srt / document in its app
+// Notepad: open the cue / json / srt / document in its app
 function notepad(msg) {
     if (!active('Notepad')) return null;
     const m = getMedia(msg.folder, firstSelected(msg.selected));

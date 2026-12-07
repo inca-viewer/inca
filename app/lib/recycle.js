@@ -1,4 +1,4 @@
-// Recycle Bin / Trash. Windows uses the shell Recycle Bin (same as AHK FileRecycle).
+// Recycle Bin / Trash. Windows uses the shell Recycle Bin.
 // Linux uses the freedesktop Trash in $XDG_DATA_HOME/Trash or ~/.local/share/Trash.
 // The Windows runner can be mocked in tests (_setSpawn); we can't call PowerShell here.
 
@@ -19,15 +19,15 @@ function exists(file) {
     catch (e) { if (e.code === 'ENOENT') return false; throw e; }
 }
 
-// AHK FileRecycle: missing file is a no-op (ErrorLevel set, script continues).
+// A missing file is a no-op.
 async function recycle(file) {
     if (!file || !exists(file)) return false;
     if (platform === 'win32') return recycleWindows(file);
     return recycleFreedesktop(file);
 }
 
-// Phase 6 Delete: many files, one PowerShell (Add-Type costs most of the time). Missing files are skipped.
-// Result per file = whether it is gone afterwards (the caller checks), like FileRecycle's ErrorLevel.
+// Many files, one PowerShell (Add-Type costs most of the time). Missing files are skipped.
+// Result per file = whether it is gone afterwards (the caller checks).
 async function recycleMany(files) {
     files = (files || []).filter(f => f && exists(f));
     if (platform !== 'win32') { for (const f of files) { try { await recycleFreedesktop(f); } catch (e) {} } return; }

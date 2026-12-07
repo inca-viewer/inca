@@ -1,4 +1,4 @@
-// Phase 9: Node is the launcher. After listen, it opens or reuses the start page, then starts
+// Node is the launcher. After listen, it opens or reuses the start page, then starts
 // the input helper (mouse hooks, gestures, F22-F24, wheel). Prefer the already-compiled
 // inca.exe or ahk.exe with a `helper` argument (Keith may have no AutoHotkey.exe). Compile()
 // only locates app\tools\Ahk2Exe.exe. AutoHotkeyU64.exe / AutoHotkey.exe remain a fallback,

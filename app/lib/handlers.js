@@ -1,9 +1,9 @@
-// Node handlers for browser commands (Phase 1 and 2). Each one copies the AHK routine named beside it.
-// A handler returns the exact text inca.exe would have replied with (its ahkOut; BOM included),
+// Node handlers for browser commands, keyed by command name.
+// A handler returns the reply text for the page (BOM included),
 // '' for "no reply", or null to hand the message to inca.exe unchanged (used when Node can't be
 // sure it would do the same thing, e.g. the tab's folder is unknown).
 // A command only runs here if it is also listed in cache\apps\node-cmds.txt.
-// Phase 2 replies use toast|<message> so java.js can show an in-page message in place of AHK PopUp.
+// Replies may use toast|<message> so java.js shows an in-page message.
 const fs = require('fs');
 const path = require('path');
 const { P, INCA, urlToPath, stripServer, DATA, LOGS, splitWinPath } = require('./paths');
@@ -16,17 +16,17 @@ const ffmpeg = require('./ffmpeg');
 const queue = require('./queue');
 const media = require('./media');
 
-const OUT = text => BOM + text;				// as AhkReply(...) in ahk.ahk, UTF-8
+const OUT = text => BOM + text;				// replies start with a UTF-8 BOM
 const toast = msg => OUT('toast|' + msg);
 
-const { toLocal } = require('./paths');			// AHK paths -> real paths (old cache\ names -> data\)
+const { toLocal } = require('./paths');			// backslash paths -> real paths (old cache\ names -> data\)
 
-// Edited() L877: StrReplace server, then / -> \  (no \inca rewrite, unlike addHistory)
+// Caption json paths: drop the server prefix, then / -> \  (no \inca rewrite, unlike addHistory)
 function editedSrcPath(m1) {
     return stripServer(m1).split('/').join('\\');
 }
 
-// Edited() speech prune L926: same, then leading \inca or /inca is replaced with inca
+// Speech prune: same, then leading \inca or /inca is replaced with inca
 function speechUsedPath(m1) {
     let p = editedSrcPath(m1);
     const low = s => s.replace(/[A-Z]/g, c => c.toLowerCase());
@@ -114,7 +114,7 @@ function pruneSpeechLater(media, jsonFile) {
     next.finally(() => { if (pruneChains.get(media) === next) pruneChains.delete(media); });
 }
 
-function round1(n) {						// AHK Round(n, 1)
+function round1(n) {						// one decimal, kept as text: 24.0
     return Math.round((Number(n) + Number.EPSILON) * 10) / 10;
 }
 
@@ -156,7 +156,7 @@ function srtFromBlocks(blocks) {				// standard srt; last cue lasts 3s; a 1s gap
 function textsFromJson(json, parsed) {			// caption text in block order; JSON.parse when the body is valid JSON
     if (parsed && Array.isArray(parsed.blocks)) return parsed.blocks.map(b => String(b.text ?? ''));
     const texts = [];
-    const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g;	// AHK (?s)"text"\s*:\s*"(.*?)(?="\s*[,}])
+    const reText = /"text"\s*:\s*"([\s\S]*?)(?="\s*[,}])/g;	// non-greedy, across lines
     let match;
     while ((match = reText.exec(json))) {
         let text = match[1].replace(/\\\\/g, '\\');	// first unescape backslashes
@@ -169,7 +169,7 @@ function textsFromJson(json, parsed) {			// caption text in block order; JSON.pa
 
 const handlers = {
 
-    // getVoices() ahk.ahk L478: names of cache\voices\*.mp3, in folder order
+    // names of cache\voices\*.mp3, in folder order
     async getVoices() {
         let names = [];
         try {
@@ -181,7 +181,7 @@ const handlers = {
         return OUT('voices|' + names.join('|'));
     },
 
-    // addHistory() L391: append value and address to fav\History.m3u if not already there
+    // append value and address to fav\History.m3u if not already there
     async addHistory(msg) {
         const history = PL.read(P.history);
         for (const v of [msg.value, msg.address]) {
@@ -194,7 +194,7 @@ const handlers = {
         return OUT('done');
     },
 
-    // History() L382: append the selected media with its start time
+    // append the selected media with its start time
     async History(msg) {
         const sel = firstSelected(msg.selected);
         let src = '';
@@ -210,7 +210,7 @@ const handlers = {
         return OUT('done');
     },
 
-    // "Goto" in ProcessMessage() L256: append a cue line, return the whole cue file
+    // Goto: append a cue line, return the whole cue file
     async Goto(msg) {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return toast('page out of date - open the folder again');
@@ -219,7 +219,7 @@ const handlers = {
         return OUT('cues|' + readText(file));
     },
 
-    // addCue() L1185: replace the rate/skinny cue at time `address`, return the cue file
+    // replace the rate/skinny cue at time `address`, return the cue file
     async addCue(msg) {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (!m) return toast('page out of date - open the folder again');
@@ -261,7 +261,7 @@ const handlers = {
         return OUT('cues|' + updated);
     },
 
-    // Edited() L873: save caption json (and the .txt or .srt source, if any); prune unused speech files
+    // save caption json (and the .txt or .srt source, if any); prune unused speech files
     async Edited(msg) {
         const json = msg.value;
         let parsed = null;
@@ -306,7 +306,7 @@ const handlers = {
         const index = firstSelected(msg.selected);
         const hasMedia = (fs.existsSync(P.srt(media)) || fs.existsSync(jsonFile)) ? 1 : 0;
         let reply = 'edited|' + hasMedia + '|' + index;
-        if (reload) reply += '|reload';			// first json: AHK set reload:=1 → RenderPage / F5
+        if (reload) reply += '|reload';			// first json: the page reloads
         if (reload) {						// rebuild the page file (its data= was empty); the write above is already done and does not depend on this
             let rr = '';
             try { rr = await require('./nav').rerender({ folder: msg.folder }, 'render|1|' + index); } catch (e) { rr = 'error'; }
@@ -315,10 +315,10 @@ const handlers = {
         return OUT(reply);
     },
 
-    // Crop() L411: one cropped frame (or image) into Downloads
+    // one cropped frame (or image) into Downloads
     async Crop(msg) {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
-        if (!m) return OUT('done');				// AHK returns, Messages still writes done (no popup)
+        if (!m) return OUT('done');				// nothing to crop: plain done (no popup)
         const c = String(msg.value).split(',');
         const cx = c[0] ?? '', cy = c[1] ?? '', cw = c[2] ?? '', ch = c[3] ?? '';
         const out = P.downloads(m.media + ' - ' + ch + '.jpg');
@@ -329,7 +329,7 @@ const handlers = {
         return toast('Downloads');
     },
 
-    // newClone() L461: 20-second voice reference from the current media
+    // 20-second voice reference from the current media
     async newClone(msg) {
         if (!msg.address) return toast('no name');
         const m = getMedia(msg.folder, firstSelected(msg.selected));
@@ -345,7 +345,7 @@ const handlers = {
         return toast('no media');
     },
 
-    // Thumb: Messages() L294 — Index(src) of the current media, wait, then done. No reload.
+    // Thumb: Index(src) of the current media, wait, then done. No reload.
     async Thumb(msg) {
         const m = getMedia(msg.folder, firstSelected(msg.selected));
         if (m === undefined) return toast('page out of date - open the folder again');
@@ -354,7 +354,7 @@ const handlers = {
         return OUT('done');
     },
 
-    // loudNorm() L423 — queue the work, reply job|<id>; java.js polls /job-status then Reload 3.
+    // queue the work, reply job|<id>; java.js polls /job-status then Reload 3.
     async loudNorm(msg) {
         if (!msg.folder) return toast('page out of date - open the folder again');
         const ids = String(msg.selected || '').split(',').filter(s => s !== '');
@@ -366,8 +366,8 @@ const handlers = {
         return OUT('job|' + job.id);
     },
 
-    // Ffmpeg: L2471 — one handler, toggled per sub-job as Ffmpeg:myJpg etc. in node-cmds.txt.
-    // Phase 8 strip: always handled here (no inca.exe fallback). Missing tab -> toast.
+    // one handler, toggled per sub-job as Ffmpeg:myJpg etc. in node-cmds.txt.
+    // Always handled here (no inca.exe fallback). Missing tab -> toast.
     async Ffmpeg(msg) {
         const el_id = String(msg.value || '').split('|')[1] || '';
         if (!msg.folder) return toast('page out of date - open the folder again');
@@ -396,7 +396,7 @@ const handlers = {
     },
 };
 
-// Phase 8 strip: these no longer have an inca.exe fallback (on even if commented out of node-cmds.txt).
+// These no longer have an inca.exe fallback (on even if commented out of node-cmds.txt).
 const ALWAYS = ['History', 'Goto', 'addCue', 'newClone', 'loudNorm', 'Thumb', 'Ffmpeg'];
 module.exports = handlers;
 module.exports.ALWAYS = ALWAYS;

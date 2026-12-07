@@ -1,4 +1,4 @@
-// Index, Transcode, Join, loudNorm, jpg, ParakeetSrt — same ffmpeg exe and args as ahk.ahk.
+// Index, Transcode, Join, loudNorm, jpg, ParakeetSrt: the ffmpeg work, with the same exe and args as before.
 // File work uses toLocal() so the same backslash paths work on Linux tests.
 
 const fs = require('fs');
@@ -16,7 +16,7 @@ function mkdirp(d) { fs.mkdirSync(d, { recursive: true }); }
 
 const { setProgress } = require('./queue');
 
-function ofMsg(i, n, text) {					// AHK used "A_Index - text"; we add "of N"
+function ofMsg(i, n, text) {					// "i of N - text"
     return n ? (i + ' of ' + n + ' - ' + text) : (i + ' - ' + text);
 }
 
@@ -106,7 +106,7 @@ function ssToArgs(start, end) {
 
 function ensureDir(file) { mkdirp(path.dirname(toLocal(file))); }
 
-// Index() ahk.ahk L1809. Returns 1 on video success (AHK), otherwise undefined.
+// Index: durations, poster and thumbs. Returns 1 on video success, otherwise undefined.
 async function index(src, force, doThumb, job) {
     if (force === undefined) force = 0;
     if (doThumb === undefined) doThumb = 1;
@@ -185,7 +185,7 @@ async function index(src, force, doThumb, job) {
     return 1;
 }
 
-// Transcode() L1911. NVIDIA first, then AMF, then libx264. Returns the final path or undefined.
+// Transcode: NVIDIA first, then AMF, then libx264. Returns the final path or undefined.
 async function transcode(id, src, start, end, job) {
     const ss = ssToArgs(start, end);
     let suffix = '';
@@ -309,8 +309,8 @@ async function transcode(id, src, start, end, job) {
     return orig;
 }
 
-// Join() L764. Needs at least two selected items. Cleans only the concat temps we created
-// (AHK deletes every file in cache\temp, including the media list — we don't).
+// Join: needs at least two selected items. Cleans only the concat temps we created
+// (not every file in cache\temp, which would include the media list).
 async function join(folder, select, job) {
     const ids = String(select || '').split(',');
     if (!ids[1]) return { toast: '' };
@@ -355,7 +355,7 @@ async function join(folder, select, job) {
     return { toast };
 }
 
-// loudNorm() L423
+// loudNorm
 async function loudNormSelected(folder, selected, job) {
     let any = false;
     const ids = String(selected || '').split(',').filter(Boolean);
@@ -394,10 +394,10 @@ async function loudNormSelected(folder, selected, job) {
     return { toast: any ? 'normalised' : '' };
 }
 
-// ParakeetSrt() L2574: ffmpeg -> 16 kHz mono wav, then  inca_ai.py srt wav srt  inside cmd with output to parakeet.log.
-// Windows: AHK runs   cmd /c ""ai-env.bat" "inca_ai.py" srt "wav" "srt" > "log" 2>&1"   (working dir = Inca folder).
+// ParakeetSrt: ffmpeg -> 16 kHz mono wav, then  inca_ai.py srt wav srt  inside cmd with output to parakeet.log.
+// Windows runs   cmd /c ""ai-env.bat" "inca_ai.py" srt "wav" "srt" > "log" 2>&1"   (working dir = Inca folder).
 // Node's own argument quoting turns the inner " into \" which cmd does not understand (the command silently fails and
-// no srt appears), so the line is passed verbatim, exactly as AHK builds it.
+// no srt appears), so the line is passed verbatim, exactly as built.
 function srtCommand(wav, srt, log, win) {
     const ai = path.join(TOOLS, 'ai');
     const bat = path.join(ai, 'ai-env.bat');
@@ -427,7 +427,7 @@ async function parakeetSrt(source, med) {
     mkdirp(path.dirname(wav));
     mkdirp(path.dirname(srt));
     try {
-        const a = await require('./ai').ensure('srt');			// Phase 12: AiReady on demand (first-time download question)
+        const a = await require('./ai').ensure('srt');			// AiReady on demand (first-time download question)
         if (!a.ok) throw srtFail(med, a.message || 'voice tools not available');
         let r;
         try { r = await ffmpeg.run(['-y', '-i', toLocal(source), '-ac', '1', '-ar', '16000', '-vn', wav]); }
@@ -463,7 +463,7 @@ function selectedIds(select) {
     return String(select || '').split(',').filter(s => s !== '');
 }
 
-// Ffmpeg: label L2471
+// Ffmpeg sub-jobs
 async function ffmpegJob(msg, job) {
     const parts = String(msg.value || '').split('|');
     const tim = ahkRound(msg.address, 2);
@@ -530,7 +530,7 @@ async function ffmpegJob(msg, job) {
             const sp = splitWinPath(source);
             if (sp.ext === 'txt') {
                 source = auxSrc;
-                // tim override: AHK sets tim := auxStart but sta/end already computed from address
+                // tim is set to auxStart, but sta/end were already computed from address
             }
             const playlist = (parseTabSettings(msg.folder) || {}).playlist;
             if (playlist && includesCI(el_id, 'myIndex')) source = entry;

@@ -1,9 +1,8 @@
-// Phase 5: Node renders the page for navigation / tab-state commands (same steps as ahk.ahk).
-//   Messages() L343 panel address, Path() L612, Sort() L673, Search() L722, View L249, Reload L269,
-//   More L218, Pause L284, GetTabSettings() L1222, CreateList() L969, checkPlaylist() L1759, RenderPage() L2036.
-// A handler returns null to let AHK do it: long click (AHK opens the file / '+' search), right click,
+// Node renders the page for navigation / tab-state commands:
+//   panel address, Path, Sort, Search, View, Reload, More, Pause; tab settings, list, playlist check, page render.
+// A handler returns null to let the helper do it: long click (it opens the file / '+' search), right click,
 // Path with selected media (MoveFiles), a tab Node has no htm for, or anything it cannot be sure of.
-// Replies: 'address|url' new folder, 'reload|' same folder (AHK pressed F5), 'tab|url' SearchBox (AHK ran a new tab),
+// Replies: 'address|url' new folder, 'reload|' same folder (page reload), 'tab|url' SearchBox (new tab),
 //          'html|chunk' More, 'done' Pause / no render, 'toast|not found'.
 const fs = require('fs');
 const path = require('path');
@@ -75,7 +74,7 @@ function globalsOf(html) {
 }
 const lastSearchOf = html => { const m = String(html || '').match(/this\.value='([^']*)'; this\.select\(\)/); return m ? m[1] : ''; };
 
-// AHK globals that live across tabs (lastSearch, keepSelected): take them from the page written last,
+// Values that live across tabs (lastSearch, keepSelected): take them from the page written last,
 // unless that was our own write (then our copy is current).
 const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0, warned: new Set() };
 function syncGlobals() {
@@ -96,7 +95,7 @@ function syncGlobals() {
     mem.lastSearch = lastSearchOf(html);
 }
 
-// GetTabSettings(all) L1222 (plus filt, which Node adds to the header)
+// Tab settings from the page header (plus filt, which Node adds to the header)
 function getTabSettings(st, all) {
     st.listView = 0; st.filt = 0; st.toggles = ''; st.defPause = 0; st.sort = 'Shuffle';
     if (st.command === 'SearchBox') st.sort = 'Length';
@@ -116,7 +115,7 @@ function getTabSettings(st, all) {
     return { html, header: false, hasFilt: false };
 }
 
-// State AHK holds for the tab the message came from (GetBrowser: folder := incaTab, subfolders := "", GetTabSettings(1))
+// State of the tab the message came from (folder from the tab, subfolders cleared, settings from its header)
 function loadTab(msg, settings) {
     const st = {
         folder: msg.folder, path: '', playlist: '', searchPath: '', searchTerm: '', subfolders: '',
@@ -136,7 +135,7 @@ function loadTab(msg, settings) {
     return st;
 }
 
-// Messages() L343: top panel entries send "subs|n", "fol|n" ... instead of a path
+// Top panel entries send "subs|n", "fol|n" ... instead of a path
 function panelAddress(st) {
     const parts = String(st.address || '').split('|');
     const x = parts[1], y = parts[0];
@@ -149,7 +148,7 @@ function panelAddress(st) {
     else if (y === 'search') st.address = pick(st.search);
 }
 
-// Path() L612. Returns false to decline.
+// Path: returns false to decline.
 function doPath(st) {
     const address = st.address;
     if (!exists(address)) { st.toast = 'not found'; return true; }
@@ -174,7 +173,7 @@ function doPath(st) {
     return true;
 }
 
-// Search() L722
+// Search
 function doSearch(st) {
     st.value = 0;
     st.reload = 3;
@@ -202,7 +201,7 @@ function doSearch(st) {
     return true;
 }
 
-// Sort() L673
+// Sort
 function doSort(st) {
     let command = st.command;
     let value = st.value;
@@ -237,7 +236,7 @@ function doSort(st) {
     return true;
 }
 
-// checkPlaylist() L1759: repair entries whose source moved into a search/index folder
+// checkPlaylist: repair entries whose source moved into a search/index folder
 function checkPlaylist(st) {
     const file = toLocal(st.playlist);
     if (!fs.existsSync(file)) return;
@@ -292,7 +291,7 @@ async function createList(st) {
     R.writeUtf8Bom(listFile(st.folder), st.list);
 }
 
-// RenderPage() L2036 side effects (History, -history.m3u, Index) then the page itself
+// Page render side effects (History, -history.m3u, Index) then the page itself
 async function renderPage(st, silent) {
     if (!truthy(st.path)) return { skipped: true };
     if (!truthy(st.index)) st.index = 0;
@@ -309,7 +308,7 @@ async function renderPage(st, silent) {
     const inTemp = includesCI(st.path, '\\cache\\temp\\') || inDataTemp(st.path);	// old name (History.m3u) or the real folder
     if (!more && !inTemp) deleteFile(histFile);
     if (list && !includesCI(st.folder, '-history') && !includesCI(st.playlist, 'History.m3u')) {
-        const history = readText(P.history);					// History() L382
+        const history = readText(P.history);					// History
         if (!looseEquals(st.folder, 'History') && !includesCI(history, histSrc) && histSrc.length > 4)
             PL.append(P.history, { path: histSrc });
     }
@@ -325,7 +324,7 @@ async function renderPage(st, silent) {
         if (!inTemp) histList.push({ path: src });
     }
     if (histList.length) PL.append(histFile, histList);
-    // Index(src, 0, 0) for each video (RenderPage L2078). One at a time made a cold start with several
+    // Index(src, 0, 0) for each video. One at a time made a cold start with several
     // un-indexed videos add up (each ffprobe/poster spawn can take seconds): four at once, same results.
     let next = 0;
     const worker = async () => { while (next < toIndex.length) { const s = toIndex[next++]; try { await media.index(s, 0, 0); } catch (e) {} } };
@@ -333,10 +332,10 @@ async function renderPage(st, silent) {
     st.silent = silent;
     st.allFav = R.readAllFav();
     st.lastSearch = mem.lastSearch;
-    // L2174 kept the selection across a View toggle, but the AHK global then stuck to every later page
+    // kept the selection across a View toggle, but the old global then stuck to every later page
     // (and Node recovered it from the last htm after a restart, so it never cleared). Keep it for View only.
     st.keepSelected = st.command === 'View' ? (st.selected || '') : '';
-    st.safeTitle = true;						// Phase 9: Titles always on (tab title is the folder name, literally)
+    st.safeTitle = true;						// Titles always on (tab title is the folder name, literally)
     if (st.safeTitle && !R.titleRoundTrips(st.folder) && !mem.warned.has(st.folder)) {
         mem.warned.add(st.folder);
         tlog('title-warning', 0, 'GetBrowser() would read this tab title back as a different folder: ' + st.folder);
@@ -344,7 +343,7 @@ async function renderPage(st, silent) {
     const out = R.renderPage(st, list);
     if (more) return { more: true, mediaList: String(out.mediaList || '').replace(/(?<!\r)\n/g, '\r\n') };
     if (!out.htm) return { skipped: true };
-    // Node marks its pages with filt in the header: GetTabSettings reads it, AHK resyncs from it (Messages)
+    // Node marks its pages with filt in the header: the tab settings read it and the helper resyncs from it
     const htm = out.htm.replace(/^(<!--[^\n]*?) -->/, (m, a) => a + '|filt=' + (st.filt === '' || st.filt == null ? 0 : st.filt) + ' -->');
     const file = htmFile(st.folder);
     R.writeUtf8Bom(file, htm);
@@ -373,7 +372,7 @@ async function run(msg, opts) {
         return cmd === 'Rerender' ? '' : 'toast|page out of date - open the folder again';
     let ok = true;
     if (cmd === 'Rerender') {						// inca.exe changed files (Delete, Rename, Move, ...): Messages() reload
-        if (msg.override) Object.assign(st, msg.override);			// MoveEntry: sort = Playlist, toggles = (AHK globals)
+        if (msg.override) Object.assign(st, msg.override);			// MoveEntry: sort = Playlist, toggles = (globals)
         st.reload = st.value;
         st.index = truthy(st.address) ? st.address : 0;
         st.keepOrder = 1;						// delete / move / rename: what is left keeps its Shuffle order
@@ -412,7 +411,7 @@ async function run(msg, opts) {
             const r = await renderPage(st, 0);
             if (tr) tlog('render-done', Date.now() - T0, st.folder);
             if (r.more) return 'html|' + r.mediaList;
-            if (r.skipped) return '';						// AHK: RenderPage returns at !path, no reply
+            if (r.skipped) return '';						// no path: no page, no reply
             if (opts && opts.open) return 'open|' + st.folder;			// inca.exe RenderPage: Node wrote <folder>.htm, Keith's open/F5 code runs it
             if (cmd === 'SearchBox') return 'tab|' + r.url;
             if (st.folder === msg.folder) return 'reload|';
@@ -433,11 +432,11 @@ function handle(msg, req) {
     const long = h['x-inca-long'] === '1';					// missing (old java.js) = short click
     const button = String(h['x-inca-button'] || '');
     const open = h['x-inca-open'] === '1';
-    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd))) return Promise.resolve('');	// right click: nothing (as AHK)
-    if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req);	// MoveFiles (Phase 6 strip: always Node)
+    if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd))) return Promise.resolve('');	// right click: nothing
+    if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req);	// MoveFiles (always Node)
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
         navGen++;							// a long follow-up cancels the short render still in flight
-        if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports);	// Phase 9: always Node (Explorer / file manager)
+        if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports);	// Always Node (Explorer / file manager)
     }
     const gen = navGen;
     return serial(() => run(msg, { long, open }).then(reply => gen !== navGen ? '' : reply)).catch(err => {
@@ -459,6 +458,6 @@ function rerender(msg, out, override) {
 
 const handlers = { Rerender: handle };
 for (const c of COMMANDS) handlers[c] = handle;
-const ALWAYS = COMMANDS.concat(['Rerender']);				// Phase 5 strip: on regardless of node-cmds.txt
+const ALWAYS = COMMANDS.concat(['Rerender']);				// On regardless of node-cmds.txt
 
 module.exports = { handlers, rerender, COMMANDS, ALWAYS, SORTS, SORT_LIST, getTabSettings, _mem: mem, _globalsOf: globalsOf, _loadTab: loadTab, _panelAddress: panelAddress };

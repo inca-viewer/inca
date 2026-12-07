@@ -1,4 +1,4 @@
-// Phase 12: AiReady() from ahk.ahk, in Node.
+// AI tools: first-run download, then starting Chatterbox.
 // The AI tools (Python, Chatterbox, Parakeet) live in cache\apps\ai.
 //   cache\apps\ai\ready exists    -> Chatterbox is started once at Inca launch (inca.vbs --launch), hidden, and left running
 //   cache\apps\ai\declined exists -> no (delete that file to be asked again)
@@ -6,7 +6,7 @@
 //   as an in-page confirm (lib/popup.js -> java.js window.confirm -> POST /ai/answer).
 //   No: write the 'declined' file. Yes: run ai\setup.bat -Yes in its own console, wait, then start Chatterbox and keep it.
 // Chatterbox is `ai-env.bat inca_ai.py serve` (log cache\temp\chatterbox.log, port 8004), started the same way the old
-// AHK AiReady did (`Run, cmd ... ,, Hide`): a hidden console the Python process inherits, so no DOS box.
+// helper did: a hidden console the Python process inherits, so no DOS box.
 // Node's windowsHide/CREATE_NO_WINDOW is deliberately not used for that spawn - a console-subsystem python.exe
 // would then open a *new visible* console, which is what Keith saw, and the process often died after the request.
 // Before starting, port 8004 is checked and reused if it already answers. The process is never stopped per request.
@@ -66,7 +66,7 @@ async function runSetup() {
     return new Promise(resolve => {
         let p;
         try {
-            if (isWin) {		// own visible console, like AHK RunWait: `start /wait` returns when setup.bat is finished
+            if (isWin) {		// own visible console: `start /wait` returns when setup.bat is finished
                 const comspec = process.env.ComSpec || 'cmd.exe';
                 p = spawn(comspec, ['/d', '/c', 'start "Inca voice tools" /wait "' + path.join(ai, 'setup.bat') + '" -Yes'],
                     { cwd, stdio: 'ignore', windowsHide: false, windowsVerbatimArguments: true });
@@ -118,7 +118,7 @@ function portOpen(port) {
     });
 }
 
-// Same idea as AHK `Run, cmd.exe /c ... ,, Hide` and as inca.vbs: WshShell.Run with window style 0 (SW_HIDE).
+// Same idea as inca.vbs: WshShell.Run with window style 0 (SW_HIDE).
 // The child inherits a hidden console, so python.exe does not open a new visible DOS box.
 // (Node's windowsHide flag is CREATE_NO_WINDOW, which leaves the child with no console - python then creates a visible one.)
 function spawnHiddenWin(cmd, cwd) {
@@ -145,7 +145,7 @@ function ensureServer() {
         const t0 = Date.now();
         try {
             if (isWin) {
-                // as AHK AiReady: cmd /c cd /d ...\cache\apps && ai\ai-env.bat ai\inca_ai.py serve > log 2>&1, hidden
+                // cmd /c cd /d ...\cache\apps && ai\ai-env.bat ai\inca_ai.py serve > log 2>&1, hidden
                 const inner = 'cmd.exe /c cd /d "' + cwd + '" && ai\\ai-env.bat ai\\inca_ai.py serve > "' + logFile + '" 2>&1';
                 spawnHiddenWin(inner, cwd);
             } else {

@@ -1,4 +1,4 @@
-// Playlists are standard m3u (batch 14). One reader and writer for every .m3u Inca touches.
+// Playlists are standard m3u. One reader and writer for every .m3u Inca touches.
 // Inca writes:   #EXTM3U, then per entry an optional  #EXTVLCOPT:start-time=N  line and the full path. UTF-8 with BOM, CRLF.
 // Inca reads:    UTF-8 (BOM or not), UTF-16 LE/BE (BOM), else windows-1252. Blank lines, #EXTM3U, #EXTINF and other # lines
 //                are skipped; #EXTVLCOPT:start-time=N gives the next entry its start. file:/// entries are decoded,

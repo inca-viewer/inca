@@ -3,27 +3,27 @@ const fs = require('fs');
 const fsPromises = require('fs').promises;
 const path = require('path');
 const SCRIPT_DIR = path.dirname(__filename);
-const LAYOUT = require('./lib/paths');			// inca root, app\tools, data, data\logs (batch 6 layout)
+const LAYOUT = require('./lib/paths');			// inca root, app\tools, data, data\logs
 const DRIVE_ROOT = LAYOUT.INCA;				// /inca/... urls and the default drive letter
 
 
-// ====================== Router + trace (Phase 0) ======================
+// ====================== Router + trace ======================
 // Every /generate-html message is "#command#value#selected#address" (see inca() in java.js).
 // A command is handled here in Node only if BOTH:
 //   1. it is listed in data/node-cmds.txt (one name per line, ; or # starts a comment), and
 //   2. a handler for it is registered in `handlers` below.
-// Phase 3: a line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
-// still runs, then returns null (AHK) if the sub-job is not enabled. voiceNorm is not a
+// A line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
+// still runs, then returns null (left to the helper) if the sub-job is not enabled. voiceNorm is not a
 // browser command — it only switches /generate-voice's loudnorm off execSync.
-// Phase 9: every command with a Node handler is always on. data/node-cmds.txt is optional:
+// Every command with a Node handler is always on. data/node-cmds.txt is optional:
 // if it is missing, nothing changes; if it is present, only `voiceNorm` is still read from it.
-// inca.exe / the AutoHotkey helper only keep input hooks and text keystrokes.
+// inca.exe (the input helper) only keeps input hooks and text keystrokes.
 
 try { fs.mkdirSync(LAYOUT.LOGS, { recursive: true }); } catch (e) {}	// fresh install: data\logs may not exist yet
 for (const d of ['fav', 'music']) { try { fs.mkdirSync(path.join(LAYOUT.INCA, d), { recursive: true }); } catch (e) {} }	// fresh install / folder deleted: inca\fav and inca\music must exist
 const NODE_CMDS_FILE = path.join(LAYOUT.DATA, 'node-cmds.txt');
 const TRACE_FILE = path.join(LAYOUT.LOGS, 'node-trace.log');	// not data/temp - inca.exe wipes that on start
-const BOOT_FILE = path.join(LAYOUT.LOGS, 'node-boot.log');		// written first, never the same file AHK FileAppends
+const BOOT_FILE = path.join(LAYOUT.LOGS, 'node-boot.log');		// written first, never a file the helper also writes
 const TRACE_MAX_BYTES = 5 * 1024 * 1024;			// then rotated to node-trace.old.log
 const READY_FILE = path.join(LAYOUT.DATA, 'node-ready.txt');
 
@@ -57,22 +57,22 @@ trace('startup', 'process-start', Math.round(process.uptime() * 1000), 'pid=' + 
 
 let handlers, nav, fileops, host, platform, folderFromHeader, queue, ffmpegLib, ahkLink, lifecycle, popup, ai;
 try {
-    handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let AHK do it
-    nav = require('./lib/nav');				// Phase 5 page rendering
+    handlers = require('./lib/handlers');			// command -> async (msg, req) => reply text, or null = let the helper do it
+    nav = require('./lib/nav');				// Page rendering
     Object.assign(handlers, nav.handlers);
     fileops = require('./lib/fileops');
-    Object.assign(handlers, fileops.handlers);			// Phase 6 file operations (always on after the Phase 6 strip)
-    host = require('./lib/host');				// Phase 7: standalone host (switch Host), Notepad / Settings / PathOpen
+    Object.assign(handlers, fileops.handlers);			// File operations (always on)
+    host = require('./lib/host');				// Standalone host (switch Host), Notepad / Settings / PathOpen
     Object.assign(handlers, host.handlers);
-    platform = require('./lib/platform');			// Phase 7: Windows / Linux differences
+    platform = require('./lib/platform');			// Windows / Linux differences
     folderFromHeader = require('./lib/paths').folderFromHeader;
     queue = require('./lib/queue');
     popup = require('./lib/popup');
     ffmpegLib = require('./lib/ffmpeg');
     ahkLink = require('./lib/ahklink');			// AhkLink - inca.exe over http (no in.txt / out.txt files)
-    ai = require('./lib/ai');					// Phase 12: AiReady in Node (first Chatterbox / caption use)
-    lifecycle = require('./lib/lifecycle');			// Phase 7b: /yt-dlp, /quit
-    require('./lib/launch');					// Phase 9: --launch starts the AutoHotkey helper after listen
+    ai = require('./lib/ai');					// AiReady in Node (first Chatterbox / caption use)
+    lifecycle = require('./lib/lifecycle');			// /yt-dlp, /quit
+    require('./lib/launch');					// --launch starts the input helper after listen
     bootLine('modules-loaded', 'uptime=' + Math.round(process.uptime() * 1000) + 'ms');
     trace('startup', 'modules-loaded', Math.round(process.uptime() * 1000), 'ok');
 } catch (e) {
@@ -112,10 +112,10 @@ function loadNodeCmds() {
     }
 }
 
-function parseMessage(body) {					// same split as Messages() in ahk.ahk
+function parseMessage(body) {					// same split as the helper uses
     const raw = String(body ?? '').replace(/^\uFEFF/, '').replace(/\s+$/, '');
     const a = raw.split('#');
-    if (a.length < 5 || a[0] !== '') return null;		// anything unusual goes to AHK untouched
+    if (a.length < 5 || a[0] !== '') return null;		// anything unusual goes to the helper untouched
     return {
         command: String(a[1] || '').trim(),
         value: a[2].replace(/\u{1D307}/gu, '#'),
@@ -192,7 +192,7 @@ function rewriteLocalOrigin(text, req) {
 
 const server = http.createServer(async (req, res) => {
     try {
-        if (req.url === '/ahk/poll' || req.url.startsWith('/ahk/reply?')) {	// Phase 7b: inca.exe only (custom header = no web page)
+        if (req.url === '/ahk/poll' || req.url.startsWith('/ahk/reply?')) {	// Inca.exe only (custom header = no web page)
             if (req.headers['x-inca-local'] !== '1') { res.writeHead(403); res.end(); return; }
             host.ahkSeen();
             if (req.method === 'GET' && req.url === '/ahk/poll') { ahkLink.poll(req, res); return; }
@@ -211,9 +211,9 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(405); res.end(); return;
         }
         if (require('./lib/favicon').route(req, res)) return;		// /favicon.ico + /favicon.png from data\icons (built-in icon if missing)
-        if (ai.route(req, res)) return;				// Phase 12: /ai/answer (in-page Yes / No)
-        if (require('./lib/setup').route(req, res, nav)) return;	// Batch 8: /setup (first run + settings)
-        if (lifecycle.route(req, res, server)) return;			// Phase 7b: /yt-dlp, /quit (switches YtDlp, Quit)
+        if (ai.route(req, res)) return;				// /ai/answer (in-page Yes / No)
+        if (require('./lib/setup').route(req, res, nav)) return;	// /setup (first run + settings)
+        if (lifecycle.route(req, res, server)) return;			// /yt-dlp, /quit (switches YtDlp, Quit)
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
             req.setEncoding('utf8');
@@ -252,7 +252,7 @@ const server = http.createServer(async (req, res) => {
     uploadForm.append('files', new Blob([fileBuffer], { type: 'audio/mpeg' }), refFilename);
 
     if (!require('fs').existsSync(voicePath)) throw new Error(`voice not found: ${voicePath}`);
-    if (provider === 'chatterbox') {					// Phase 12: AiReady on demand (install question, then start the server)
+    if (provider === 'chatterbox') {					// AiReady on demand (install question, then start the server)
         const a = await ai.ensure('tts');
         if (!a.ok) {
             res.writeHead(503, { 'Content-Type': 'application/json' });
@@ -315,7 +315,7 @@ if (['chatterbox','qwen','kitten'].includes(provider)) {
   const tmp = path.join(fullDir, '_tmp.wav');
   const norm = path.join(fullDir, '_norm.mp3');
   await fsPromises.writeFile(tmp, buffer);
-  if (loadNodeCmds().has('voiceNorm')) {			// Phase 3: async, same args, does not block other requests
+  if (loadNodeCmds().has('voiceNorm')) {			// Async, same args, does not block other requests
     const r = await ffmpegLib.run(['-y', '-i', tmp, '-af', 'loudnorm=I=-24:TP=-3:LRA=7:linear=true', norm]);
     if (r.code) throw new Error('voiceNorm ffmpeg failed');
     buffer = await fsPromises.readFile(norm);
@@ -378,7 +378,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                 const enabled = loadNodeCmds();				// optional file: only voiceNorm still cares
                 if (msg) msg.enabled = enabled;
                 const cmdEnabled = Object.hasOwn(handlers, cmd)
-                    || (nav.SORTS && nav.SORTS.includes(cmd));		// Phase 9: every handler is always on
+                    || (nav.SORTS && nav.SORTS.includes(cmd));		// Every handler is always on
                 if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                     let reply;
                     try {
@@ -386,17 +386,17 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
                     } catch (err) {
                         logError('handler ' + cmd, err);
                         trace('node-error', cmd, Date.now() - t0, err && err.message);
-                        res.end();				// same as an AHK timeout: empty reply
+                        res.end();				// same as a helper timeout: empty reply
                         return;
                     }
                     if (reply !== null && reply !== undefined) {
-                        sendReply(res, reply, true);		// Node handled it (AHK replies do not get this header)
+                        sendReply(res, reply, true);		// Node handled it (helper replies do not get this header)
                         trace('node', cmd, Date.now() - t0, reply);
                         return;
                     }
-                    trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to AHK
+                    trace('node-declined', cmd, Date.now() - t0, '');	// handler passed it on to the helper
                 }
-                if (host.standalone()) {					// Phase 7: no inca.exe - say so at once
+                if (host.standalone()) {					// No inca.exe - say so at once
                     const r = cmd === 'CutCopyPaste' ? 'toast|use Ctrl+X / Ctrl+C / Ctrl+V' : 'toast|' + cmd + ' needs inca.exe';
                     sendReply(res, r, true);
                     trace('standalone', cmd, Date.now() - t0, r);
@@ -445,7 +445,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
         if (/^inca[\\/]/i.test(relativePath)) relativePath = path.join(DRIVE_ROOT, relativePath.slice(5));
 
         if (!relativePath || relativePath === '/' || relativePath.toLowerCase() === 'null') {
-            if (host.hostMode()) {					// Phase 7: GET / in host mode -> last folder/search, else Downloads
+            if (host.hostMode()) {					// GET / in host mode -> last folder/search, else Downloads
                 try {
                     const st = await host.ensureStart(nav);
                     if (st && st.path) {
@@ -461,7 +461,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
         }
 
         let filePath;
-        if (process.platform !== 'win32') {			// Phase 7: restore the leading / that req.url.slice(1) removed, so /home and /workspace resolve
+        if (process.platform !== 'win32') {			// Restore the leading / that req.url.slice(1) removed, so /home and /workspace resolve
             const abs = relativePath.startsWith('/') ? relativePath : '/' + relativePath;
             filePath = platform.staticFile(abs);
         }
@@ -568,7 +568,7 @@ res.end(JSON.stringify({ path: publicPath, voiceName: finalVoiceName, filename }
             headers['Content-Disposition'] = 'inline';
         }
 
-        const rewrite = (ext === '.htm' || ext === '.html' || ext === '.js');	// Phase 7: localhost -> this request's Host
+        const rewrite = (ext === '.htm' || ext === '.html' || ext === '.js');	// Localhost -> this request's Host
         if (rewrite) {
             const body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
             const buf = Buffer.from(body, 'utf8');
@@ -622,7 +622,7 @@ function writeReady(why) {					// inca.exe waits for this file; must be first in
     }
 }
 
-function pidsOnPort(port) {					// leftovers on 127.0.0.1:<port> (AHK Process Close only kills the first node.exe)
+function pidsOnPort(port) {					// leftovers on 127.0.0.1:<port> (closing by process name only kills the first node.exe)
     const { spawnSync } = require('child_process');
     const found = [];
     const seen = new Set();
@@ -692,7 +692,7 @@ function onListening() {
     bootLine('listening', 'pid=' + process.pid);
     trace('startup', 'listening', Math.round(process.uptime() * 1000), 'node booted, modules loaded, ready written');
     const launch = require('./lib/launch');
-    if (launch.flagLaunch()) launch.afterListen(nav).catch(e => logError('launch', e));	// Phase 9: open/reuse the start page, then start the helper
+    if (launch.flagLaunch()) launch.afterListen(nav).catch(e => logError('launch', e));	// Open/reuse the start page, then start the helper
     else host.onListen(nav).catch(e => logError('host', e));		// --host still opens the page without the helper (tests)
     setImmediate(() => {					// housekeep + watch after ready, never delay the first render
         trace('housekeep', 'start', Math.round(process.uptime() * 1000), 'deferred');

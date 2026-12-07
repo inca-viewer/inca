@@ -126,7 +126,7 @@
 
   document.addEventListener('mousedown', Click)
   document.addEventListener('mouseup', mouseUp)
-  document.addEventListener('copy', e => {								// AHK Find() does ^c after 300ms; block that in inputs so it doesn't start a search
+  document.addEventListener('copy', e => {								// the helper's long-click search sends ^c after 300ms; block that in inputs so it doesn't start a search
     if (mouseDown && longClick && e.target.closest?.('input,textarea')) e.preventDefault() }, true)
   document.addEventListener('mousemove', mouseMove)
   document.addEventListener('keydown', keyDown)
@@ -231,7 +231,7 @@
     if (underBar()) overMedia = 0							// thumb under the bar: click as empty space
     clickMedia = overMedia
     const field = e.target.closest?.('input,textarea')
-    if (field) field.style.cursor = 'default'						// AHK Find() keys off IBeam: don't search on a long click in a text field
+    if (field) field.style.cursor = 'default'						// the helper's long-click search keys off the text cursor: don't search on a long click in a text field
     timeout = setTimeout(() => {longClick = mouseDown; clickEvent(e)},280)}		// detect long click
 
 
@@ -2483,7 +2483,7 @@ function openEditor(text) {
     matchCountSpan.textContent = repl.length + ' \u2713'}
 
 
-  function screenBelow(el) {							// a point just under the element, in screen pixels (for AHK WinMove)
+  function screenBelow(el) {							// a point just under the element, in screen pixels (for the helper's window move)
     const r = el.getBoundingClientRect()
     const dx = (window.mozInnerScreenX != null) ? window.mozInnerScreenX : (window.screenX + Math.max(0, window.outerWidth - window.innerWidth))
     const dy = (window.mozInnerScreenY != null) ? window.mozInnerScreenY : (window.screenY + Math.max(0, window.outerHeight - window.innerHeight))

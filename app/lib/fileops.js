@@ -1,11 +1,9 @@
-// Phase 6: file operations that inca.exe did, copied step by step from ahk.ahk (5d774aa line numbers):
-//   Delete() L636, DeleteEntries() L1032, Rename() L523 + RenameFile() L1076, Favorite() L661, Add() L675,
-//   CutCopyPaste() L690, MoveEntry() L1048 (command "Move"), MoveFiles() L904 (Path with selected media),
-//   Mute (ProcessMessage L257), AllFav() L1194.
+// File operations: Delete (and playlist entry delete), Rename, Favorite, Add, CutCopyPaste,
+//   Move (playlist entries), MoveFiles (Path with selected media), Mute, and the all fav rebuild.
 // Each command runs here only if its own line is in cache\apps\node-cmds.txt (Path with selected = MoveFiles).
 // A handler returns null to give the message to inca.exe unchanged (tab unknown, list file missing, ...).
 // After a change the page is rebuilt the way Messages() did (reload 1/2/3 -> CreateList/RenderPage) and the
-// reply is 'reload|<message>': java.js reloads the tab (the proven Phase 5 path) and shows <message> after it.
+// reply is 'reload|<message>': java.js reloads the tab (as for page navigation) and shows <message> after it.
 const fs = require('fs');
 const path = require('path');
 const { INCA, toLocal, asWin, replaceAllCI, DATA, ensureSettings, splitWinPath } = require('./paths');
@@ -14,18 +12,18 @@ const { appendText, deleteFile, readText } = require('./textfile');
 const { getMedia } = require('./mediainfo');
 const PL = require('./playlist');
 const R = require('./render');
-const platform = require('./platform');				// Phase 7: Recycle Bin / clipboard per OS
+const platform = require('./platform');				// Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
 
 const nav = () => require('./nav');				// lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CHECK = String.fromCharCode(0x2713);			// Chr(0x2713)
-const inca = asWin(INCA);					// AHK %inca% (backslashes)
+const inca = asWin(INCA);					// Inca folder with backslashes
 const cache = (...p) => path.join(DATA, ...p);
 const L = p => toLocal(p);
 
-// ---------- AHK file commands ----------
+// ---------- file helpers ----------
 function exists(p) { if (!p) return false; try { fs.lstatSync(L(p)); return true; } catch (e) { return false; } }
 function isFile(p) { try { return fs.statSync(L(p)).isFile(); } catch (e) { return false; } }
 function size(p) { try { const s = fs.statSync(L(p)); return s.isFile() ? s.size : null; } catch (e) { return null; } }	// FileGetSize ('' = null)
@@ -84,14 +82,14 @@ function media(folder, id) {
     const m = getMedia(folder, id);
     if (m === undefined) return undefined;
     if (!m) {
-        let seek = '';						// FileReadLine failed or no src: src = "", seek of the (missing) field
+        let seek = '';						// no line or no src: src = "", seek of the (missing) field
         return { src: '', seek, media: '', mediaPath: '', ext: '', type: '', ok: false };
     }
     const seek = round1(m.start);
     return { src: m.src, seek, media: m.media, mediaPath: m.mediaPath, ext: m.ext,
              type: m.type || '', ok: !!(m.type && exists(m.src)) };	// DetectMedia: IfExist, %src% return type
 }
-// true if every numeric id can be read from the tab's list file (otherwise Node declines to AHK)
+// true if every numeric id can be read from the tab's list file (otherwise Node leaves it to the helper)
 function listKnown(folder, ids) {
     for (const id of String(ids || '').split(',')) if (isNumeric(id) && getMedia(folder, id) === undefined) return false;
     return true;
@@ -146,7 +144,7 @@ function writeRetry(file, data) {
     }
 }
 
-// ---------- AllFav() L1194: rebuild fav\all fav.m3u from fav\*.m3u (recursive), except History.m3u ----------
+// ---------- rebuild fav\all fav.m3u from fav\*.m3u (recursive), except History.m3u ----------
 function allFav() {
     const favDir = path.join(INCA, 'fav'), dest = path.join(favDir, 'all fav.m3u');
     deleteFile(dest);
@@ -188,9 +186,9 @@ async function refresh(folder, reload, index, message, override, keepIfSame) {
     if (r.startsWith('toast|') || r.startsWith('address|')) return r;
     return message ? 'toast|' + message : 'done';
 }
-const lastOfSelection = sel => { const x = String(sel || '').split(','); return x.length >= 2 ? x[x.length - 2] : ''; };	// x[x.MaxIndex()-1]
+const lastOfSelection = sel => { const x = String(sel || '').split(','); return x.length >= 2 ? x[x.length - 2] : ''; };	// the second-to-last item
 
-// ---------- DeleteEntries() L1032 ----------
+// ---------- delete playlist entries ----------
 async function deleteEntries(playlist, folder, selected) {
     if (!truthy(playlist) || !isFile(playlist)) return;	// IfNotExist, %playlist%
     const list = PL.read(L(playlist));
@@ -205,7 +203,7 @@ async function deleteEntries(playlist, folder, selected) {
     allFav();
 }
 
-// ---------- copies made for a name collision (MoveFiles L930 / L966) ----------
+// ---------- copies made for a name collision ----------
 function copyAssets(m, newMedia) {
     const c = (dir, ext) => fileCopy(cache(dir, m.media + ext), cache(dir, newMedia + ext), 1);
     c('durations', '.txt'); c('posters', '.jpg'); c('thumbs', '.jpg'); c('json', '.json');
@@ -220,10 +218,10 @@ function copyAssets(m, newMedia) {
     }
 }
 
-// ---------- MoveFiles() L904. ctx: address, folder (list to read), selected, long, button, playlist, path ----------
+// ---------- MoveFiles. ctx: address, folder (list to read), selected, long, button, playlist, path ----------
 async function moveFiles(ctx) {
     if (ctx.button !== '1') return { popup: '', fail: '' };	// if (lastClick != "LButton") return
-    const { long } = ctx, address = asWin(ctx.address), cpath = asWin(ctx.path);	// AHK paths are backslash paths
+    const { long } = ctx, address = asWin(ctx.address), cpath = asWin(ctx.path);	// Inca paths are backslash paths
     let fail = '', popup = '';
     const toPlaylist = includesCI(address, 'inca\\fav') || includesCI(address, 'inca\\music');
     if (truthy(ctx.playlist) && !includesCI(address, '\\inca\\') && !long) popup = 'Use Long Click';
@@ -280,7 +278,7 @@ async function moveFiles(ctx) {
 }
 const moveToast = r => r.fail ? 'failed' : r.popup;
 
-// ---------- RenameFile() L1076: returns true on error (AHK returns 1) ----------
+// ---------- renameFile: returns true on error ----------
 async function renameFile(m, newName) {
     if (!isFile(m.src)) return true;
     const dest = m.mediaPath + '\\' + newName + '.' + m.ext;
@@ -315,7 +313,7 @@ async function renameFile(m, newName) {
     fileMoveDir(cache('speech', m.media), cache('speech', newName));
     const json = cache('json', newName + '.json');
     if (exists(json) && exists(cache('speech', newName))) {
-        // FileRead / FileAppend without UTF-8: bytes go back unchanged, so work on the raw bytes
+        // read and written without decoding: bytes go back unchanged, so work on the raw bytes
         let s = fs.readFileSync(json).toString('latin1');
         const b = t => Buffer.from(t, 'utf8').toString('latin1');
         s = replaceAllCI(s, b('/cache/speech/' + m.media), b('/cache/speech/' + newName));
@@ -372,7 +370,7 @@ const handlers = {
     // Mute is remembered by the page (localStorage incaMute), not settings.ini. Kept so a page that is still open does not get a toast.
     async Mute() { return 'done'; },
 
-    // Add() L675: title-case the term, add to Search list (sorted, unique), page again (reload 1)
+    // title-case the term, add to Search list (sorted, unique), page again (reload 1)
     async Add(msg) {
         if (!msg.address) return 'done';				// ProcessMessage: command == "Add" && address
         if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
@@ -390,7 +388,7 @@ const handlers = {
         });
     },
 
-    // Favorite() L661: src and its time to fav\new.m3u, poster at that time, AllFav. No reload.
+    // src and its time to fav\new.m3u, poster at that time, AllFav. No reload.
     async Favorite(msg) {
         const m = media(msg.folder, msg.address);
         if (m === undefined) return STALE;
@@ -406,7 +404,7 @@ const handlers = {
         });
     },
 
-    // Delete() L636: Recycle Bin for files; in a playlist only the entries go (DeleteEntries). Reload 2.
+    // Recycle Bin for files; in a playlist only the entries go (DeleteEntries). Reload 2.
     async Delete(msg) {
         if (!msg.selected) return 'done';
         const st = tab(msg);
@@ -423,7 +421,7 @@ const handlers = {
         });
     },
 
-    // Rename() L523 + RenameFile() L1076. Reload 2.
+    // Reload 2.
     async Rename(msg) {
         const id = firstSelected(msg.selected);
         const m = media(msg.folder, id);
@@ -437,7 +435,7 @@ const handlers = {
         });
     },
 
-    // "Move" ProcessMessage L248 + MoveEntry() L1048: move playlist entries to the entry at `value`. Reload 2.
+    // move playlist entries to the entry at `value`. Reload 2.
     async Move(msg) {
         const st = tab(msg);
         if (!st || !listKnown(msg.folder, msg.selected + ',' + msg.value)) return STALE;
@@ -461,7 +459,7 @@ const handlers = {
         });
     },
 
-    // CutCopyPaste() L690. Keyboard cut/copy/paste of text (send ^x ^c ^v) stays in inca.exe: only that returns null.
+    // Keyboard cut/copy/paste of text (send ^x ^c ^v) stays in inca.exe: only that returns null.
     async CutCopyPaste(msg, req) {
         const v = msg.value;
         if (v === 'myCut' || v === 'myCopy') {
@@ -493,6 +491,6 @@ const handlers = {
     },
 };
 
-const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste'];	// Phase 6 strip: on regardless of node-cmds.txt
+const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste'];	// On regardless of node-cmds.txt
 
 module.exports = { handlers, ALWAYS, pathSelected, allFav, iniWrite, iniWritable, moveFiles, _clipboard: clipboard, LONG_WAIT };
