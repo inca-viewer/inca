@@ -725,6 +725,4 @@ function startListening(retries) {				// tests rewrite the port in the listen() 
     server.once('error', onErr);
     server.listen(3000, '127.0.0.1', onOk);
 }
-server.keepAliveTimeout = 10 * 60 * 1000;				// the page keeps one connection open while you edit: Node's 5 s default closed it under the browser and the next POST (the save) failed at once
-server.headersTimeout = server.keepAliveTimeout + 5000;
 startListening(3);

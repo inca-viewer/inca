@@ -1772,9 +1772,22 @@
       if (/^toast\|NOT saved - (no source|cannot save captions)/.test(r)) break				// refused for good: another try gives the same answer
     }
     if (/^edited\|/.test(r)) { if (r.split('|').includes('reload')) goReload(0, 1); return true }	// first save of this media: page rebuilt, 'saved' shown after it
+    if (!/^toast\|NOT saved/.test(r) && await onDisk(json)) return true					// the reply was lost but the file on disk is exactly what we sent: saved, no error, no download
+    console.warn('saveEdited: no edited| reply, got', JSON.stringify(r))
     savedNote((/^toast\|NOT saved/.test(r) ? r.slice(6) : 'NOT saved - no answer from Inca') + ' - copy in Downloads', 6000)
     unsavedDump(json)
     return false}
+
+  async function onDisk(json) {							// read the caption file back from Node: true only when it holds the text just sent
+    try {
+      const text = String(json).replaceAll('𝌇', '#')
+      const m = /"src"\s*:\s*"([^"]+)"/.exec(text)
+      if (!m) return false
+      const name = decodeURIComponent(m[1]).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '')
+      const res = await fetch(server + 'inca/cache/json/' + encodeURIComponent(name) + '.json', {cache: 'no-store'})
+      const norm = s => String(s).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
+      return res.ok && norm(await res.text()) === norm(text)
+    } catch (e) { return false } }
 
   function unsavedDump(json) {							// any refused / failed save: the edit goes to Downloads as 'could not save - <media>.json', never lost
     try {
