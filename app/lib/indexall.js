@@ -4,7 +4,7 @@
 // Started ~20 s after Inca boots when AutoIndex is on, and when that toggle is switched on and saved.
 const fs = require('fs');
 const path = require('path');
-const { toLocal, asWin, DATA, splitWinPath } = require('./paths');
+const { toLocal, asWin, DATA, LOGS, splitWinPath } = require('./paths');
 const { mediaType } = require('./mediainfo');
 const { readText } = require('./textfile');
 const R = require('./render');
@@ -13,6 +13,17 @@ const popup = require('./popup');
 const { ignored, IGNORE } = require('./watch');
 
 const S = { running: false, stop: false, ran: false, total: 0, done: 0, made: 0, failed: 0, current: '' };
+const tick = () => new Promise(r => setImmediate(r)); // a real turn of the event loop (await alone only runs microtasks)
+function log(what, ms, detail) {
+    try {
+        const d = new Date();
+        const stamp = d.toLocaleString('sv') + '.' + String(d.getMilliseconds()).padStart(3, '0');
+        fs.appendFileSync(
+            path.join(LOGS, 'node-trace.log'),
+            stamp + '\tindexall\t' + what + '\t' + ms + 'ms\t' + JSON.stringify(String(detail || '')) + '\r\n'
+        );
+    } catch (e) {}
+}
 const status = () => ({ ...S, stopping: S.running && S.stop });
 
 async function list() {
@@ -83,15 +94,26 @@ async function start() {
         current: 'counting files'
     });
     try {
+        const t0 = Date.now();
         const files = await list();
-        const need = files.filter(f => wantOf(f).todo.length);
+        log('listed', Date.now() - t0, files.length + ' files');
+        const need = [];
+        for (let k = 0; k < files.length; k++) {
+            if (wantOf(files[k]).todo.length) need.push(files[k]);
+            if ((k & 255) === 255) await tick(); // already-indexed files finish without waiting, so yield or the server stalls
+        }
+        log('counted', Date.now() - t0, need.length + ' to do');
         S.total = files.length;
         if (need.length) popup.set('indexing media - ' + need.length + ' to do', { ms: 3000 });
         let i = 0;
         const worker = async () => {
-            while (!S.stop && i < files.length) await one(files[i++]);
+            while (!S.stop && i < files.length) {
+                await one(files[i++]);
+                if ((i & 3) === 0) await tick(); // a fully indexed library never waits for ffmpeg: let requests in
+            }
         };
         await Promise.all([worker(), worker()]);
+        log('done', Date.now() - t0, S.done + ' of ' + S.total + ', ' + S.made + ' made, ' + S.failed + ' failed');
         if (need.length)
             popup.set('indexing media - indexed ' + S.made + (S.failed ? ', ' + S.failed + ' failed' : ''), {
                 ms: 3000

@@ -117,7 +117,9 @@ async function scan(entry) {
         for (const m of [done, baseline])
             for (const k of [...m.keys()]) if (path.dirname(k) === dir && !here.has(k)) m.delete(k);
     }
+    let n = 0;
     for (const f of files) {
+        if ((++n & 31) === 0) await yieldTick(); // many files that need no work must not hold the loop
         const src = asWin(f.full); // backslash path (Index, History); no change on Windows
         if (baseline.get(f.full) === f.key || done.get(f.full) === f.key) continue;
         const ext = path.extname(f.name).slice(1).toLowerCase();

@@ -79,20 +79,21 @@ function shortUrl(u) {
     if (/css\.css$/i.test(s)) return 'css.css';
     return s.length > 80 ? s.slice(0, 80) + '…' : s;
 }
-function shouldArrive(url) {
+const STATIC =
+    /\.(mp4|webm|mkv|mov|m4v|avi|mp3|m4a|wav|ogg|flac|jpe?g|png|gif|webp|svg|ico|js|woff2?|ttf|vtt|srt|txt|json|pdf)$/i;
+function isQuiet(url) {
+    // not logged on arrival: the helper's long-poll, the page's /popup poll, and plain asset files
     const s = String(url || '').split('?')[0];
-    if (!s || s === '/' || s.toLowerCase() === '/null') return true;
-    if (s === '/setup' || s.startsWith('/setup/')) return true;
-    if (/css\.css$/i.test(s)) return true;
-    return false;
+    return s === '/ahk/poll' || s === '/popup' || s.startsWith('/ahk/') || STATIC.test(s);
 }
 function attachHttpTrace(req, res) {
     const t0 = Date.now();
     httpOpen++;
     const method = req.method || '';
     const url = req.url || '';
+    const quiet = isQuiet(url);
     const dest = String((req.headers && req.headers['sec-fetch-dest']) || '');
-    if (shouldArrive(url))
+    if (!quiet)
         trace('http', 'arrive', 0, method + ' ' + shortUrl(url) + ' dest=' + (dest || '-') + ' open=' + httpOpen);
     let done = false;
     const end = () => {
@@ -100,7 +101,7 @@ function attachHttpTrace(req, res) {
         done = true;
         httpOpen--;
         const ms = Date.now() - t0;
-        if (ms > 2000 && String(url).split('?')[0] !== '/ahk/poll')
+        if (ms > (quiet ? 2000 : 200) && String(url).split('?')[0] !== '/ahk/poll')
             trace(
                 'http',
                 'slow',
