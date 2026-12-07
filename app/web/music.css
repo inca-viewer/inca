@@ -56,7 +56,7 @@
   white-space: nowrap;
   justify-content: center;
   align-items: center;
-  gap: 0.95em;
+  gap: 1.04em;
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -82,15 +82,15 @@
   border-radius: 1em;
   text-align: center;
   color: var(--fg);
-  border: 0.1px solid #ffc0cb55;
+  border: 0.1px solid #ffc0cb33;
   box-sizing: border-box;
   overflow: hidden;
   transition: 0.3s;
   flex-shrink: 0}
 #soundPanel a:hover {color: pink; transition: 0.2s}
-#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb55} /* beats #myMenu a.on border: 0 */
+#soundPanel a.on {color: var(--fg); border: 0.1px solid #ffc0cb33} /* beats #myMenu a.on border: 0 */
 #soundPanel.off #spOn {color: var(--fg-80); border-color: var(--fg-70)}
-#soundPanel.off .sp-word {opacity: 0.4}
+#soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault, #soundPanel.off #spPlay {opacity: 0.4}
 #spCustom.flash {animation: spFlash 0.45s ease}
 @keyframes spFlash {0%, 100% {background: transparent} 35% {background: #ffc0cb66; color: pink}}
 #spPlay {width: 1.8em; height: 1.5em; padding: 0}
