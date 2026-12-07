@@ -121,8 +121,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" da
     <a id='myPause2' style='width: 1em; color: red'></a>
     <a id='myMute2' style='width: 1em; color: red'></a>
     <a id='myPitch2' style='width: 1em; color: red'></a>
-    <a id='myInca'>&#9881;&#xFE0E;</a>
-    <a id='myHelp'>?</a>
+    <span style='display: flex; gap: 10px; flex-shrink: 0'><a id='myInca' style='width: auto'>&#9881;&#xFE0E;</a><a id='myHelp' style='width: auto'>?</a></span>
   </div></div></div>
 
   <a style='width: 1.5em'></a></div></div></div>
