@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, DATA, LOGS, ensureSettings } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 
 const HEADER_TPL = "<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=%playlist%|path=%path%|searchPath=%searchPath%|searchTerm=%searchTerm%|subfolders=%subfolders%|defPause=%defPause% -->`n<!doctype html>`n<html>`n<head>`n<meta charset=\"UTF-8\">`n<title>Inca - %title%</title>`n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`n<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\">`n<link rel=\"icon\" type=\"image/png\" href=\"/favicon.png\">`n<link rel=\"stylesheet\" href=\"%server%%inca%/css.css\">`n</head>`n`n";
@@ -108,9 +109,9 @@ function titleRoundTrips(folder) {
 
 function readAllFav() {
     const dest = path.join(INCA, 'fav', 'all fav.m3u');
-    if (fs.existsSync(dest)) return A.fileRead(dest);
-    // read-only stand-in: concatenate fav\*.m3u except History (do not write all fav.m3u)
-    let out = '';
+    if (fs.existsSync(dest)) return PL.format(PL.read(dest));
+    // read-only stand-in: entries of fav\*.m3u except History (do not write all fav.m3u)
+    let out = [];
     const walk = (dir) => {
         let names = [];
         try { names = fs.readdirSync(dir); } catch (e) { return; }
@@ -121,11 +122,11 @@ function readAllFav() {
             if (st.isDirectory()) { walk(full); continue; }
             if (!/\.m3u$/i.test(name)) continue;
             if (A.inStr(full, '\\History.m3u') || A.inStr(full, '/History.m3u')) continue;
-            out += A.fileRead(full);
+            out = out.concat(PL.read(full));
         }
     };
     walk(path.join(INCA, 'fav'));
-    return out;
+    return PL.format(out);
 }
 
 function timeFmt(seconds) {
@@ -489,16 +490,11 @@ function createList(state) {
                 if (!state.searchTerm && !samePath(full, toLocal(state.playlist))) continue;
                 if (state.searchTerm && samePath(full, path.join(INCA, 'fav', 'all fav.m3u'))) continue;
                 const fold = A.splitPath(asWin(full)).nameNoExt;
-                const str = A.fileRead(full);
                 let idx = 0;
-                for (const line of str.split(/\r?\n/)) {
+                for (const e of PL.read(full)) {
                     idx++;
-                    if (!line) continue;
-                    const source = line.split('|')[0];
-                    const start = line.split('|')[1];
-                    if (source.slice(0, 1) === '#') continue;
-                    if (!state.searchTerm || A.inStr(source, state.searchTerm))
-                        list += spool(state, source, idx, start, fold);
+                    if (!state.searchTerm || A.inStr(e.path, state.searchTerm))
+                        list += spool(state, e.path, idx, e.start, fold);
                 }
             }
         }
@@ -566,16 +562,11 @@ async function createListAsync(state) {
                 if (!state.searchTerm && !samePath(full, toLocal(state.playlist))) continue;
                 if (state.searchTerm && samePath(full, path.join(INCA, 'fav', 'all fav.m3u'))) continue;
                 const fold = A.splitPath(asWin(full)).nameNoExt;
-                const str = A.fileRead(full);
                 let idx = 0;
-                for (const line of str.split(/\r?\n/)) {
+                for (const e of PL.read(full)) {
                     idx++;
-                    if (!line) continue;
-                    const source = line.split('|')[0];
-                    const start = line.split('|')[1];
-                    if (source.slice(0, 1) === '#') continue;
-                    if (!state.searchTerm || A.inStr(source, state.searchTerm))
-                        list += spool(state, source, idx, start, fold);
+                    if (!state.searchTerm || A.inStr(e.path, state.searchTerm))
+                        list += spool(state, e.path, idx, e.start, fold);
                     throwIfCancelled(state);
                     if (++n % 40 === 0) await yieldTick();
                 }
@@ -654,13 +645,13 @@ function mediaList(state, j, input, start, fold) {
     if (!state.playlist) {
         if (state._favSrc !== state.allFav) {			// lower-case the fav lines once per render, not once per entry (was seconds on big pages)
             state._favSrc = state.allFav;
-            state._favLines = String(state.allFav || '').split(/\r?\n/).map(l => ({ l, k: A.lowerAZ(l) }));
+            state._favLines = PL.parse(state.allFav).map(e => ({ e, k: A.lowerAZ(e.path) }));
         }
         const xk = A.lowerAZ(x);
         for (const e of state._favLines) {
             if (e.k.includes(xk)) {
                 favicon = '&#x2764';
-                start = (e.l.split('|')[1] ?? start);
+                start = e.e.start;
                 break;
             }
         }

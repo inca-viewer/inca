@@ -2061,9 +2061,13 @@ function openEditor(text) {
       const historyText = resp.ok ? (await resp.text()).trim() : '';
       const text  = historyText + (historyText ? '\n' : '');
       const lines  = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const items = lines.map(line => {
-        const [path, startStr] = line.split('|');
-        const startSec = parseFloat(startStr) || 0;
+      const entries = []; let st = 0;						// m3u: #EXTVLCOPT:start-time=N belongs to the next path
+      for (const l of lines) {
+        const m = /^#EXTVLCOPT:\s*start-time\s*=\s*(.*)$/i.exec(l);
+        if (m) st = parseFloat(m[1]) || 0;
+        else if (l[0] != '#') { entries.push([l, st]); st = 0 }
+      }
+      const items = entries.map(([path, startSec]) => {
         const name = path.split(/[\\/]/).pop();
         const short = name.length > 60 ? name.slice(0, 60) : name;
         const url = server + path.replace(/\\/g, '/').split('/').map(s => encodeURIComponent(s)).join('/');

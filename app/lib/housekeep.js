@@ -1,6 +1,6 @@
 // Phase 8 strip: the start-up clean-up of Initialize() (ahk.ahk), always done by Node when it starts.
 //   cache\temp\*.*            deleted (files only)
-//   fav\History.m3u           last 90 lines kept (same off-by-one as AHK), entries whose file is gone dropped
+//   fav\History.m3u           last 90 entries kept (same off-by-one as AHK), entries whose file is gone dropped
 //   cache\html\*.htm          older than 30 days deleted unless the name is in Fol / Fav / Music / Search
 // Runs after node-ready.txt (deferred from the listen callback) and yields so it cannot delay startup or the first render.
 const fs = require('fs');
@@ -9,8 +9,8 @@ const path = require('path');
 const { INCA, P, toLocal, DATA } = require('./paths');
 const A = require('./ahk');
 const R = require('./render');
+const PL = require('./playlist');
 
-const BOM = '\uFEFF';
 const DAY = 86400000;
 const yieldTick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -28,24 +28,21 @@ async function clearTemp() {
     return n;
 }
 
-// Initialize(): Loop, Parse, history, `n, `r ... keep A_Index >= count (count = lines - 90), non-empty, file exists
+// Initialize(): keep the last 90 History entries (plus one, as AHK did) whose file still exists
 async function trimHistory() {
-    let raw = '';
-    try { raw = await fsp.readFile(P.history, 'utf8'); } catch (e) {}
-    raw = raw.replace(/^\uFEFF/, '');
-    const lines = raw === '' ? [] : raw.split('\n').map(l => l.replace(/^\r+|\r+$/g, ''));
-    let count = lines.length;
+    if (!fs.existsSync(P.history)) return 0;
+    const list = PL.read(P.history);
+    let count = list.length;
     count = count > 90 ? count - 90 : 0;
     const keep = [];
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (line && i + 1 >= count) {
-            try { await fsp.access(toLocal(line.split('|')[0])); keep.push(line + '\r\n'); } catch (e) {}
+    for (let i = 0; i < list.length; i++) {
+        if (i + 1 >= count) {
+            try { await fsp.access(toLocal(list[i].path)); keep.push(list[i]); } catch (e) {}
         }
         if ((i & 15) === 15) await yieldTick();
     }
-    try { await fsp.writeFile(P.history, BOM + keep.join(''), 'utf8'); } catch (e) { return -1; }
-    return lines.filter(Boolean).length - keep.length;
+    try { if (!PL.write(P.history, keep)) return -1; } catch (e) { return -1; }
+    return list.length - keep.length;
 }
 
 async function pruneHtm(now) {

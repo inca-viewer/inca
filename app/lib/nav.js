@@ -10,6 +10,7 @@ const path = require('path');
 const popup = require('./popup');
 const { INCA, SERVER, PROFILE, P, toLocal, asWin, parseTabComment, folderFromHeader, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const inDataTemp = p => A.inStr(asWin(p), asWin(path.join(DATA, 'temp')) + '\\');	// a playlist in data\temp (was cache\temp)
 const R = require('./render');
 const media = require('./media');
@@ -241,13 +242,12 @@ function doSort(st) {
 // checkPlaylist() L1759: repair entries whose source moved into a search/index folder
 function checkPlaylist(st) {
     const file = toLocal(st.playlist);
-    let str = readText(file);
-    if (str == null) return;
+    if (!fs.existsSync(file)) return;
+    const list = PL.read(file);
     let flag = false;
     const space = String(st.searchFolders) + '|' + String(st.indexFolders);
-    for (const line of str.split(/\r?\n/)) {
-        if (!line) continue;
-        const source = line.split('|')[0];
+    for (const e of list) {
+        const source = e.path;
         if (exists(source)) continue;
         const sp = A.splitPath(source);
         for (const f of space.split('|')) {
@@ -255,11 +255,11 @@ function checkPlaylist(st) {
             const local = f ? toLocal(y) : path.join(INCA, sp.nameNoExt + '.' + sp.ext);	// "" -> working dir (inca)
             if (fs.existsSync(local)) {
                 flag = true;
-                str = require('./paths').replaceAllCI(str, source, y);
+                e.path = y;
             }
         }
     }
-    if (flag) R.writeUtf8Bom(file, str);
+    if (flag) PL.write(file, list);
 }
 
 // A re-list that is not an explicit Shuffle/Path/Search click (a job that added files, a delete, a move, a return to the page)
@@ -313,20 +313,20 @@ async function renderPage(st, silent) {
     if (list && !A.inStr(st.folder, '-history') && !A.inStr(st.playlist, 'History.m3u')) {
         const history = A.fileRead(P.history);					// History() L382
         if (!eq(st.folder, 'History') && !A.inStr(history, histSrc) && histSrc.length > 4)
-            A.fileAppend(P.history, histSrc + '|0.0\r\n');
+            PL.append(P.history, { path: histSrc });
     }
     let n = 0;
     const toIndex = [];
-    let histText = '';
+    const histList = [];
     for (const line of listLines(list)) {
         n++;
         if (!(n > lastIndex && n < lastIndex + page + 1)) continue;
         const item = line.split('/');
         const src = item[1] || '';
         if (eq(item[2] || '', 'video')) toIndex.push(src);
-        if (!inTemp) histText += src + '|0.0\r\n';
+        if (!inTemp) histList.push({ path: src });
     }
-    if (histText) A.fileAppend(histFile, histText);
+    if (histList.length) PL.append(histFile, histList);
     // Index(src, 0, 0) for each video (RenderPage L2078). One at a time made a cold start with several
     // un-indexed videos add up (each ffprobe/poster spawn can take seconds): four at once, same results.
     let next = 0;

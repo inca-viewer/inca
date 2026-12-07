@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { P, INCA, PROFILE, SERVER, toLocal, parseTabSettings, asWin, replaceAllCI, DATA, TOOLS, LOGS } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const { recycle } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
 
@@ -302,7 +303,7 @@ async function transcode(id, src, start, end, job) {
     } catch (e) {
         try { fs.copyFileSync(toLocal(neu), toLocal(orig)); fs.unlinkSync(toLocal(neu)); } catch (e2) { return; }
     }
-    A.fileAppend(P.history, asWin(orig) + '|0.0\r\n');
+    PL.append(P.history, { path: asWin(orig) });
     return orig;
 }
 
@@ -544,7 +545,7 @@ async function ffmpegJob(msg, job) {
                     await ffmpeg.run(['-i', toLocal(source), '-vf', vf, '-y', toLocal(output)]);
                 else
                     await ffmpeg.run(['-ss', String(sp.ext === 'txt' ? auxStart : tim), '-i', toLocal(source), '-vf', vf, '-y', toLocal(output)]);
-                A.fileAppend(P.history, asWin(output) + '|0.0\r\n');
+                PL.append(P.history, { path: asWin(output) });
             }
             if (A.inStr(el_id, 'myIndex')) await index(source, 1, 1, job);
             if (A.inStr(el_id, 'myMp3') || A.inStr(el_id, 'myMp4')) {

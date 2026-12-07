@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { P, INCA, urlToPath, stripServer, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
 const queue = require('./queue');
@@ -141,12 +142,12 @@ const handlers = {
 
     // addHistory() L391: append value and address to fav\History.m3u if not already there
     async addHistory(msg) {
-        let history = A.fileRead(P.history);
+        const history = PL.read(P.history);
         for (const v of [msg.value, msg.address]) {
             const p = urlToPath(v);
-            if (p.length > 4 && !A.inStr(history, p + '|')) {
-                A.fileAppend(P.history, p + '|0.0\r\n');
-                history += p + '|';
+            if (p.length > 4 && !PL.has(history, p)) {
+                PL.append(P.history, { path: p });
+                history.push({ path: p });
             }
         }
         return OUT('done');
@@ -164,7 +165,7 @@ const handlers = {
         const history = A.fileRead(P.history);
         const start = msg.value !== '' ? msg.value : '0.0';
         if (!A.eq(msg.folder, 'History') && !A.inStr(history, src) && src.length > 4)
-            A.fileAppend(P.history, src + '|' + start + '\r\n');
+            PL.append(P.history, { path: src, start });
         return OUT('done');
     },
 

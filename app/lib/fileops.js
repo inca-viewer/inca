@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { INCA, toLocal, asWin, replaceAllCI, DATA, ensureSettings } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const R = require('./render');
 const platform = require('./platform');				// Phase 7: Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
@@ -73,26 +74,20 @@ function fileCopyDir(src, dest) {				// FileCopyDir, src, dest, 1
     if (!isDir(src)) return false;
     try { fs.cpSync(L(src), L(dest), { recursive: true, force: true }); return true; } catch (e) { return false; }
 }
-function replaceFirstCI(hay, needle, rep) {			// StringReplace / StrReplace(.., Limit 1): case-insensitive A-Z
-    hay = String(hay); needle = String(needle);
-    if (!needle) return hay;
-    const i = A.lowerAZ(hay).indexOf(A.lowerAZ(needle));
-    return i < 0 ? hay : hay.slice(0, i) + (rep || '') + hay.slice(i + needle.length);
-}
 function round1(v) {						// Round(x, 1): "24.0"; not a number -> ""
     if (!A.isNum(v)) return '';
     return (Math.round(A.num(v) * 10) / 10).toFixed(1);
 }
-// getMedia(id) as globals: src, seek, target, media, mediaPath, ext, type; ok = what getMedia() returned (type if the file exists)
+// getMedia(id) as globals: src, seek, media, mediaPath, ext, type; ok = what getMedia() returned (type if the file exists)
 function media(folder, id) {
     const m = A.getMedia(folder, id);
     if (m === undefined) return undefined;
     if (!m) {
         let seek = '';						// FileReadLine failed or no src: src = "", seek of the (missing) field
-        return { src: '', seek, target: '|' + seek, media: '', mediaPath: '', ext: '', type: '', ok: false };
+        return { src: '', seek, media: '', mediaPath: '', ext: '', type: '', ok: false };
     }
     const seek = round1(m.start);
-    return { src: m.src, seek, target: m.src + '|' + seek, media: m.media, mediaPath: m.mediaPath, ext: m.ext,
+    return { src: m.src, seek, media: m.media, mediaPath: m.mediaPath, ext: m.ext,
              type: m.type || '', ok: !!(m.type && exists(m.src)) };	// DetectMedia: IfExist, %src% return type
 }
 // true if every numeric id can be read from the tab's list file (otherwise Node declines to AHK)
@@ -154,6 +149,7 @@ function writeRetry(file, data) {
 function allFav() {
     const favDir = path.join(INCA, 'fav'), dest = path.join(favDir, 'all fav.m3u');
     A.fileDelete(dest);
+    let all = null;
     const order = (a, b) => { const x = a.toUpperCase(), y = b.toUpperCase(); return x < y ? -1 : x > y ? 1 : 0; };	// NTFS order
     const walk = dir => {
         let names = [];
@@ -165,11 +161,12 @@ function allFav() {
             if (st.isDirectory()) { dirs.push(full); continue; }
             if (!/\.m3u$/i.test(n) || full === dest) continue;
             if (A.inStr(asWin(full), '\\History.m3u')) continue;
-            A.fileAppend(dest, A.fileRead(full));
+            all = (all || []).concat(PL.read(full));
         }
         for (const d of dirs) walk(d);				// Loop Files FR: files first, then subfolders
     };
     walk(favDir);
+    if (all) PL.write(dest, all);
 }
 
 // ---------- page refresh after a change (Messages() tail: CreateList(1|0), RenderPage) ----------
@@ -195,14 +192,15 @@ const lastOfSelection = sel => { const x = String(sel || '').split(','); return 
 // ---------- DeleteEntries() L1032 ----------
 async function deleteEntries(playlist, folder, selected) {
     if (!ahkTrue(playlist) || !isFile(playlist)) return;	// IfNotExist, %playlist%
-    let str = A.fileRead(L(playlist));
+    const list = PL.read(L(playlist));
     await recycle(L(playlist));
     for (const id of String(selected || '').split(',')) {
         if (!ahkTrue(id)) continue;
         const m = media(folder, id);
-        str = replaceFirstCI(str, (m ? m.target : '|') + '\r\n', '');
+        const i = m ? list.findIndex(e => PL.same(e, m.src, m.seek)) : -1;
+        if (i >= 0) list.splice(i, 1);
     }
-    A.fileAppend(L(playlist), str);
+    PL.write(L(playlist), list);
     allFav();
 }
 
@@ -237,8 +235,7 @@ async function moveFiles(ctx) {
             popup = (long ? 'Copying ' : 'Moving ') + n;
             if (!A.inStr(cpath, '\\inca\\') && A.inStr(address, '\\inca\\')) popup = 'Added ' + n;
             if (toPlaylist) {
-                const plStr = A.fileRead(L(address));
-                if (A.inStr(plStr, m.target) && long) {			// already exists -> full media clone
+                if (long && PL.read(L(address)).some(e => PL.same(e, m.src, m.seek))) {			// already exists -> full media clone
                     let newMedia = '';
                     for (let k = 1; k <= 9999; k++) {
                         newMedia = m.media + ' - Copy (' + k + ')';
@@ -249,10 +246,10 @@ async function moveFiles(ctx) {
                     }
                     copyAssets(m, newMedia);
                     const src = m.mediaPath + '\\' + newMedia + '.' + m.ext;
-                    m = { ...m, src, target: src + '|' + m.seek, media: newMedia };
+                    m = { ...m, src, media: newMedia };
                     popup = 'Copied as ' + newMedia;
                 }
-                A.fileAppend(L(address), m.target + '\r\n');
+                PL.append(L(address), { path: m.src, start: m.seek });
                 if (m.src && !A.inStr(cpath, '\\inca\\')) {
                     try { await ffmpeg.run(['-i', L(m.src), '-y', '-vf', 'scale=1280:1280/dar', '-vframes', '1', cache('posters', m.media + ' 0.0.jpg')]); } catch (e) {}
                 }
@@ -295,25 +292,21 @@ async function renameFile(m, newName) {
                 const f = path.join(d, n);
                 let st; try { st = fs.statSync(f); } catch (e) { continue; }
                 if (st.isDirectory()) walk(f);
-                else if (/\.m3u/i.test(n)) files.push(f);		// pattern *.m3u*.*
+                else if (/\.m3u$/i.test(n)) files.push(f);		// *.m3u only (not a backup such as x.m3u.old)
             }
         };
         walk(dir);
         for (const f of files) {
-            let str = A.fileRead(f);
-            if (!A.inStr(str, m.src)) continue;
-            A.fileDelete(f);
-            for (const line of str.split('\n')) {
-                const parts = line.split('|');
-                const x = parts[0], seek = (parts[1] ?? '').replace(/\r/g, '');
-                const nw = m.mediaPath + '\\' + newName + '.' + m.ext + '|' + seek;
-                const old = m.mediaPath + '\\' + m.media + '.' + m.ext + '|' + seek;
-                if (m.src === x) {
-                    str = replaceAllCI(str, old, nw);
-                    fileMove(cache('posters', m.media + ' ' + seek + '.jpg'), cache('posters', newName + ' ' + seek + '.jpg'), 1);
-                }
+            const list = PL.read(f);
+            let changed = false;
+            for (const e of list) {
+                if (e.path !== m.src) continue;
+                const seek = e.start || '0.0';				// poster name: "media 0.0.jpg" when there is no start
+                e.path = m.mediaPath + '\\' + newName + '.' + m.ext;
+                changed = true;
+                fileMove(cache('posters', m.media + ' ' + seek + '.jpg'), cache('posters', newName + ' ' + seek + '.jpg'), 1);
             }
-            A.fileAppend(f, str);
+            if (changed) PL.write(f, list);
         }
     }
     const mv = (dir, ext) => fileMove(cache(dir, m.media + ext), cache(dir, newName + ext), 1);
@@ -396,13 +389,13 @@ const handlers = {
         });
     },
 
-    // Favorite() L661: src|time to fav\new.m3u, poster at that time, AllFav. No reload.
+    // Favorite() L661: src and its time to fav\new.m3u, poster at that time, AllFav. No reload.
     async Favorite(msg) {
         const m = media(msg.folder, msg.address);
         if (m === undefined) return STALE;
         if (!m || !m.ok) return 'done';
         return serial(async () => {
-            A.fileAppend(path.join(INCA, 'fav', 'new.m3u'), m.src + '|' + msg.value + '\r\n');
+            PL.append(path.join(INCA, 'fav', 'new.m3u'), { path: m.src, start: msg.value });
             if (m.type === 'audio' || m.type === 'video') {
                 try { await ffmpeg.run(['-ss', String(msg.value), '-i', L(m.src), '-y', '-vf', 'scale=1280:1280/dar', '-vframes', '1',
                                         cache('posters', m.media + ' ' + msg.value + '.jpg')]); } catch (e) {}
@@ -453,14 +446,15 @@ const handlers = {
             const pl = L(st.playlist);
             for (const id of String(msg.selected || '').split(',')) {
                 if (!A.isNum(id) || A.eq(id, msg.value)) continue;
-                const source = media(msg.folder, id).target;
-                const target = media(msg.folder, msg.value).target;
+                const source = media(msg.folder, id), target = media(msg.folder, msg.value);
                 if (!ahkTrue(st.playlist)) continue;
-                let str = A.fileRead(pl);
-                A.fileDelete(pl);
-                str = replaceFirstCI(str, source + '\r\n', '');
-                str = replaceFirstCI(str, target, target + '\r\n' + source);
-                A.fileAppend(pl, str);
+                const list = PL.read(pl);
+                const i = list.findIndex(e => PL.same(e, source.src, source.seek));
+                if (i < 0) continue;
+                const [moved] = list.splice(i, 1);
+                const j = list.findIndex(e => PL.same(e, target.src, target.seek));
+                list.splice(j < 0 ? i : j + 1, 0, moved);			// after the target entry (target gone: back where it was)
+                PL.write(pl, list);
             }
             return refresh(msg.folder, 2, msg.value, '');
         });

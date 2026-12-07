@@ -1,5 +1,5 @@
 // Phase 8 strip: Node always watches the media folders (the Downloads part of SlowTimer is gone from ahk.ahk).
-//   Downloads (as SlowTimer): a new mp3 not in History -> append "path|0.0" to fav\History.m3u + Index(path, 1)
+//   Downloads (as SlowTimer): a new mp3 not in History -> append the path to fav\History.m3u + Index(path, 1)
 //                             a finished .webm (folder quiet 20 s) with AutoIndex on -> Index + Transcode myMp4
 //   Downloads + ini indexFolders: any new/changed video or audio file -> Index(src) (durations, poster, thumb sheet)
 //     the same way Thumb/Index already do in Node (lib/media.js). Files that were there before the watcher
@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { INCA, P, toLocal, asWin, DATA, LOGS, APP } = require('./paths');
 const A = require('./ahk');
+const PL = require('./playlist');
 const R = require('./render');
 const media = require('./media');
 const popup = require('./popup');
@@ -85,7 +86,7 @@ async function scan(entry) {
         if (entry.downloads && ext === 'mp3') {				// SlowTimer: voice mp3 -> History + duration
             const history = A.fileRead(P.history);
             if (!A.inStr(history, f.name)) {
-                A.fileAppend(P.history, src + '|0.0\r\n');
+                PL.append(P.history, { path: src });
                 await media.index(src, 1);
                 log('history+index', f.full);
             }
