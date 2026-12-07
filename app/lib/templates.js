@@ -164,7 +164,7 @@ const GRID = `<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%
 
 // One track in the music view (music.js). Only the number, title, folder and length show; the hidden part keeps the
 // ids java.js's Param() reads (thumb, vid, title, favicon, cues), so the context menu still knows the hovered track.
-const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-src=%src%>
+const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-m3u-start='%m3uStart%' data-src=%src%>
  <span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
  %media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
  <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-eq'></span></div>

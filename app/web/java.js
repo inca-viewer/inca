@@ -1245,12 +1245,13 @@ function timerEvent() {
   else if (!cursor)
     myBody.style.cursor = 'none' // hide cursor
   else myBody.style.cursor = 'crosshair' // moving cursor over player
+  const overRow = document.elementFromPoint(xPos, yPos)?.closest?.('.music-row')
   if (underBar()) {
     overMedia = 0
     type = ''
   } // no thumb hover under the bar
-  else if ((listView && thumb.style.opacity == 1) || favicon.matches(':hover') || myPic.matches(':hover'))
-    overMedia = index
+  else if (overRow || (listView && thumb.style.opacity == 1) || favicon.matches(':hover') || myPic.matches(':hover'))
+    overMedia = overRow ? +overRow.id.slice(5) : index
   else if ((overMedia && myNav.style.display) || myPlayer.matches(':hover') || thumb.matches(':hover'))
     overMedia = index
   else if (!listView && title.matches(':hover')) overMedia = index

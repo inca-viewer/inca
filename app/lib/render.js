@@ -37,6 +37,25 @@ function isMusicPage(state) {
     return !state.searchTerm && (norm(state.path) + '\\').startsWith(norm(INCA) + '\\music\\');
 }
 
+
+// On a music list, start comes only from #EXTVLCOPT:start-time on the current m3u.
+// Fav, cues, history and the video thumbnail preview are ignored.
+function m3uStartFor(state, srcPath) {
+    if (!state.playlist) return '';
+    if (!state._m3uEntries) {
+        try {
+            state._m3uEntries = PL.read(state.playlist);
+        } catch (e) {
+            state._m3uEntries = [];
+        }
+    }
+    const k = lowerAscii(asWin(srcPath));
+    const e = state._m3uEntries.find(x => lowerAscii(x.path) === k);
+    const st = e && e.start;
+    if (st === undefined || st === null || String(st).trim() === '' || Number(st) === 0) return '';
+    return st;
+}
+
 const escHtml = s =>
     String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -546,9 +565,7 @@ function spool(state, input, count, start, fold) {
     if (!playlist) {
         st = 0;
         const dur = readDur(filen);
-        // music view plays from 0 (or an m3u start-time). The ~20s offset is only
-        // the grid/list thumbnail preview, not a playback start.
-        if (dur && med === 'video' && !isMusicPage(state)) {
+        if (dur && med === 'video') {
             const d = Number(dur) || 0;
             if (d > 61) st = 20.1 + (4 * (d - 20)) / 200;
             else st = (4 * d) / 200;
@@ -768,7 +785,7 @@ function mediaList(state, j, input, start, fold) {
         for (const e of state._favLines) {
             if (e.k.includes(xk)) {
                 favicon = '&#x2764';
-                start = e.e.start;
+                if (!state._music) start = e.e.start;
                 break;
             }
         }
@@ -807,6 +824,8 @@ function mediaList(state, j, input, start, fold) {
         let t = asWin(thumb).split('%').join('%25').split('#').join('%23');
         poster = t;
     }
+    if (state._music) start = m3uStartFor(state, srcPath);
+    const m3uStart = state._music && Number(start) ? formatStart(start) : '';
     start = formatStart(start);
 
     let data = '';
@@ -853,6 +872,7 @@ function mediaList(state, j, input, start, fold) {
         vars.media_t = escHtml(media);
         vars.fold_t = fo ? escHtml(fold) : '';
         vars.durM = dur ? durT : '';
+        vars.m3uStart = m3uStart;
     }
     const tpl = state._music ? T.MUSIC_ROW : truthy(state.listView) ? T.ROW : T.GRID;
     state.mediaList = (state.mediaList || '') + fillTemplate(tpl, vars);
@@ -897,7 +917,7 @@ function renderPage(state, list) {
     if (!state.path) return { htm: '', mediaList: '', skipped: 'no-path' };
     if (!truthy(state.index)) state.index = 0;
     state.mediaList = '';
-    state._music = isMusicPage(state);
+    state._music = isMusicPage(state) && truthy(state.listView); // music list only; thumbs view is the normal page
     noIndex = '';
     const pathParts = String(state.path).split('\\').filter(Boolean);
     let heading = pathParts[pathParts.length - 1] || '';

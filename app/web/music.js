@@ -53,15 +53,15 @@ const music = (() => {
     row.classList.add('playing')
     buildViz(row)
     paintPlay()
-    // playlist only: #EXTVLCOPT:start-time. Folder pages stay at 0 (not the video thumb preview, not a fav seek).
-    const start = playlist ? Number(params(r)[1]) || 0 : 0
+    // only an explicit #EXTVLCOPT:start-time on the current m3u (data-m3u-start). fav, cues and the thumb preview are ignored
+    const start = Number(r.dataset.m3uStart) || 0
     if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
     const wantSrc = audio.src
     applyRate()
     const onMeta = () => {
       if (audio.src != wantSrc) return // a later play() has already set a new src
-      // always set the start (0 unless the m3u/fav has one), so a previous track's time does not carry over
+      // always set the start (0 unless the current m3u has a start-time), so a previous track's time does not carry over
       audio.currentTime = start > 0 && isFinite(audio.duration) && start < audio.duration - 1 ? start : 0
       dbg('loadedmetadata: set currentTime', audio.currentTime, 'start', start, nameOf(row))
       const d = row.querySelector('.mr-dur')
@@ -622,6 +622,13 @@ const music = (() => {
   })
   paint()
   fitBar()
+
+  // Speed on the icon ribbon writes defRate in updateCue; apply it to the track that is already playing
+  const _updateCue = updateCue
+  updateCue = function (item, val) {
+    _updateCue(item, val)
+    if (item == 'rate') applyRate()
+  }
 
   return {
     audio,
