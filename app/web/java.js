@@ -1214,11 +1214,11 @@
     if (!(toast._carry && message)) { clearTimeout(toast._t); clearTimeout(toast._c) }	// a carry re-paint must not clear the 2.5s hold
     else clearTimeout(toast._c)
     if (message == null || message === '') { toastHide(el); return }
-    const fresh = el.style.opacity !== '1' || toast._fading			// a popup that wasn't showing starts 3x big and shrinks to normal
+    const fresh = el.style.opacity !== '1' || toast._fading			// a popup that wasn't showing starts 2.5x big and shrinks to normal
     toast._fading = 0
     popPlace(box)
     el.style.transition = 'opacity 0.2s'					// fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
-    if (fresh) el.style.transform = 'scale(3)'
+    if (fresh) el.style.transform = 'scale(2.5)'
     void el.offsetWidth
     el.textContent = toastClip(message)
     el.style.opacity = '1'
@@ -1746,6 +1746,9 @@
       if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {	// folder / playlist click: the load was too quick for a live count, so show the new list size
         const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
         if (n >= 0) { sessionStorage.setItem('incaCount', n); c = String(n) } }
+      if (c && typeof myList !== 'undefined' && myList) {				// the carried live count can be stale (last poll before reload): show this page's real list size
+        const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
+        if (n >= 0) c = String(n) }
       if (!saved && !c && !t && !sessionStorage.getItem('incaShowSize')) return
       showCarriedToast._done = 1
       if (saved) { sessionStorage.removeItem('incaSaved'); savedNote('saved', 800) }
