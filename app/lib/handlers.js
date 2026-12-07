@@ -6,7 +6,7 @@
 // Phase 2 replies use toast|<message> so java.js can show an in-page message in place of AHK PopUp.
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, SERVER, urlToPath, replaceAllCI, DATA, LOGS } = require('./paths');
+const { P, INCA, urlToPath, stripServer, DATA, LOGS } = require('./paths');
 const A = require('./ahk');
 const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
@@ -20,8 +20,7 @@ const { toLocal } = require('./paths');			// AHK paths -> real paths (old cache\
 
 // Edited() L877: StrReplace server, then / -> \  (no \inca rewrite, unlike addHistory)
 function editedSrcPath(m1) {
-    let p = replaceAllCI(String(m1 ?? ''), SERVER, '');
-    return p.split('/').join('\\');
+    return stripServer(m1).split('/').join('\\');
 }
 
 // Edited() speech prune L926: same, then leading \inca or /inca is replaced with inca
@@ -57,8 +56,14 @@ function binLater(file) {
 // The previous version is copied aside first and goes to the Recycle Bin after the reply (never the new file).
 function writeOnce(file, text) {
     const body = Buffer.from(A.BOM + String(text).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); return ''; }
-    catch (e) { return e.code || e.message || 'write failed'; }
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (e) { return e.code || e.message || 'write failed'; }
+    for (let tries = 1; ; tries++) {				// Windows: retry briefly if something has the file open
+        try { fs.writeFileSync(file, body); return ''; }
+        catch (e) {
+            if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return e.code || e.message || 'write failed';
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        }
+    }
 }
 function saveKeepingOld(file, text) {			// returns '' or an error text
     let prev = '';

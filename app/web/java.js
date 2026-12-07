@@ -1769,7 +1769,7 @@
         r = res.status === 204 ? '' : String(await res.text()).replace(/^\uFEFF/, '')
       } catch (e) {}
       if (/^edited\|/.test(r)) break
-      if (/^toast\|NOT saved - (no source|cannot save captions)/.test(r)) break				// refused for good: another try gives the same answer
+      if (/^toast\|NOT saved/.test(r)) break				// refused for good: another try gives the same answer
     }
     if (/^edited\|/.test(r)) { if (r.split('|').includes('reload')) goReload(0, 1); return true }	// first save of this media: page rebuilt, 'saved' shown after it
     if (!/^toast\|NOT saved/.test(r) && await onDisk(json)) return true					// the reply was lost but the file on disk is exactly what we sent: saved, no error, no download

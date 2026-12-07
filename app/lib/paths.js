@@ -79,9 +79,15 @@ function replaceAllCI(hay, needle, rep) {
     return out + hay.slice(i);
 }
 
+// Pages may use http://127.0.0.1:3000 (rewriteLocalOrigin) instead of http://localhost:3000
+function stripServer(p) {
+    p = replaceAllCI(String(p ?? ''), SERVER, '');
+    return replaceAllCI(p, 'http://127.0.0.1:3000/', '');
+}
+
 // Browser src/url -> Windows path, exactly as addHistory() in ahk.ahk (no URL-decoding, like AHK)
 function urlToPath(p) {
-    p = replaceAllCI(String(p ?? ''), SERVER, '');
+    p = stripServer(p);
     p = p.split('/').join('\\');
     if (/^\\?inca\\/i.test(p)) p = INCA + '\\' + p.replace(/^\\?inca\\/i, '');
     else if (!/^[a-zA-Z]:\\/.test(p)) p = INCA.slice(0, 2) + p;	// AHK: SubStr(A_ScriptDir, 1, 2) . p
@@ -142,4 +148,4 @@ function parseTabSettings(folder) {
 
 function asWin(p) { return String(p || '').split('/').join('\\'); }
 
-module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, SETTINGS, SETTINGS_LEGACY, ensureSettings, physical, PROFILE, SERVER, urlToPath, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin };
+module.exports = { P, INCA, APP, WEB, HELPER, TOOLS, DATA, LOGS, SETTINGS, SETTINGS_LEGACY, ensureSettings, physical, PROFILE, SERVER, urlToPath, stripServer, folderFromHeader, replaceAllCI, toLocal, parseTabComment, parseTabSettings, asWin };
