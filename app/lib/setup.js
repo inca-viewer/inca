@@ -377,7 +377,12 @@ function page(v, errors) {
         tog('auto', 'AutoIndex', 'Auto index', 'Index new media in the background.') +
         tog('snap', 'EdgeAlign', 'Edge align', 'Snap a nearly full-height browser to the screen edges.') +
         tog('npback', 'NotepadBack', 'Notepad back button', 'Back button saves and closes Notepad.') +
-        tog('awake', 'AudioAwake', 'Audio awake', 'Keeps the sound device awake so the volume gesture does not stall.') +
+        tog(
+            'awake',
+            'AudioAwake',
+            'Audio awake',
+            'Keeps the sound device awake so the volume gesture does not stall.'
+        ) +
         '</div><p class="lead" style="margin-top:.7em">Status bar, Ambiance, Edge align, Notepad back, Audio awake and the keyboard apply the next time Inca starts. Look changes apply when a page is reloaded.</p></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +

@@ -114,7 +114,8 @@ async function scan(entry) {
         // a file that left Downloads (deleted, moved) is forgotten, so restoring it from the recycle bin counts as new
         const here = new Set(files.map(f => f.full));
         const dir = path.dirname(path.join(entry.dir, 'x'));
-        for (const m of [done, baseline]) for (const k of [...m.keys()]) if (path.dirname(k) === dir && !here.has(k)) m.delete(k);
+        for (const m of [done, baseline])
+            for (const k of [...m.keys()]) if (path.dirname(k) === dir && !here.has(k)) m.delete(k);
     }
     for (const f of files) {
         const src = asWin(f.full); // backslash path (Index, History); no change on Windows

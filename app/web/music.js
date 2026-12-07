@@ -229,21 +229,25 @@ const music = (() => {
 
   // ---------- clicks and keys (list view only; thumbs keeps java.js's player) ----------
 
-  if (isList) myView.addEventListener('mousedown', e => {
-    const r = e.target.closest('.music-row')
-    if (!r || e.button != 0) return // right click: java.js context menu; middle click: java.js cycles list/thumbs/sheets
-    e.stopPropagation() // java.js never sees a left click on a row
-    e.preventDefault()
-    if (r != row) return play(r) // a new row always starts at 0
-    // the second press of a double click (or a press right after the track started) is not a seek
-    if (e.detail > 1 || Date.now() - playedAt < 500) return
-    if (audio.paused) return toggle() // a click on the paused current row: pause / resume
-    if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
-    const box = r.getBoundingClientRect() // only the already-playing row seeks
-    if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
-    animate()
-  })
-  myView.addEventListener('mouseup', e => isList && e.target.closest('.music-row') && e.button == 0 && e.stopPropagation())
+  if (isList)
+    myView.addEventListener('mousedown', e => {
+      const r = e.target.closest('.music-row')
+      if (!r || e.button != 0) return // right click: java.js context menu; middle click: java.js cycles list/thumbs/sheets
+      e.stopPropagation() // java.js never sees a left click on a row
+      e.preventDefault()
+      if (r != row) return play(r) // a new row always starts at 0
+      // the second press of a double click (or a press right after the track started) is not a seek
+      if (e.detail > 1 || Date.now() - playedAt < 500) return
+      if (audio.paused) return toggle() // a click on the paused current row: pause / resume
+      if (e.target.closest('.mr-eq')) return cycleViz(r) // the animation: next visual style
+      const box = r.getBoundingClientRect() // only the already-playing row seeks
+      if (audio.duration) audio.currentTime = ((e.clientX - box.left) / box.width) * audio.duration
+      animate()
+    })
+  myView.addEventListener(
+    'mouseup',
+    e => isList && e.target.closest('.music-row') && e.button == 0 && e.stopPropagation()
+  )
 
   // click on the page background (not a row, not the ribbons/menus) toggles play/pause
   document.addEventListener(

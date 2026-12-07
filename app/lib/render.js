@@ -37,7 +37,6 @@ function isMusicPage(state) {
     return !state.searchTerm && (norm(state.path) + '\\').startsWith(norm(INCA) + '\\music\\');
 }
 
-
 // On a music list, start comes only from #EXTVLCOPT:start-time on the current m3u.
 // Fav, cues, history and the video thumbnail preview are ignored.
 function m3uStartFor(state, srcPath) {
