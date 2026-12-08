@@ -97,8 +97,11 @@ async function one(full) {
     const zero = fs.existsSync(want[0][1]) && !(Number(readText(want[0][1]).trim()) > 0); // broken: done, not made
     if (!zero) {
         // a broken file (duration 0) is done: not made, not failed
-        if (todo.length && missing) S.failed++;
-        else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
+        if (todo.length && missing) {
+            S.failed++;
+            const kinds = want.filter(w => !fs.existsSync(w[1])).map(w => w[0]);
+            log('failed', 0, name + ' missing ' + kinds.join(', ') + ' - ' + src);
+        } else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
     }
     S.done++;
 }

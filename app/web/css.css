@@ -1383,7 +1383,7 @@ body[data-toggles*=Reverse] a.sorted {
   text-align: center;
   min-width: auto;
   max-height: 18em;
-  line-height: 1.6em;
+  line-height: normal;  /* same item height as the context menu entries */
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 1000;

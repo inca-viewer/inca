@@ -376,6 +376,13 @@ const music = (() => {
     o.eq = sound.eq.slice()
     return o
   }
+  // an old saved Custom may lack a slider added later or hold dropped ones (bass, width, ambience): keep only the current keys
+  const clean = c => {
+    const o = { on: c.on !== false }
+    for (const k of SLIDERS) o[k] = +c[k] || 0
+    o.eq = Array.isArray(c.eq) && c.eq.length == EQ_HZ.length ? c.eq.slice() : flat()
+    return o
+  }
 
   let sound = { on: true, ...structuredClone(DEFAULTS) }
   try {
@@ -384,12 +391,13 @@ const music = (() => {
       const { eq, custom, preset, volume, eqOpen, ...rest } = saved
       Object.assign(sound, rest)
       if (Array.isArray(eq) && eq.length == EQ_HZ.length) sound.eq = eq
-      if (custom && Array.isArray(custom.eq) && custom.eq.length == EQ_HZ.length) sound.custom = custom
+      if (custom && typeof custom == 'object') sound.custom = clean(custom)
     }
   } catch (e) {}
   delete sound.volume // Volume left the ribbon; don't keep a saved level stuck below 1
   delete sound.bass // Bass became Loudness
   delete sound.ambience // Ambience left the ribbon
+  delete sound.width // Width left the ribbon
   delete sound.preset
   delete sound.eqOpen
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
@@ -554,7 +562,7 @@ const music = (() => {
     document.removeEventListener('mouseup', endCustom, true)
     if (e && !customHold && sound.custom && e.target.closest?.('#spCustom')) {
       const keep = sound.custom
-      Object.assign(sound, structuredClone(keep))
+      Object.assign(sound, clean(keep))
       sound.custom = keep
       setupAudio()
       if (ctx.state === 'suspended') ctx.resume()
