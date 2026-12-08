@@ -1,6 +1,6 @@
 // First-run / settings page, served by Node at /setup (works on any OS).
 // Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
-// Owns only: searchFolders, indexFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack, AudioAwake,
+// Owns only: MediaFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack, AudioAwake,
 // FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed on save). Every other key and token (Fol, Search, Fav, Music, anything
 // else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
@@ -156,12 +156,10 @@ function apply(f) {
     }
     if (list) {
         const v = list.map(x => x + '\\').join('|');
-        w('searchFolders', v);
-        w('indexFolders', v);
+        w('MediaFolders', v);
         w('Fol', favs.map(x => x + '\\').join('|'));
     } else if (fresh) {
-        w('searchFolders', '');
-        w('indexFolders', '');
+        w('MediaFolders', '');
     }
     if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, ''); // a missing key would read as "ERROR" in the helper
     if (!f.skip) {
@@ -468,11 +466,6 @@ function view(fields) {
     const s = R.loadSettings(),
         vals = current(s),
         first = !has(SETTINGS) || /(^|\|)firstRun\/1(\||$)/i.test(s.config || '');
-    const parts = []; // every folder from both lines, search first, so saving never drops one
-    for (const x of (String(s.searchFolders || '') + '|' + String(s.indexFolders || '')).split('|')) {
-        const y = x.trim().replace(/\\+$/, '');
-        if (y && !parts.some(z => z.toLowerCase() === y.toLowerCase())) parts.push(y);
-    }
     const lines = x =>
         String(x || '')
             .split('|')
@@ -486,7 +479,7 @@ function view(fields) {
     const v = {
         vals,
         first,
-        media: parts.join('\n'),
+        media: lines(s.mediaFolders),
         fol: lines(fol),
         terms: String(s.search || '')
             .split('|')

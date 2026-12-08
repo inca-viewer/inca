@@ -85,8 +85,7 @@ function loadSettings() {
     const S = section.Settings || {};
     const pick = k => (S[k] === undefined || S[k] === 'ERROR' ? '' : S[k]);
     let config = pick('config');
-    let searchFolders = pick('searchFolders');
-    let indexFolders = pick('indexFolders');
+    let mediaFolders = pick('MediaFolders');
     let fol = pick('Fol');
     let search = pick('Search');
     let fav = pick('Fav');
@@ -103,8 +102,7 @@ function loadSettings() {
     fol = prof + '\\Pictures\\|' + prof + '\\Downloads\\|' + fol;
     return {
         config,
-        searchFolders,
-        indexFolders,
+        mediaFolders,
         fol,
         search,
         fav,

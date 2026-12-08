@@ -1,7 +1,7 @@
 // Node watches the media folders.
 //   Downloads: a new mp3 not in History -> append the path to fav\History.m3u + Index(path, 1)
 //                             a finished .webm (folder quiet 20 s) with AutoIndex on -> Index + Transcode myMp4
-//   Downloads + ini indexFolders: any new/changed video or audio file -> Index(src) (durations, poster, thumb sheet)
+//   Downloads + ini MediaFolders: any new/changed video or audio file -> Index(src) (durations, poster, thumb sheet)
 //     the same way Thumb/Index already do in Node (lib/media.js). Files that were there before the watcher
 //     started are left alone (no surprise re-index of a whole library).
 // fs.watch per folder (top level), debounced; a slow poll (mtime/size listing) covers drives where fs.watch is silent.
@@ -59,7 +59,7 @@ const yieldTick = () => new Promise(resolve => setImmediate(resolve));
 function folders() {
     const dl = P.downloads();
     const list = [{ dir: dl, downloads: true }];
-    for (const f of String(R.loadSettings().indexFolders || '').split('|')) {
+    for (const f of String(R.loadSettings().mediaFolders || '').split('|')) {
         if (!f) continue;
         const d = toLocal(f).replace(/[\\/]+$/, '');
         if (path.resolve(d) !== path.resolve(dl)) list.push({ dir: d, downloads: false });

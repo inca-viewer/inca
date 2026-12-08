@@ -293,8 +293,7 @@ function loadTab(msg, settings) {
         fav: settings.fav,
         music: settings.music,
         search: settings.search,
-        searchFolders: settings.searchFolders,
-        indexFolders: settings.indexFolders,
+        mediaFolders: settings.mediaFolders,
         config: settings.config
     };
     const saved = st.command;
@@ -379,7 +378,7 @@ function doSearch(st) {
         st.folder = st.searchTerm;
         st.folder = uniqueFolder(st);
         getTabSettings(st, 0);
-        st.searchPath = st.searchFolders;
+        st.searchPath = st.mediaFolders;
         let found = false;
         for (const f of String(st.searchPath).split('|')) if (includesCI(st.path, f)) found = true;
         if (truthy(st.path) && !found) st.searchPath = st.path + '|' + st.searchPath;
@@ -439,13 +438,13 @@ function doSort(st) {
     return true;
 }
 
-// checkPlaylist: repair entries whose source moved into a search/index folder
+// checkPlaylist: repair entries whose source moved into a media folder
 function checkPlaylist(st) {
     const file = toLocal(st.playlist);
     if (!fs.existsSync(file)) return;
     const list = PL.read(file);
     let flag = false;
-    const space = String(st.searchFolders) + '|' + String(st.indexFolders);
+    const space = String(st.mediaFolders);
     for (const e of list) {
         const source = e.path;
         if (exists(source)) continue;

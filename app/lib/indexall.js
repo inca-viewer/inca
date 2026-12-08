@@ -1,4 +1,4 @@
-// Auto index full scan: walk every ini indexFolders folder, count the media, then index() each file (two at a time).
+// Auto index full scan: walk every ini MediaFolders folder, count the media, then index() each file (two at a time).
 // index() skips what already exists, so a later run carries on where this one stopped. Runs on the server, so
 // it goes on when the setup page is left or the browser is closed. State is in memory: status() feeds the page.
 // Started ~20 s after Inca boots when AutoIndex is on, and when that toggle is switched on and saved.
@@ -27,9 +27,9 @@ function log(what, ms, detail) {
 const status = () => ({ ...S, stopping: S.running && S.stop });
 
 async function list() {
-    // every video and audio file under the index folders (cache, temp, recycle-bin and dot folders skipped)
+    // every video and audio file under the media folders (cache, temp, recycle-bin and dot folders skipped)
     const out = [];
-    for (const f of String(R.loadSettings().indexFolders || '').split('|')) {
+    for (const f of String(R.loadSettings().mediaFolders || '').split('|')) {
         const root = toLocal(f).replace(/[\\/]+$/, '');
         const stack = f ? [root] : [];
         while (stack.length && !S.stop) {
