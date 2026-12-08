@@ -360,17 +360,16 @@ const music = (() => {
 
   const EQ_HZ = [100, 220, 500, 1100, 2400, 5400, 12000] // log-even 100 Hz–12 kHz; Bass stays a low shelf at 100 Hz
   const EQ_LAB = ['100', '220', '500', '1.1k', '2.4k', '5.4k', '12k']
-  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'boost', 'loudness']
+  const SLIDERS = ['clarity', 'sparkle', 'boost', 'loudness']
   const LABELS = {
     clarity: 'Clarity',
     sparkle: 'Sparkle',
-    ambience: 'Ambience',
     boost: 'Dynamic',
     loudness: 'Loudness'
   }
   const flat = () => EQ_HZ.map(() => 0)
-  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, boost: 40, loudness: 0, eq: flat() }
-  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, boost: 0, loudness: 0, eq: flat() }
+  const DEFAULTS = { clarity: 40, sparkle: 30, boost: 40, loudness: 0, eq: flat() }
+  const NULLS = { on: true, clarity: 0, sparkle: 0, boost: 0, loudness: 0, eq: flat() }
   const snap = () => {
     const o = { on: !!sound.on }
     for (const k of SLIDERS) o[k] = +sound[k] || 0
@@ -390,6 +389,7 @@ const music = (() => {
   } catch (e) {}
   delete sound.volume // Volume left the ribbon; don't keep a saved level stuck below 1
   delete sound.bass // Bass became Loudness
+  delete sound.ambience // Ambience left the ribbon
   delete sound.preset
   delete sound.eqOpen
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
@@ -421,9 +421,6 @@ const music = (() => {
     fx.side = g(1)
     fx.sideInv = g(-1)
     fx.merge = new ChannelMergerNode(ctx, { numberOfInputs: 2 })
-    // ambience: a short synthetic room, wet mix
-    fx.room = new ConvolverNode(ctx, { buffer: impulse(1.3) })
-    fx.wet = g(0)
     fx.sum2 = g()
     // dynamic boost: compressor and make-up gain
     fx.comp = new DynamicsCompressorNode(ctx, { threshold: 0, ratio: 1, knee: 20, attack: 0.01, release: 0.25 })
@@ -448,7 +445,6 @@ const music = (() => {
     chain(fx.side, fx.sideInv)
     fx.sideInv.connect(fx.merge, 0, 1)
     chain(fx.merge, fx.sum2)
-    chain(fx.merge, fx.room, fx.wet, fx.sum2)
     chain(fx.sum2, fx.comp, fx.makeup, fx.out, fx.limit, fx.analyser)
     fx.analyser.connect(ctx.destination)
     route()
@@ -463,18 +459,6 @@ const music = (() => {
       c[i] = Math.tanh(k * x) / Math.tanh(k)
     }
     return c
-  }
-
-  function impulse(seconds) {
-    const rate = ctx.sampleRate,
-      len = Math.floor(rate * seconds),
-      pre = Math.floor(rate * 0.012),
-      b = ctx.createBuffer(2, len, rate)
-    for (let ch = 0; ch < 2; ch++) {
-      const d = b.getChannelData(ch)
-      for (let i = pre; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - (i - pre) / (len - pre), 3.5)
-    }
-    return b
   }
 
   // attach once per media element (createMediaElementSource can only be called once)
@@ -528,7 +512,6 @@ const music = (() => {
     set(fx.bass.gain, l * 10) // dB
     set(fx.loudHi.gain, l * 6) // dB
     fx.eq.forEach((f, i) => set(f.gain, +sound.eq[i] || 0))
-    set(fx.wet.gain, v('ambience') * 0.3)
     const b = v('boost')
     set(fx.comp.threshold, Math.min(-b * 34, -l * 24))
     set(fx.comp.ratio, Math.max(1 + b * 5, 1 + l * 2))

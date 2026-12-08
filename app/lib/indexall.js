@@ -55,6 +55,16 @@ async function list() {
     return out;
 }
 
+// the durations, posters and thumbs folders read once per scan: lower-case file names (Windows names ignore case)
+function dirSet(sub) {
+    try {
+        return new Set(fs.readdirSync(path.join(DATA, sub)).map(n => n.toLowerCase()));
+    } catch (e) {
+        return new Set();
+    }
+}
+let have = null; // { durations, posters, thumbs } while a scan runs; null = ask the disk (one())
+
 function wantOf(full) {
     const src = asWin(full),
         sp = splitWinPath(src),
@@ -65,7 +75,16 @@ function wantOf(full) {
             ['poster', path.join(DATA, 'posters', sp.nameNoExt + '.jpg')],
             ['thumbsheet', path.join(DATA, 'thumbs', sp.nameNoExt + '.jpg')]
         );
-    return { src, want, todo: want.filter(w => !fs.existsSync(w[1])), name: sp.nameNoExt };
+    const exists = w =>
+        have ? have[path.basename(path.dirname(w))].has(path.basename(w).toLowerCase()) : fs.existsSync(w);
+    const todo = want.filter(w => !exists(w[1]));
+    // a duration of 0 = broken or empty, which index() remembers and skips: done, not failed
+    const zero =
+        !audio &&
+        todo.length > 0 &&
+        !todo.some(w => w[0] === 'duration') &&
+        !(Number(readText(want[0][1]).trim()) > 0);
+    return { src, want, todo, zero, name: sp.nameNoExt };
 }
 
 async function one(full) {
@@ -74,10 +93,13 @@ async function one(full) {
     try {
         await media.index(src, 0, 1);
     } catch (e) {}
-    const zero = fs.existsSync(want[0][1]) && !(Number(readText(want[0][1]).trim()) > 0);
     const missing = want.some(w => !fs.existsSync(w[1]));
-    if (zero || (todo.length && missing)) S.failed++;
-    else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
+    const zero = fs.existsSync(want[0][1]) && !(Number(readText(want[0][1]).trim()) > 0); // broken: done, not made
+    if (!zero) {
+        // a broken file (duration 0) is done: not made, not failed
+        if (todo.length && missing) S.failed++;
+        else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
+    }
     S.done++;
 }
 
@@ -97,19 +119,21 @@ async function start() {
         const t0 = Date.now();
         const files = await list();
         log('listed', Date.now() - t0, files.length + ' files');
+        have = { durations: dirSet('durations'), posters: dirSet('posters'), thumbs: dirSet('thumbs') };
         const need = [];
         for (let k = 0; k < files.length; k++) {
-            if (wantOf(files[k]).todo.length) need.push(files[k]);
+            const w = wantOf(files[k]);
+            if (w.todo.length && !w.zero) need.push(files[k]);
             if ((k & 255) === 255) await tick(); // already-indexed files finish without waiting, so yield or the server stalls
         }
         log('counted', Date.now() - t0, need.length + ' to do');
-        S.total = files.length;
+        S.total = need.length; // the setup page shows done of total: the files this run works on
         if (need.length) popup.set('indexing media - ' + need.length + ' to do', { ms: 3000 });
         let i = 0;
         const worker = async () => {
-            while (!S.stop && i < files.length) {
-                await one(files[i++]);
-                if ((i & 3) === 0) await tick(); // a fully indexed library never waits for ffmpeg: let requests in
+            while (!S.stop && i < need.length) {
+                await one(need[i++]);
+                await tick(); // a file that fails at once never waits for ffmpeg: let requests in
             }
         };
         await Promise.all([worker(), worker()]);
@@ -119,6 +143,7 @@ async function start() {
                 ms: 3000
             });
     } catch (e) {}
+    have = null;
     Object.assign(S, { running: false, current: '' });
 }
 

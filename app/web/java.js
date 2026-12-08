@@ -1,6 +1,7 @@
 const VIEW_MIN = 8,
   VIEW_MAX = 300,
   WIDTH_MIN = 40,
+  WIDTH_DEF = 792, // default page width
   ZOOM_MAX = 8 // page width floor is a fixed 40px (no defined thumb min in px); top is window-20
 let wheel = 0 // wheel count
 let wheelDir = 0 // wheel direction
@@ -587,9 +588,9 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myWidth' && lastClick == 1 && !longClick && !playing) {
-    // far-left width icon: full window width <-> default (720), stored like the width wheel
+    // far-left width icon: full window width <-> default (WIDTH_DEF), stored like the width wheel
     const full = innerWidth - 20
-    storePageWidth(widthTarget >= full - 1 ? Math.min(720, full) : full)
+    storePageWidth(widthTarget >= full - 1 ? Math.min(WIDTH_DEF, full) : full)
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
@@ -1132,7 +1133,7 @@ function wheelEvent(e) {
     // page width: one target, fixed even pixel steps, clamp at 40 and window-20
     const max = innerWidth - 20,
       step = Math.max(4, Math.round(wheel / 5))
-    if (!widthTarget) widthTarget = parseFloat(myView.style.width) || 720
+    if (!widthTarget) widthTarget = parseFloat(myView.style.width) || WIDTH_DEF
     storePageWidth(Math.max(WIDTH_MIN, Math.min(max, widthTarget + (wheelUp ? step : -step))))
     delay = 8
   } else if (id == 'mySelect' && !captions) {
@@ -1531,7 +1532,7 @@ function storePageWidth(x) {
 
 function applyPageWidth(x) {
   // load path: clamp to the same fixed ends, no layout read-back
-  storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || 720)))
+  storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || WIDTH_DEF)))
 }
 
 function setThumbSize() {
@@ -2379,8 +2380,8 @@ function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
   listSize = ls
   defMute = +localStorage.getItem('incaMute') || 0 // remembered here (was settings.ini)
   settings = JSON.parse(localStorage.getItem(folder) || '{}')
-  settings.pageWidth = localStorage.getItem('pageWidth') || '720'
-  settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? '720' : settings.pageWidth
+  settings.pageWidth = localStorage.getItem('pageWidth') || String(WIDTH_DEF)
+  settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? String(WIDTH_DEF) : settings.pageWidth
   settings.view =
     isNaN(settings.view) || settings.view === '' || settings.view == null
       ? '10'
