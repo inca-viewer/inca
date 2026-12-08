@@ -355,9 +355,7 @@ function mouseUp(e) {
     longClick = gesture = mouseDown = 0
     return
   }
-  if (fontWheel.used)
-    fontWheel.used = 0 // the wheel changed the text size while held over the zoom icon: no click
-  else if (!longClick) clickEvent(e)
+  if (!longClick) clickEvent(e)
   if (window.navHold) {
     window.navHold()
     window.navHold = null
@@ -477,7 +475,14 @@ async function clickEvent(e) {
     inca('Move', overMedia)
     return
   }
-  if (longClick && !gesture && playing && !captions && (id == 'myPlayer' || e.target.closest?.('#myPlayerWrap'))) {
+  if (
+    longClick &&
+    !gesture &&
+    playing &&
+    !captions &&
+    (id == 'myPlayer' || id == 'myMask' || e.target.closest?.('#myPlayerWrap')) &&
+    overSeekbar()
+  ) {
     myPlayer.currentTime = defaultStart(defStart)
     return
   }
@@ -580,7 +585,7 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
-    if (longClick) return // hold+wheel for text size only; a short click cycles the view
+    if (longClick) return
     cycleView()
     return
   }
@@ -658,9 +663,9 @@ async function clickEvent(e) {
       return
     }
     if (!playing && !myNav.style.display) {
-      cycleView()
+      cycleView(longClick ? -1 : 1)
       return
-    } // list -> thumbs -> sheets -> list
+    } // thumb -> list -> sheet -> thumb; long middle click goes backwards
     if (longClick) {
       index--
     } else index++ // next media
@@ -819,6 +824,13 @@ function flushResume() {
   if (!i) return
   if (playing && dur && !thumbSheet) saveResume(mediaSrc(i), myPlayer.currentTime)
   else if (lastSeek) saveResume(mediaSrc(i), lastSeek)
+}
+
+function overSeekbar() {
+  // the seekbar area: the bottom band of the player (same test as seeking), or the bottom 5% of the window
+  const r = myPlayer.getBoundingClientRect()
+  if (!r.height || !r.width || xPos < r.left || xPos > r.right) return false
+  return yPos / innerHeight > 0.95 || (yPos - r.top) / r.height > trigger()
 }
 
 function defaultStart(t) {
@@ -1027,14 +1039,6 @@ function wheelEvent(e) {
   wheel += Math.ceil(Math.abs(e.deltaY))
   if (wheel < delay) return
   let wheelUp = wheelDir * e.deltaY > 0
-  if ((id == 'myThumbs' || fontWheel.used) && mouseDown) {
-    // either button held over the zoom icon: text size (setup's Font size); the icon moves as the text grows,
-    // so the rest of the same hold stays on text size wherever the pointer is
-    fontWheel(wheelUp)
-    wheel = 0
-    delay = 100 // one step per wheel notch
-    return
-  }
   if (!mouseDown && overEditor && !myNav.style.display && xm < 0.1) {
     // scroll blocks
     scrollUntilBlock(e.deltaY)
@@ -1522,23 +1526,6 @@ function applyPageWidth(x) {
   storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || 720)))
 }
 
-let fontSave = 0 // timer: save the text size once the wheel stops
-
-function fontWheel(up) {
-  // the page's --fs (settings.ini FontSize, px) in steps of 0.1em of the normal 16px, saved through setup
-  const root = document.documentElement
-  const was = parseFloat(getComputedStyle(root).getPropertyValue('--fs')) || 16
-  const fs = Math.round(Math.max(10, Math.min(32, was + (up ? 1.6 : -1.6))) * 10) / 10
-  root.style.setProperty('--fs', fs + 'px')
-  fontWheel.used = 1
-  toast('Text ' + fs + 'px')
-  clearTimeout(fontSave)
-  fontSave = setTimeout(
-    () => fetch(server + 'setup/fontsize', { method: 'POST', body: String(fs) }).catch(() => {}),
-    600
-  )
-}
-
 function setThumbSize() {
   myView.style.setProperty('--max-size', +settings.view * (sheets ? 3 : 1) + 'em')
 }
@@ -1893,11 +1880,12 @@ countNote.finish = () => {
 }
 
 function toastHide(el) {
-  // 1 s fade-out, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
+  // 1.5 s fade-out while growing to 2x, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
   if (!el || toast._fading) return
   toast._fading = 1
-  el.style.transition = 'opacity 1s'
+  el.style.transition = 'opacity 1.5s, transform 1.5s ease-in'
   el.style.opacity = '0'
+  el.style.transform = 'scale(2)'
   clearTimeout(toast._c)
   toast._c = setTimeout(() => {
     toast._fading = 0
@@ -1905,7 +1893,7 @@ function toastHide(el) {
       el.textContent = ''
       toast._carry = 0
     }
-  }, 1000)
+  }, 1500)
 }
 
 function popCancel(keep) {
@@ -1920,6 +1908,7 @@ function popCancel(keep) {
   if (el) {
     el.style.transition = 'none'
     el.style.opacity = '0'
+    el.style.transform = ''
     el.textContent = ''
   }
 }
@@ -1956,7 +1945,7 @@ function popDbg(event, extra) {
 }
 
 function toastHold(message, ms) {
-  // residual / saved: 2.5s from first paint of this toast, then 1s fade (gone at 3.5s). Not from load/pageIn. Never re-arm.
+  // residual / saved: 2.5s from first paint of this toast, then 1.5s fade (gone at 4s). Not from load/pageIn. Never re-arm.
   const hold = ms || 800
   let from = 0
   try {
@@ -2005,18 +1994,12 @@ function toast(message, ms) {
     toastHide(el)
     return
   }
-  const fresh = el.style.opacity !== '1' || toast._fading // a popup that wasn't showing starts 2x big and shrinks to normal
   toast._fading = 0
   popPlace(box)
-  el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
-  if (fresh) el.style.transform = 'scale(2)'
-  void el.offsetWidth
+  el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a fade-out comes back in cleanly
+  el.style.transform = '' // normal size; only the fade-out grows to 2x
   el.textContent = toastClip(message)
   el.style.opacity = '1'
-  if (fresh) {
-    el.style.transition = 'opacity 0.2s, transform 0.7s ease-out'
-    el.style.transform = 'scale(1)'
-  }
   if (ms === 0) {
     toast._t = 0
     return
@@ -2393,7 +2376,13 @@ function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
   settings.defRate = isNaN(settings.defRate) || settings.defRate < 0.2 || settings.defRate > 5 ? '1' : settings.defRate
   settings.pitch = settings.pitch == 1 ? 1 : 0
   myView.style.minWidth = '0' // must be able to shrink to WIDTH_MIN (40); min-content held a dead zone
+  try {
+    const carry = sessionStorage.getItem('incaSheets') // view cycle list -> sheet across the View reload
+    sessionStorage.removeItem('incaSheets')
+    if (carry == '1' && !listView) sheets = 1
+  } catch (e) {}
   setThumbSize()
+  if (sheets) sheetPosters()
   applyPageWidth(settings.pageWidth)
   defRate = parseFloat(settings.defRate)
   pitch = parseFloat(settings.pitch)
@@ -2793,16 +2782,23 @@ function refreshDownloads() {
   inca('Reload', 2, 0, 'back')
 } // Node checks the path, keeps the page's layout (keepOrder) and only reloads if the list changed
 
-function cycleView() {
-  // list -> thumbs (sheets off) -> thumbs with sheets on -> list.
-  // list vs thumbs is remembered per folder in the cached page header (inca('View') toggles it).
-  // sheets is not: it always starts off after a reload, so a folder left on sheets reopens as thumbs.
-  if (listView) viewClick()
-  else if (!sheets) {
-    sheets = 1
-    setThumbSize()
-    sheetPosters()
-  } else viewClick()
+function cycleView(dir = 1) {
+  // thumb -> list -> sheet -> thumb (dir -1: backwards).
+  // list vs thumbs is remembered per folder in the cached page header (inca('View') toggles it), so it reloads the page.
+  // sheets is page-only and resets on reload: sessionStorage 'incaSheets' carries it across that one reload.
+  const order = ['thumb', 'list', 'sheet']
+  const mode = listView ? 'list' : sheets ? 'sheet' : 'thumb'
+  const next = order[(order.indexOf(mode) + (dir < 0 ? 2 : 1)) % 3]
+  sheets = next == 'sheet' ? 1 : 0
+  if ((mode == 'list') != (next == 'list')) {
+    try {
+      sessionStorage.setItem('incaSheets', sheets ? '1' : '0')
+    } catch (e) {}
+    viewClick()
+    return
+  }
+  setThumbSize()
+  sheetPosters()
 }
 
 function viewClick() {
@@ -2944,7 +2940,7 @@ function showCarriedToast() {
 
 function savedNote(msg, ms) {
   toastHold(msg, ms || 800)
-} // save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
+} // save confirmation: 2.5s from first paint, then 1.5s fade (gone at 4s)
 
 async function saveEdited(json) {
   // one direct POST, independent of inca() / incaBusy; true only when Node says the file is written

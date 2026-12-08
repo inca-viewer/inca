@@ -54,7 +54,6 @@ const music = (() => {
     playedAt = Date.now()
     row.classList.add('playing')
     buildViz(row)
-    paintPlay()
     // music always plays from 0: playlist start-times, fav, cues and the thumb preview are ignored
     if (metaListen) audio.removeEventListener('loadedmetadata', metaListen)
     audio.src = r.dataset.src
@@ -92,7 +91,6 @@ const music = (() => {
         userPlay = syncPlay = 0
         myPlayer.pause()
       }
-      paintPlay()
       return
     }
     if (!row) return play(next(null))
@@ -118,7 +116,6 @@ const music = (() => {
     }
     if (row) clearRow(row)
     row = null
-    paintPlay()
   }
 
   function playPrevious() {
@@ -149,13 +146,11 @@ const music = (() => {
     if (ctx?.state == 'suspended') ctx.resume()
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
     applyRate()
-    paintPlay()
     animate()
   })
   audio.addEventListener('pause', () => {
     row?.classList.add('paused')
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
-    paintPlay()
   })
 
   // ---------- the row: played part as a background fill, live animation at the end ----------
@@ -193,11 +188,42 @@ const music = (() => {
     if (!audio.paused) animate()
   }
 
+  // ---------- cues (list view): the row's hidden cues%j%, same lines as java.js myCues ----------
+  // time|goto|target, time|next, time|rate|x, time|pause|seconds. Each cue fires once until playback leaves its +/-0.1s window.
+
+  let cueRow = null,
+    cueDone = new Set()
+  function rowCues() {
+    if (cueRow != row) {
+      cueRow = row
+      cueDone = new Set()
+    }
+    const c = row.querySelector('[id^=cues]')
+    if (!c || !c.textContent.trim()) return
+    const time = audio.currentTime
+    c.textContent.split(/[\r\n]/).forEach((line, k) => {
+      const el = line.split('|')
+      if (!el[1]) return
+      const t = +el[0]
+      if (!(t > time - 0.1 && t < time + 0.1)) return cueDone.delete(k)
+      if (cueDone.has(k)) return
+      cueDone.add(k)
+      if (el[1] == 'goto') audio.currentTime = 1 * el[2]
+      else if (el[1] == 'next') playNext()
+      else if (el[1] == 'rate') audio.playbackRate = 1 * el[2] || audio.playbackRate
+      else if (el[1] == 'pause') {
+        audio.pause()
+        if (el[2]) setTimeout(() => audio.play().catch(() => {}), 1000 * el[2])
+      }
+    })
+  }
+
   function animate() {
     cancelAnimationFrame(raf)
     const data = new Uint8Array(fx ? fx.analyser.frequencyBinCount : 0)
     const frame = () => {
       if (!row) return
+      if (!audio.paused) rowCues()
       if (audio.duration) row.style.setProperty('--pos', audio.currentTime / audio.duration)
       const el = row.querySelector('.mr-eq')
       const paused = audio.paused
@@ -271,7 +297,7 @@ const music = (() => {
     if (index != j) Param(j)
   })
 
-  // the plain wheel over the zoom icon zooms thumbs, and there are none here (a held button still sets the text size)
+  // the plain wheel over the zoom icon zooms thumbs, and there are none here
   if (isList)
     myThumbs.addEventListener(
       'wheel',
@@ -334,18 +360,17 @@ const music = (() => {
 
   const EQ_HZ = [100, 220, 500, 1100, 2400, 5400, 12000] // log-even 100 Hz–12 kHz; Bass stays a low shelf at 100 Hz
   const EQ_LAB = ['100', '220', '500', '1.1k', '2.4k', '5.4k', '12k']
-  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'width', 'boost', 'bass']
+  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'boost', 'bass']
   const LABELS = {
     clarity: 'Clarity',
     sparkle: 'Sparkle',
     ambience: 'Ambience',
-    width: 'Width',
     boost: 'Dynamic',
     bass: 'Bass'
   }
   const flat = () => EQ_HZ.map(() => 0)
-  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, width: 25, boost: 40, bass: 30, eq: flat() }
-  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, width: 0, boost: 0, bass: 0, eq: flat() }
+  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, boost: 40, bass: 30, eq: flat() }
+  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, boost: 0, bass: 0, eq: flat() }
   const snap = () => {
     const o = { on: !!sound.on }
     for (const k of SLIDERS) o[k] = +sound[k] || 0
@@ -499,7 +524,6 @@ const music = (() => {
     set(fx.sparkle.gain, v('sparkle') * 0.35)
     set(fx.bass.gain, v('bass') * 10) // dB
     fx.eq.forEach((f, i) => set(f.gain, +sound.eq[i] || 0))
-    set(fx.side.gain, 1 + v('width')) // 0 = as recorded, 100 = twice the side signal
     set(fx.wet.gain, v('ambience') * 0.3)
     const b = v('boost')
     set(fx.comp.threshold, -b * 34)
@@ -514,19 +538,11 @@ const music = (() => {
   panel.className = 'ribbon'
   panel.innerHTML =
     "<a id='spOn'></a>" +
-    "<a id='spCustom'>Custom</a>" +
+    "<a id='spCustom' title='long click to set'>Custom</a>" +
     "<a id='spDefault'>Default</a>" +
-    "<a id='spPlay'></a>" +
     SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
     EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('')
   myPanel.append(panel) // last child of myPanel, position:absolute under #myRibbon2 (not in the flex flow)
-
-  function paintPlay() {
-    const el = isList ? audio : typeof myPlayer !== 'undefined' ? myPlayer : null
-    const on = !!(el && !el.paused && (isList ? row : typeof playing !== 'undefined' && playing))
-    spPlay.classList.toggle('is-playing', on)
-    spPlay.textContent = ''
-  }
 
   function paint() {
     panel.classList.toggle('off', !sound.on)
@@ -542,7 +558,6 @@ const music = (() => {
       el.style.setProperty('--cut', x < 0 ? amt : 0)
       el.style.setProperty('--boost', x > 0 ? amt : 0)
     })
-    paintPlay()
   }
 
   let customHold = 0,
@@ -587,7 +602,6 @@ const music = (() => {
   panel.addEventListener('click', e => {
     const a = e.target.closest('a')
     if (!a || a.classList.contains('sp-word') || a.id == 'spCustom') return
-    if (a.id == 'spPlay') return toggle()
     if (a.id == 'spOn') {
       sound.on = !sound.on
       setupAudio()
@@ -666,10 +680,7 @@ const music = (() => {
       if (ctx.state === 'suspended') ctx.resume()
       route()
       apply()
-      paintPlay()
     })
-    myPlayer.addEventListener('pause', paintPlay)
-    myPlayer.addEventListener('ended', paintPlay)
   }
 
   // Speed on the icon ribbon writes defRate in updateCue; apply it to the track that is already playing

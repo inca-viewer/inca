@@ -225,12 +225,20 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)}, DEF = ${JSON.stringify(DEF)};
-document.addEventListener('pointerdown', e => {					// the helper searches on a long click over text; don't do that in text fields
-  const f = e.target.closest && e.target.closest('input,textarea'); if (!f) return;
-  f.style.cursor = 'default';
-  const up = () => { f.style.cursor = ''; document.removeEventListener('pointerup', up); };
-  document.addEventListener('pointerup', up);
+// long-click a text box: open the page keyboard (osk.js), as on other pages; focus and caret stay in the box
+var xPos = 0, yPos = 0, overBlock = 0, blocks = [], captions = 0, gesture = 0, longClick = 0, predictBuffer = '', predictor = { words: {} };
+var title = { blur() {} };							// osk.js reads these java.js globals
+addEventListener('pointermove', e => { xPos = e.clientX; yPos = e.clientY; }, true);
+let oskTimer = 0;
+document.addEventListener('pointerdown', e => {
+  clearTimeout(oskTimer);
+  const f = e.button == 0 && e.target.closest && e.target.closest('textarea');
+  if (!f) return;
+  xPos = e.clientX; yPos = e.clientY;
+  oskTimer = setTimeout(() => { if (document.activeElement != f) f.focus({ preventScroll: true }); if (typeof osk == 'function') osk(); }, 280);
 }, true);
+document.addEventListener('pointerup', () => clearTimeout(oskTimer), true);
+document.addEventListener('pointercancel', () => clearTimeout(oskTimer), true);
 const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {
@@ -420,7 +428,9 @@ function page(v, errors) {
         '</a><a id="save">' +
         (first ? 'Start' : 'Save') +
         '</a></div>' +
-        '<script>' +
+        '<script src="' +
+        css.replace(/css\.css$/, 'cache/apps/osk.js') +
+        '"></script><script>' +
         SCRIPT +
         '</script></body></html>'
     );
@@ -507,35 +517,6 @@ function indexAll(req, res) {
     return true;
 }
 
-// -> true when /setup was answered here
-// POST /setup/fontsize, body = px: the zoom icon's held-button wheel in java.js sets just the FontSize token.
-function fontSize(req, res) {
-    const send = (code, text) => {
-        res.writeHead(code, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
-        res.end(text);
-    };
-    if (!local(req) || req.method !== 'POST') {
-        send(403, 'no');
-        return true;
-    }
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', c => {
-        body += c;
-        if (body.length > 64) req.destroy();
-    });
-    req.on('end', () => {
-        const fo = require('./fileops');
-        if (!fo.iniWritable()) return send(409, 'settings.ini is UTF-16');
-        const s = R.loadSettings(),
-            vals = current(s);
-        vals.FontSize = String(theme.clamp('FontSize', body));
-        fo.iniWrite('Settings', 'config', mergeConfig(s.config, vals));
-        send(200, vals.FontSize);
-    });
-    return true;
-}
-
 function restartPage(back) {
     const to = JSON.stringify(back || '/');
     return (
@@ -551,8 +532,8 @@ function restartPage(back) {
     );
 }
 
+// -> true when /setup was answered here
 function route(req, res, nav) {
-    if (req.url === '/setup/fontsize') return fontSize(req, res);
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
     const send = (code, body, h) => {

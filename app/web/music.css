@@ -235,7 +235,7 @@
   border-color: var(--fg-70);
 }
 
-#soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault, #soundPanel.off #spPlay {
+#soundPanel.off .sp-word, #soundPanel.off #spCustom, #soundPanel.off #spDefault {
   opacity: 0.4;
 }
 
@@ -252,34 +252,6 @@
     background: #ffc0cb66;
     color: pink;
   }
-}
-
-#spPlay {
-  width: 1.8em;
-  height: 1.5em;
-  padding: 0;
-}
-
-#spPlay::before, #spPlay::after {
-  content: '';
-  box-sizing: border-box;
-}
-
-#spPlay:not(.is-playing)::before {
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0.48em 0 0.48em 0.825em;
-  border-color: transparent transparent transparent currentColor;
-  margin-left: 0.12em;
-}
-
-#spPlay.is-playing::before, #spPlay.is-playing::after {
-  width: 0.27em;
-  height: 0.96em;
-  background: currentColor;
-  border-radius: 0.03em;
-  margin: 0 0.105em;
 }
 
 #soundPanel .sp-word {
