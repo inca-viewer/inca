@@ -360,17 +360,17 @@ const music = (() => {
 
   const EQ_HZ = [100, 220, 500, 1100, 2400, 5400, 12000] // log-even 100 Hz–12 kHz; Bass stays a low shelf at 100 Hz
   const EQ_LAB = ['100', '220', '500', '1.1k', '2.4k', '5.4k', '12k']
-  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'boost', 'bass']
+  const SLIDERS = ['clarity', 'sparkle', 'ambience', 'boost', 'loudness']
   const LABELS = {
     clarity: 'Clarity',
     sparkle: 'Sparkle',
     ambience: 'Ambience',
     boost: 'Dynamic',
-    bass: 'Bass'
+    loudness: 'Loudness'
   }
   const flat = () => EQ_HZ.map(() => 0)
-  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, boost: 40, bass: 30, eq: flat() }
-  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, boost: 0, bass: 0, eq: flat() }
+  const DEFAULTS = { clarity: 40, sparkle: 30, ambience: 15, boost: 40, loudness: 0, eq: flat() }
+  const NULLS = { on: true, clarity: 0, sparkle: 0, ambience: 0, boost: 0, loudness: 0, eq: flat() }
   const snap = () => {
     const o = { on: !!sound.on }
     for (const k of SLIDERS) o[k] = +sound[k] || 0
@@ -389,6 +389,7 @@ const music = (() => {
     }
   } catch (e) {}
   delete sound.volume // Volume left the ribbon; don't keep a saved level stuck below 1
+  delete sound.bass // Bass became Loudness
   delete sound.preset
   delete sound.eqOpen
   const save = () => localStorage.setItem('incaSound', JSON.stringify(sound))
@@ -408,7 +409,8 @@ const music = (() => {
     fx.shaper = new WaveShaperNode(ctx, { curve: softClip(4), oversample: '2x' })
     fx.sparkle = g(0)
     fx.sum1 = g()
-    fx.bass = filter('lowshelf', 100)
+    fx.bass = filter('lowshelf', 100) // loudness: low shelf
+    fx.loudHi = filter('highshelf', 10000) // loudness: high shelf
     fx.eq = EQ_HZ.map(f => filter('peaking', f, 1.2)) // ~1.15 octave spacing
     // width: mid/side. A forced-stereo gain first, so mono files come out on both sides at full level
     fx.stereo = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
@@ -433,7 +435,7 @@ const music = (() => {
     const chain = (...n) => n.reduce((a, b) => (a.connect(b), b))
     chain(fx.trim, fx.clarity, fx.sum1)
     chain(fx.clarity, fx.sparkleHp, fx.shaper, fx.sparkle, fx.sum1)
-    chain(fx.sum1, fx.bass, ...fx.eq, fx.stereo, fx.split)
+    chain(fx.sum1, fx.bass, fx.loudHi, ...fx.eq, fx.stereo, fx.split)
     fx.split.connect(fx.mid, 0)
     fx.split.connect(fx.mid, 1)
     fx.split.connect(fx.sideL, 0)
@@ -522,13 +524,15 @@ const music = (() => {
     const v = k => (+sound[k] || 0) / 100
     set(fx.clarity.gain, v('clarity') * 7) // dB
     set(fx.sparkle.gain, v('sparkle') * 0.35)
-    set(fx.bass.gain, v('bass') * 10) // dB
+    const l = v('loudness') // classic hi-fi loudness: bass and treble shelves + gentle compression
+    set(fx.bass.gain, l * 10) // dB
+    set(fx.loudHi.gain, l * 6) // dB
     fx.eq.forEach((f, i) => set(f.gain, +sound.eq[i] || 0))
     set(fx.wet.gain, v('ambience') * 0.3)
     const b = v('boost')
-    set(fx.comp.threshold, -b * 34)
-    set(fx.comp.ratio, 1 + b * 5)
-    set(fx.makeup.gain, Math.pow(10, (b * 9) / 20))
+    set(fx.comp.threshold, Math.min(-b * 34, -l * 24))
+    set(fx.comp.ratio, Math.max(1 + b * 5, 1 + l * 2))
+    set(fx.makeup.gain, Math.pow(10, (b * 9 + l * 4) / 20))
   }
 
   // ---------- the sound ribbon (under the sort ribbon, same 9px gap) ----------

@@ -483,7 +483,9 @@ async function clickEvent(e) {
     (id == 'myPlayer' || id == 'myMask' || e.target.closest?.('#myPlayerWrap')) &&
     overSeekbar()
   ) {
-    myPlayer.currentTime = defaultStart(defStart)
+    const r = myPlayer.getBoundingClientRect()
+    const px = r.width ? (xPos - r.left) / r.width : 1
+    myPlayer.currentTime = start = px < 0.5 ? 0 : defaultStart(defStart) // left half: 0, right half: default
     return
   }
   if (['myIndex', 'myMp3', 'myMp4', 'myJoin', 'myJpg', 'mySrt'].includes(id)) {
@@ -582,6 +584,12 @@ async function clickEvent(e) {
   }
   if (id == 'myHelp') {
     window.open('/inca/cache/icons/help.htm')
+    return
+  }
+  if (id == 'myWidth' && lastClick == 1 && !longClick && !playing) {
+    // far-left width icon: full window width <-> default (720), stored like the width wheel
+    const full = innerWidth - 20
+    storePageWidth(widthTarget >= full - 1 ? Math.min(720, full) : full)
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
@@ -1880,12 +1888,11 @@ countNote.finish = () => {
 }
 
 function toastHide(el) {
-  // 1.5 s fade-out while growing to 2x, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
+  // 1 s fade-out, once; do not restart the transition (a /popup clear used to reset it and the fade ran 3–4 s)
   if (!el || toast._fading) return
   toast._fading = 1
-  el.style.transition = 'opacity 1.5s, transform 1.5s ease-in'
+  el.style.transition = 'opacity 1s'
   el.style.opacity = '0'
-  el.style.transform = 'scale(2)'
   clearTimeout(toast._c)
   toast._c = setTimeout(() => {
     toast._fading = 0
@@ -1893,7 +1900,7 @@ function toastHide(el) {
       el.textContent = ''
       toast._carry = 0
     }
-  }, 1500)
+  }, 1000)
 }
 
 function popCancel(keep) {
@@ -1908,7 +1915,6 @@ function popCancel(keep) {
   if (el) {
     el.style.transition = 'none'
     el.style.opacity = '0'
-    el.style.transform = ''
     el.textContent = ''
   }
 }
@@ -1945,7 +1951,7 @@ function popDbg(event, extra) {
 }
 
 function toastHold(message, ms) {
-  // residual / saved: 2.5s from first paint of this toast, then 1.5s fade (gone at 4s). Not from load/pageIn. Never re-arm.
+  // residual / saved: 2.5s from first paint of this toast, then 1s fade (gone at 3.5s). Not from load/pageIn. Never re-arm.
   const hold = ms || 800
   let from = 0
   try {
@@ -1994,12 +2000,18 @@ function toast(message, ms) {
     toastHide(el)
     return
   }
+  const fresh = el.style.opacity !== '1' || toast._fading // a popup that wasn't showing starts 2x big and shrinks to normal
   toast._fading = 0
   popPlace(box)
-  el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a fade-out comes back in cleanly
-  el.style.transform = '' // normal size; only the fade-out grows to 2x
+  el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
+  if (fresh) el.style.transform = 'scale(2)'
+  void el.offsetWidth
   el.textContent = toastClip(message)
   el.style.opacity = '1'
+  if (fresh) {
+    el.style.transition = 'opacity 0.2s, transform 0.7s ease-out'
+    el.style.transform = 'scale(1)'
+  }
   if (ms === 0) {
     toast._t = 0
     return
@@ -2940,7 +2952,7 @@ function showCarriedToast() {
 
 function savedNote(msg, ms) {
   toastHold(msg, ms || 800)
-} // save confirmation: 2.5s from first paint, then 1.5s fade (gone at 4s)
+} // save confirmation: 2.5s from first paint, then 1s fade (gone at 3.5s)
 
 async function saveEdited(json) {
   // one direct POST, independent of inca() / incaBusy; true only when Node says the file is written

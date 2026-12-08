@@ -128,7 +128,9 @@ function apply(f) {
             return vals[name];
         };
         vals['Status Bar'] = num(f.sb, 100, 'Status Bar');
-        vals.Ambiance = num(f.amb, 999, 'Ambiance');
+        const amb = String(f.amb ?? '').trim();			// Ambiance 0-255: clamp, don't reject
+        if (/^\d+$/.test(amb)) vals.Ambiance = String(Math.min(255, +amb));
+        else errors.push('Ambiance must be a number from 0 to 255.');
         vals.FontSize = String(theme.clamp('FontSize', f.fs));
         vals.BgHue = String(theme.clamp('BgHue', f.hue));
         vals.BgTint = String(theme.clamp('BgTint', f.tint));
@@ -183,12 +185,11 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #setup label.f {display: block; margin: 0}
 #setup label.f > span, #setup .cell > .l {display: block; font-size: .78em; color: var(--fg); margin-bottom: .12em}
 #setup small {display: block; margin-top: .1em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
-#setup textarea, #setup input[type=number] {box-sizing: border-box; width: 100%; background: #ffc0cb05; border: 1px solid #ffc0cb18; border-radius: .5em; color: #d8c8c0;
+#setup textarea, #setup input[inputmode=numeric] {box-sizing: border-box; width: 100%; background: #ffc0cb05; border: 1px solid #ffc0cb18; border-radius: .5em; color: #d8c8c0;
   font: inherit; padding: .28em .55em; outline: none; user-select: text; transition: .3s}
 #setup textarea {resize: vertical; min-height: 2.6em; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent; line-height: 1.4}
-#setup textarea:focus, #setup input[type=number]:focus {border-color: #ffc0cb55; background: #ffc0cb0a}
-#setup input[type=number] {width: 4.4em; text-align: center; -moz-appearance: textfield; appearance: textfield}
-#setup input[type=number]::-webkit-inner-spin-button {display: none}
+#setup textarea:focus, #setup input[inputmode=numeric]:focus {border-color: #ffc0cb55; background: #ffc0cb0a}
+#setup input[inputmode=numeric] {width: 4.4em; text-align: center; -moz-appearance: textfield; appearance: textfield}
 #setup .cols {display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0.35em 0.9em; align-items: start}
 @media (max-width: 36em) {#setup .cols {grid-template-columns: 1fr}}
 #grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 0.55em 1.1em; align-items: start}
@@ -232,13 +233,40 @@ addEventListener('pointermove', e => { xPos = e.clientX; yPos = e.clientY; }, tr
 let oskTimer = 0;
 document.addEventListener('pointerdown', e => {
   clearTimeout(oskTimer);
-  const f = e.button == 0 && e.target.closest && e.target.closest('textarea');
+  const f = e.button == 0 && e.target.closest && e.target.closest('textarea, input[inputmode=numeric]');
   if (!f) return;
   xPos = e.clientX; yPos = e.clientY;
   oskTimer = setTimeout(() => { if (document.activeElement != f) f.focus({ preventScroll: true }); if (typeof osk == 'function') osk(); }, 280);
 }, true);
 document.addEventListener('pointerup', () => clearTimeout(oskTimer), true);
 document.addEventListener('pointercancel', () => clearTimeout(oskTimer), true);
+// drag the keyboard: a press that starts inside it and moves more than 4px, as java.js does (gesture 3 stops a key firing)
+let oskDrag = 0, oskX = 0, oskY = 0;
+document.addEventListener('pointerdown', e => {
+  const kb = document.getElementById('osk');
+  oskDrag = kb && kb.contains(e.target) ? 1 : 0; gesture = 0;
+  oskX = e.clientX; oskY = e.clientY;
+}, true);
+document.addEventListener('pointermove', e => {
+  if (!oskDrag || !(e.buttons & 1)) return;
+  const dx = e.clientX - oskX, dy = e.clientY - oskY;
+  if (!gesture && Math.abs(dx) + Math.abs(dy) <= 4) return;
+  gesture = 3;
+  const kb = document.getElementById('osk');
+  if (kb) {
+    kb.style.left = (parseFloat(kb.style.left) || kb.getBoundingClientRect().left) + dx + 'px';
+    kb.style.top = (parseFloat(kb.style.top) || kb.getBoundingClientRect().top) + dy + 'px';
+  }
+  oskX = e.clientX; oskY = e.clientY;
+}, true);
+document.addEventListener('pointerup', () => { oskDrag = 0; setTimeout(() => (gesture = 0)); }, true);
+// back click: the helper sends F24 on an Inca tab (the mouse's own back button is button 3)
+document.addEventListener('keydown', e => {
+  if ((e.key == 'F24' || e.key == 'BrowserBack') && typeof closeOsk == 'function' && closeOsk()) e.preventDefault();
+}, true);
+document.addEventListener('mousedown', e => {
+  if (e.button == 3 && typeof closeOsk == 'function' && closeOsk()) e.preventDefault();
+}, true);
 const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {
@@ -378,7 +406,7 @@ function page(v, errors) {
         '<h2>Look and options</h2><div id="grid">' +
         cell(
             'Font size',
-            `<input type="number" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`,
+            `<input type="text" inputmode="numeric" id="fs" name="fs" min="${theme.LIM.FontSize[0]}" max="${theme.LIM.FontSize[1]}" step="0.1" value="${esc(v.vals.FontSize)}">`,
             'Whole page text. 16 is normal.'
         ) +
         cell(
@@ -395,12 +423,12 @@ function page(v, errors) {
         ) +
         cell(
             'Status bar',
-            `<input type="number" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`,
+            `<input type="text" inputmode="numeric" name="sb" min="0" max="100" value="${esc(v.vals['Status Bar'])}">`,
             'Clock and volume position, % from left.'
         ) +
         cell(
             'Ambiance',
-            `<input type="number" name="amb" min="0" max="999" value="${esc(v.vals.Ambiance)}">`,
+            `<input type="text" inputmode="numeric" name="amb" value="${esc(v.vals.Ambiance)}">`,
             'Darkens the desktop. 0 = off.'
         ) +
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
