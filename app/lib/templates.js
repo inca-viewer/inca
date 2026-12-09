@@ -47,7 +47,8 @@ const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" da
 <div id="myNav" class="context">
   <div class="menu main">
     <a id="mySelect">Select</a>
-    <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
+    <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a></div>
+    <div class="nav-grid"><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
     <a id="myDelete">Delete</a>
     <a id="myCue">Cue</a>
     <a id="myCap">Caption</a>
