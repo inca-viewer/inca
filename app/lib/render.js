@@ -172,6 +172,18 @@ function readAllFav() {
     return PL.format(out);
 }
 
+// music row cue entry: the first cue line whose type is not skinny, e.g. "3:43 goto 5:06", "1:23 pause", "0:10 speed 1.2"
+function cueEntry(cues) {
+    for (const line of String(cues || '').split(/[\r\n]+/)) {
+        const [t, type, value = ''] = line.split('|').map(s => s.trim());
+        if (!type || type.toLowerCase() === 'skinny') continue;
+        const name = type.toLowerCase() === 'rate' ? 'speed' : type;
+        const v = type.toLowerCase() === 'goto' && value ? timeFmt(value) : type.toLowerCase() === 'pause' ? '' : value;
+        return escHtml([timeFmt(t), name, v].filter(Boolean).join(' '));
+    }
+    return '';
+}
+
 function timeFmt(seconds) {
     const x = Number(seconds) || 0;
     const total = Math.floor(x);
@@ -870,6 +882,7 @@ function mediaList(state, j, input, start, fold) {
         vars.media_t = escHtml(media);
         vars.fold_t = fo ? escHtml(fold) : '';
         vars.durM = dur ? durT : '';
+        vars.cueM = cueEntry(cues);
         vars.m3uStart = m3uStart;
         vars.posterSrc = posterSrc ? 'src="' + posterSrc + '"' : '';
     }

@@ -165,7 +165,6 @@ function notepad(msg) {
     const f = (dir, ext) => path.join(DATA, dir, m.media + ext);
     if (msg.value === 'myCue') {
         if (fs.existsSync(f('cues', '.txt'))) platform.editFile(f('cues', '.txt'));
-        else return 'toast|no cues...';
         return 'done';
     }
     if (m.type === 'document' || m.type === 'm3u') {

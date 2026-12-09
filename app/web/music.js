@@ -277,6 +277,7 @@ const music = (() => {
       if (!r || e.button != 0) return // right click: java.js context menu; middle click: java.js cycles list/thumbs/sheets
       e.stopPropagation() // java.js never sees a left click on a row
       e.preventDefault()
+      if (e.target.closest('.mr-cue')) return inca('Notepad', 'myCue', +r.id.slice(5)) // cue entry: open the track's cue file
       if (r != row) return play(r) // a new row always starts at 0
       // the second press of a double click (or a press right after the track started) is not a seek
       if (e.detail > 1 || Date.now() - playedAt < 500) return

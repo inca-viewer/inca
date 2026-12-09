@@ -2679,7 +2679,11 @@ function updateContext() {
     time = '0.00'
     end = cue
   }
-  myCue.innerHTML = playing && dur ? 'Add Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
+  const addCue = playing && dur,
+    hasCues = !!(cues && cues.textContent.trim()) // any cue line, skinny too
+  myCue.innerHTML = addCue ? 'Add Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
+  myCue.style.display = addCue || hasCues ? '' : 'none' // Show Cues only when the track has cues
+  myCue.classList.toggle('has', !!addCue && hasCues) // red, still clickable (not .done)
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
   if (cue) myDur.innerHTML = formatTime(time) + ' - ' + formatTime(end)
   else if (dur && playing) myDur.innerHTML = formatTime(myPlayer.currentTime) + ' - ' + formatTime(dur)

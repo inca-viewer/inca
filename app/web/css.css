@@ -1378,6 +1378,11 @@ body[data-toggles*=Reverse] a.sorted {
   pointer-events: none;
 }
 
+/* Add Cue when the track already has cues: red, but clickable */
+.context a.has {
+  color: red;
+}
+
 .submenu {
   position: absolute;
   left: 100%;
