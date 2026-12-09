@@ -1013,6 +1013,7 @@ body.top #soundPanel {
 
 body.top #myRibbon2 {
   order: -1;
+  top: -2mm;
 }
 
 /* Top panel element showing folders etc. */
