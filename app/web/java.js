@@ -1961,6 +1961,7 @@ function popPlace(box) {
   // just under the bottom ribbon, kept on screen
   const r = typeof myRibbon2 !== 'undefined' && myRibbon2 ? myRibbon2.getBoundingClientRect() : null
   const top = r && r.height ? r.bottom + 9 : innerHeight - 30
+  if (document.body.classList.contains('top')) return void (box.style.top = '10mm') // top layout: 10mm from the window top
   box.style.top = Math.max(4, Math.min(innerHeight - 30, top)) + 'px'
 }
 
