@@ -27,6 +27,14 @@ const music = (() => {
       s = String(t % 60).padStart(2, '0')
     return h ? h + ':' + String(m).padStart(2, '0') + ':' + s : m + ':' + s
   }
+  // current time of the playing row, in the duration's format (render.js timeFmt)
+  const posFmt = (t, d) => {
+    t = Math.max(0, Math.floor(t || 0))
+    const pad = n => String(n).padStart(2, '0'),
+      m = Math.floor(t / 60)
+    if (d >= 3600) return Math.floor(m / 60) + ':' + pad(m % 60) + ':' + pad(t % 60)
+    return (d >= 600 ? pad(m) : m) + ':' + pad(t % 60)
+  }
 
   function applyRate() {
     // Keith's default speed (settings.defRate, per folder, 0.2–5, usually 1), already loaded into defRate by globals()
@@ -78,6 +86,7 @@ const music = (() => {
     r.classList.remove('playing', 'paused')
     r.style.removeProperty('--pos')
     r.querySelector('.mr-eq').innerHTML = ''
+    r.querySelector('.mr-pos').textContent = ''
   }
 
   function toggle() {
@@ -189,26 +198,32 @@ const music = (() => {
   }
 
   // ---------- cues (list view): the row's hidden cues%j%, same lines as java.js myCues ----------
-  // time|goto|target, time|next, time|rate|x, time|pause|seconds. Each cue fires once until playback leaves its +/-0.1s window.
+  // time|goto|target, time|next, time|rate|x, time|pause|seconds. A cue fires when playback crosses its time, or is inside its +/-0.1s window;
+  // it fires once until playback leaves that window.
 
   let cueRow = null,
-    cueDone = new Set()
+    cueDone = new Set(),
+    cuePrev = 0
   function rowCues() {
     if (cueRow != row) {
       cueRow = row
       cueDone = new Set()
+      cuePrev = 0
     }
     const c = row.querySelector('[id^=cues]')
+    const time = audio.currentTime,
+      prev = cuePrev
+    cuePrev = time
     if (!c || !c.textContent.trim()) return
-    const time = audio.currentTime
     c.textContent.split(/[\r\n]/).forEach((line, k) => {
       const el = line.split('|')
       if (!el[1]) return
       const t = +el[0]
-      if (!(t > time - 0.1 && t < time + 0.1)) return cueDone.delete(k)
+      const crossed = prev < t && t <= time // a slow frame or high speed can jump over the window
+      if (!crossed && !(t > time - 0.1 && t < time + 0.1)) return cueDone.delete(k)
       if (cueDone.has(k)) return
       cueDone.add(k)
-      if (el[1] == 'goto') audio.currentTime = 1 * el[2]
+      if (el[1] == 'goto') cuePrev = audio.currentTime = 1 * el[2] // the jump itself is not a crossing
       else if (el[1] == 'next') playNext()
       else if (el[1] == 'rate') audio.playbackRate = 1 * el[2] || audio.playbackRate
       else if (el[1] == 'pause') {
@@ -225,6 +240,7 @@ const music = (() => {
       if (!row) return
       if (!audio.paused) rowCues()
       if (audio.duration) row.style.setProperty('--pos', audio.currentTime / audio.duration)
+      row.querySelector('.mr-pos').textContent = posFmt(audio.currentTime, audio.duration)
       const el = row.querySelector('.mr-eq')
       const paused = audio.paused
       if (fx && !paused) fx.analyser.getByteFrequencyData(data)
@@ -516,14 +532,14 @@ const music = (() => {
     const v = k => (+sound[k] || 0) / 100
     set(fx.clarity.gain, v('clarity') * 7) // dB
     set(fx.sparkle.gain, v('sparkle') * 0.35)
-    const l = v('loudness') // classic hi-fi loudness: bass and treble shelves + gentle compression
+    const l = v('loudness') // classic hi-fi loudness: bass and treble shelves
     set(fx.bass.gain, l * 10) // dB
     set(fx.loudHi.gain, l * 6) // dB
     fx.eq.forEach((f, i) => set(f.gain, +sound.eq[i] || 0))
     const b = v('boost')
-    set(fx.comp.threshold, Math.min(-b * 34, -l * 24))
-    set(fx.comp.ratio, Math.max(1 + b * 5, 1 + l * 2))
-    set(fx.makeup.gain, Math.pow(10, (b * 9 + l * 4) / 20))
+    set(fx.comp.threshold, -b * 34)
+    set(fx.comp.ratio, 1 + b * 5)
+    set(fx.makeup.gain, Math.pow(10, (b * 9) / 20))
   }
 
   // ---------- the sound ribbon (under the sort ribbon, same 9px gap) ----------

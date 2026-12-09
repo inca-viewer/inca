@@ -347,7 +347,8 @@ async function moveFiles(ctx) {
         address = asWin(ctx.address),
         cpath = asWin(ctx.path); // Inca paths are backslash paths
     let fail = '',
-        popup = '';
+        popup = '',
+        done = 0;
     const toPlaylist = includesCI(address, 'inca\\fav') || includesCI(address, 'inca\\music');
     if (truthy(ctx.playlist) && !includesCI(address, '\\inca\\') && !long) popup = 'Use Long Click';
     else {
@@ -357,8 +358,6 @@ async function moveFiles(ctx) {
                 id = fields[i];
             if (!isNumeric(id)) continue;
             let m = media(ctx.folder, id);
-            popup = (long ? 'Copying ' : 'Moving ') + n;
-            if (!includesCI(cpath, '\\inca\\') && includesCI(address, '\\inca\\')) popup = 'Added ' + n;
             if (toPlaylist) {
                 if (long && PL.read(L(address)).some(e => PL.same(e, m.src, m.seek))) {
                     // already exists -> full media clone
@@ -378,6 +377,7 @@ async function moveFiles(ctx) {
                     popup = 'Copied as ' + newMedia;
                 }
                 PL.append(L(address), { path: m.src, start: m.seek });
+                done++;
                 if (m.src && !includesCI(cpath, '\\inca\\')) {
                     try {
                         await ffmpeg.run([
@@ -418,11 +418,23 @@ async function moveFiles(ctx) {
                 if (!ok) {
                     fail = 'failed';
                     popup = 'Failed ' + n;
-                }
+                } else done++;
             }
         }
     }
-    if (popup && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
+    if ((popup || done) && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
+    if (!popup && done) {
+        // what happened: fav/music target = added, unless a short click from a playlist moved the entry out of it;
+        // folder target: long click copies, short click moves
+        const verb = toPlaylist
+            ? !long && truthy(ctx.playlist)
+                ? 'moved'
+                : 'added'
+            : long
+              ? 'copied'
+              : 'moved';
+        popup = (done > 1 ? done + ' ' : '') + verb;
+    }
     return { popup, fail };
 }
 const moveToast = r => (r.fail ? 'failed' : r.popup);

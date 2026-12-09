@@ -719,6 +719,7 @@ async function clickEvent(e) {
       const _t = Math.max(0.01, +myPlayer.currentTime.toFixed(2))
       myPlayer.currentTime = _t
       cue = _t
+      myMp4.classList.remove('done') // cue set while the menu is open: mp4 can cut again
       syncPlay = 0
       return
     }
@@ -1951,6 +1952,11 @@ function popDbg(event, extra) {
   console.log('incaPop', event, t + 'ms', extra || '')
 }
 
+function isTransferNote(msg) {
+  // moveFiles popup: "added", "moved", "copied", "3 moved"
+  return /^(?:\d+ )?(?:added|moved|copied)$/.test(String(msg || ''))
+}
+
 function toastHold(message, ms) {
   // residual / saved: 2.5s from first paint of this toast, then 1s fade (gone at 3.5s). Not from load/pageIn. Never re-arm.
   const hold = ms || 800
@@ -2210,11 +2216,13 @@ function inca(command, value, select, address, newTab) {
       inca._type = type
       if (type == 'toast') {
         if (/^NOT saved/.test(content)) savedNote(content, 6000)
+        else if (isTransferNote(content)) toastHold(content, 2500)
         else toast(content)
       } else if (type == 'job') lastJobId = content
       else if (type == 'clear') {
         clearSelection()
-        if (content) toast(content)
+        if (isTransferNote(content)) toastHold(content, 2500) // added / moved / copied: readable, not cleared by the scan count
+        else if (content) toast(content)
       } // move / copy changed nothing on this page: keep it, just drop the selection
       else if (type == 'edited') {
         if (content.split('|').includes('reload'))
@@ -2450,19 +2458,25 @@ function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
   }
 }
 
+let cuePrev = 0,
+  cuePrevEl = null
 function myCues(time) {
+  // playback check (time > 0): also fire a cue that playback crossed since the last check (slow tick or high speed)
+  const prev = cuePrevEl === cues ? cuePrev : time
+  if (time) ((cuePrev = time), (cuePrevEl = cues))
   let x = cues.innerHTML.split(/[\r\n]/)
   for (k = 0; k < x.length; k++) {
     let el = x[k].split('|') // time[0] cue[1] value[2] period[3]
     if (!el[1]) continue
     let t = +el[0]
-    let hit = time === 0 ? t === 0 : t > time - 0.1 && t < time + 0.1
+    let hit = time === 0 ? t === 0 : (t > time - 0.1 && t < time + 0.1) || (prev < t && t <= time)
     if (!hit) continue
     if (el[1] == 'next') {
       lastClick = 2
       clickEvent(0)
     } else if (el[1] == 'goto' && syncPlay) {
       myPlayer.currentTime = start = 1 * el[2]
+      if (time) cuePrev = start // the jump itself is not a crossing
     } else if (el[1] == 'rate') rate = 1 * el[2] || defRate
     else if (el[1] == 'skinny') {
       skinny = 1 * el[2] || 1
@@ -2830,7 +2844,6 @@ function probeMenuMedia() {
   if (myNav.classList.contains('editor-mode')) return
   const id = overMedia || (type ? index : 0)
   if (!id) return
-  const cueSet = !!cue
   fetch(server + 'media-probe?id=' + encodeURIComponent(id), {
     cache: 'no-store',
     headers: { 'X-Inca-Folder': encodeURIComponent(folder) }
@@ -2838,7 +2851,7 @@ function probeMenuMedia() {
     .then(r => (r.ok ? r.json() : null))
     .then(j => {
       if (!j || gen !== mediaProbeGen || !myNav.style.display) return
-      if (j.inca && !cueSet) myMp4.classList.add('done')
+      if (j.inca && !cue) myMp4.classList.add('done') // a cue set after the menu opened counts
       if (j.loudnorm) myLoudnorm.classList.add('done')
     })
     .catch(() => {})
@@ -2939,13 +2952,13 @@ function showCarriedToast() {
       sessionStorage.removeItem('incaSaved')
       savedNote('saved', 800)
     }
-    if (c) {
-      sessionStorage.removeItem('incaCount')
+    if (c) sessionStorage.removeItem('incaCount')
+    if (c && !isTransferNote(t)) {
       toastHold(c, 800)
-    }
+    } // a transfer note (added / moved / copied) replaces the carried list count
     if (t) {
       sessionStorage.removeItem('incaToast')
-      toastHold(t, 800)
+      toastHold(t, isTransferNote(t) ? 2500 : 800)
     } // 2.5s from first paint (minus time already shown on the old page during reload)
     popDbg('carried paint', { saved: saved || '', c: c || '', t: t || '' })
   } catch (e) {}

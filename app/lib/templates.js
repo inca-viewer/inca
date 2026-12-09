@@ -166,7 +166,7 @@ const GRID = `<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%
 const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-m3u-start='%m3uStart%' data-src=%src%>
  <img class='mr-thumb' %posterSrc% alt="" draggable="false"><span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
  %media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
- <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-eq'></span></div>
+ <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-pos'></span><span class='mr-eq'></span></div>
 `;
 
 module.exports = { HEADER, BODY, SCRIPTS, ROW, GRID, MUSIC_ROW };
