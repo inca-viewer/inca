@@ -390,6 +390,16 @@ c:active {
   background: none;
 }
 
+#ghost {
+  position: fixed;
+  z-index: 5005;
+  display: none;
+  opacity: 0.4;
+  white-space: pre-wrap;
+  cursor: text;
+  user-select: none;
+}
+
 .text-block.editing {
   color: #ffc0cbee;
   background-color: var(--bg-d);

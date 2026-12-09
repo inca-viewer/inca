@@ -79,6 +79,7 @@
 /* current time (playing row only) | visualisation | duration */
 .music-row .mr-pos {
   grid-area: 1 / 4;
+  padding-right: 3px;
   text-align: right;
   opacity: 0.8;
   font-variant-numeric: tabular-nums;

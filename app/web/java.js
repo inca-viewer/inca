@@ -235,6 +235,102 @@ viewport.addEventListener('input', () => {
   userPlay = syncPlay = 0
   if (editingBlock?.querySelector('.text-block')) editingBlock.innerText = editingBlock.innerText
 })
+// Caption predictor: up to 5 grey words after the caret, from the corpus (Node /predict). The ghost is its own element,
+// never part of the caption. Click a grey word to accept up to it; typing the same letters eats them; anything else clears.
+const ghost = Object.assign(document.createElement('div'), { id: 'ghost' })
+document.body.append(ghost)
+let ghostText = '',
+  ghostBlock = null,
+  ghostTimer = 0,
+  ghostSeq = 0
+function ghostBefore(b) {
+  // text before the caret, only when the caret is a point at the end of block b
+  const s = getSelection()
+  if (!b || !s.rangeCount || !s.isCollapsed || !b.contains(s.anchorNode)) return null
+  const r = new Range()
+  r.selectNodeContents(b)
+  r.setEnd(s.anchorNode, s.anchorOffset)
+  const before = r.toString()
+  return b.textContent.slice(before.length).trim() ? null : before
+}
+function ghostClear() {
+  clearTimeout(ghostTimer)
+  ghostSeq++
+  ghostText = ''
+  ghost.style.display = ''
+}
+function ghostPlace() {
+  const b = ghostBlock,
+    cs = getComputedStyle(b),
+    box = getSelection().getRangeAt(0).getClientRects()[0] || b.getBoundingClientRect()
+  const lh = parseFloat(cs.lineHeight) || box.height * 1.5
+  Object.assign(ghost.style, {
+    display: 'block',
+    left: box.left + 'px',
+    top: box.top + box.height / 2 - lh / 2 + 'px',
+    maxWidth: innerWidth - box.left - 8 + 'px',
+    font: cs.font,
+    letterSpacing: cs.letterSpacing,
+    color: cs.color
+  })
+}
+function ghostShow(text) {
+  ghostText = text
+  ghost.replaceChildren(
+    ...(text.match(/\s*\S+/g) || []).map(w => Object.assign(document.createElement('span'), { textContent: w }))
+  )
+  ghostPlace()
+}
+function ghostAsk(b) {
+  // after a 120ms pause: ask Node for the words, show them if the caret has not moved on
+  clearTimeout(ghostTimer)
+  ghostTimer = setTimeout(async () => {
+    const before = ghostBefore(b),
+      seq = ++ghostSeq
+    if (!before?.trim()) return
+    const t = await fetch('/predict?t=' + encodeURIComponent(before.slice(-300)))
+      .then(r => r.text())
+      .catch(() => '')
+    if (t && seq == ghostSeq && ghostBefore(b) === before) {
+      ghostBlock = b
+      ghostShow(t)
+    }
+  }, 120)
+}
+viewport.addEventListener('input', e => {
+  const b = e.target.closest?.('.text-block')
+  if (!b) return
+  if (ghostText && e.inputType == 'insertText' && e.data && ghostText.startsWith(e.data) && ghostBlock == b) {
+    ghostText = ghostText.slice(e.data.length) // typed what the ghost said: keep the rest
+    if (ghostText) return ghostShow(ghostText)
+  }
+  ghostClear()
+  ghostAsk(b)
+})
+ghost.addEventListener('mousedown', e => {
+  e.stopPropagation() // not a page click
+  e.preventDefault() // the caret stays where it is
+  const w = e.target.closest('span'),
+    all = [...ghost.children],
+    b = ghostBlock
+  if (!w) return
+  const text = all
+    .slice(0, all.indexOf(w) + 1)
+    .map(x => x.textContent)
+    .join('')
+  ghostClear()
+  b.focus()
+  document.execCommand('insertText', false, text) // its input event asks for the next words
+})
+document.addEventListener('mousedown', e => ghostText && !ghost.contains(e.target) && ghostClear(), true)
+document.addEventListener('keydown', e => e.key == 'Escape' && ghostClear())
+document.addEventListener(
+  'selectionchange',
+  () => ghostText && (ghostBefore(ghostBlock) == null ? ghostClear() : ghostPlace())
+)
+viewport.addEventListener('focusout', ghostClear)
+viewport.addEventListener('scroll', () => ghostText && ghostPlace())
+addEventListener('resize', ghostClear)
 viewport.addEventListener('wheel', wheelEvent)
 editor.addEventListener('wheel', wheelEvent) // face zoom
 myVoice.addEventListener('ended', () => {

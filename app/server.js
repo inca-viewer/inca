@@ -522,6 +522,12 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify(tags));
             return;
         }
+        if (req.method === 'GET' && req.url.startsWith('/predict?')) {
+            const t = new URL(req.url, 'http://127.0.0.1').searchParams.get('t');
+            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(require('./lib/predict').suggest(t));
+            return;
+        }
         if (req.method === 'GET' && (req.url === '/popup' || req.url.startsWith('/popup?'))) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify((popup || require('./lib/popup')).current()));
@@ -967,6 +973,7 @@ function onListening() {
         } catch (e) {
             logError('watch', e);
         }
+        require('./lib/predict').schedule(); // caption word predictor: load or build the corpus table, a few seconds later
         watchEventLoop();
     });
 }
