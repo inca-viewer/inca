@@ -176,7 +176,8 @@ function readAllFav() {
 function cueEntry(cues) {
     for (const line of String(cues || '').split(/[\r\n]+/)) {
         const [t, type, value = ''] = line.split('|').map(s => s.trim());
-        if (!type || type.toLowerCase() === 'skinny') continue;
+        const kind = String(type || '').toLowerCase();
+        if (!kind || kind === 'skinny' || (kind === 'rate' && Number(value) === 1)) continue; // speed 1 is normal
         const name = type.toLowerCase() === 'rate' ? 'speed' : type;
         const v = type.toLowerCase() === 'goto' && value ? timeFmt(value) : type.toLowerCase() === 'pause' ? '' : value;
         return escHtml([timeFmt(t), name, v].filter(Boolean).join(' '));

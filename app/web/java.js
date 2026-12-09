@@ -288,7 +288,12 @@ function ghostAsk(b) {
     const before = ghostBefore(b),
       seq = ++ghostSeq
     if (!before?.trim()) return
-    const t = await fetch('/predict?t=' + encodeURIComponent(before.slice(-300)))
+    const other = [...viewport.querySelectorAll('.text-block')]
+      .filter(x => x != b)
+      .map(x => x.textContent)
+      .join('\n\n')
+      .slice(-8000) // the rest of this caption counts first
+    const t = await fetch('/predict', { method: 'POST', body: JSON.stringify({ t: before.slice(-300), l: other }) })
       .then(r => r.text())
       .catch(() => '')
     if (t && seq == ghostSeq && ghostBefore(b) === before) {
@@ -324,6 +329,22 @@ ghost.addEventListener('mousedown', e => {
 })
 document.addEventListener('mousedown', e => ghostText && !ghost.contains(e.target) && ghostClear(), true)
 document.addEventListener('keydown', e => e.key == 'Escape' && ghostClear())
+function ghostRight() {
+  // Right (or the on-screen →) with grey words showing: accept one word plus a space, true when it did
+  const w = ghostText.match(/^\s*\S+/)?.[0]
+  if (!w || ghostBefore(ghostBlock) == null) return false
+  document.execCommand('insertText', false, w + ' ') // typed-through: the input event keeps the rest of the grey
+  return true
+}
+document.addEventListener(
+  'keydown',
+  e => {
+    if (e.key != 'ArrowRight' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !ghostRight()) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  },
+  true
+)
 document.addEventListener(
   'selectionchange',
   () => ghostText && (ghostBefore(ghostBlock) == null ? ghostClear() : ghostPlace())
@@ -2604,6 +2625,8 @@ function getSrt(scroll = 1) {
     })
     .then(data => {
       openEditor(data)
+      // a words-only copy for the caption predictor
+      fetch('/predict-caption?n=' + encodeURIComponent(src), { method: 'POST', body: data }).catch(() => {})
     })
     .catch(() => {
       openAtTime = null

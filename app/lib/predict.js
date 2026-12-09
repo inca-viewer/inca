@@ -2,12 +2,16 @@
 // Reads every .txt in data\corpus, counts which word follows each run of 1 to 4 words, keeps the top few, and saves
 // the table to data\predict.json. A start with the same corpus (names, sizes, mtimes) only loads that file.
 // Sentence ends (. ! ?) are words in the table, so a prediction stops there and a new sentence has a context too.
+// Caption files opened or saved in the editor are copied (words only) to data\corpus\captions\<name>.txt. That folder
+// is its own small table, rebuilt in memory when a copy changes, and it is asked before the main one at every length.
 // Runs in the background after boot (like indexall) and gives the event loop a turn often. suggest() is a lookup.
 const fs = require('fs');
 const path = require('path');
 const { DATA, LOGS } = require('./paths');
+const { readText, writeTextAtomic } = require('./textfile');
 
 const DIR = path.join(DATA, 'corpus');
+const CAPS = path.join(DIR, 'captions'); // the caption copies: not part of the main table or its cache signature
 const CACHE = path.join(DATA, 'predict.json');
 const VERSION = 1; // bump when the file format changes: old caches are rebuilt
 const ORDER = 4; // contexts of 1 to 4 words
@@ -16,7 +20,8 @@ const WORDS = 5; // most words suggested at once
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[.!?…]+/gu; // a word, or a sentence end
 const TAIL = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*$/u; // the word being typed
 
-let M = null; // { w forms, c counts, l lower-case words (sorted), ids lower -> id, marks Set, t [1..4-word tables] }
+let M = null, // { w forms, c counts, l lower-case words (sorted), ids lower -> id, t [1..4-word tables] }
+    C = null; // the same for data\corpus\captions
 const tick = () => new Promise(r => setImmediate(r));
 const stop = t => (/^[.!?…]/.test(t) ? (t[0] === '…' ? '.' : t[0]) : t); // . ! ? stay as they are, … is a .
 
@@ -44,7 +49,8 @@ function files() {
         });
 }
 
-async function build(list) {
+function* build(texts, min, open) {
+    // texts -> the tables; a generator: run() gives the loop a turn now and then, now() does it at once
     const vocab = new Map(), // lower-case word -> first-seen id
         forms = new Map(), // word as written -> times seen
         toks = [];
@@ -55,17 +61,14 @@ async function build(list) {
         if (id === undefined) vocab.set(low, (id = vocab.size));
         toks.push(id);
     };
-    let bytes = 0;
-    for (const f of list) {
-        const text = fs.readFileSync(path.join(DIR, f.n), 'utf8').replace(/^\uFEFF/, '');
-        bytes += f.s;
+    for (const text of texts) {
         WORD.lastIndex = 0;
         let m;
         while ((m = WORD.exec(text))) {
             add(stop(m[0]));
-            if (toks.length % 10000 === 0) await tick();
+            if (toks.length % 10000 === 0) yield;
         }
-        add('.'); // a file never runs into the next
+        if (!open || text !== texts[texts.length - 1]) add('.'); // a file never runs into the next (but the one being typed)
     }
     // each word keeps its most common spelling; ids are re-numbered in alphabetical order so prefixes are a range
     const low = [...vocab.keys()],
@@ -88,28 +91,38 @@ async function build(list) {
             for (let j = i - n + 1; j < i; j++) key += ' ' + t[j];
             key += '|' + t[i];
             seen.set(key, (seen.get(key) || 0) + 1);
-            if (i % 10000 === 0) await tick();
+            if (i % 10000 === 0) yield;
         }
         const by = new Map();
         let k = 0;
         for (const [key, c] of seen) {
-            if (n > 2 && c < 2) continue; // long contexts seen once are dropped
+            if (n > 2 && c < min) continue; // long contexts seen once are dropped (in the big corpus)
             const p = key.lastIndexOf('|'),
                 ctx = key.slice(0, p);
             (by.get(ctx) || by.set(ctx, []).get(ctx)).push([+key.slice(p + 1), c]);
-            if (++k % 10000 === 0) await tick();
+            if (++k % 10000 === 0) yield;
         }
         const table = {};
         k = 0;
         for (const [ctx, list] of by) {
             list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
             table[ctx] = list.slice(0, KEEP).flat();
-            if (++k % 10000 === 0) await tick();
+            if (++k % 10000 === 0) yield;
         }
         tables.push(table);
-        await tick();
+        yield;
     }
-    return { w: order.map(i => best[i][0]), c: order.map(i => count[i]), t: tables, words: t.length, bytes };
+    return { w: order.map(i => best[i][0]), c: order.map(i => count[i]), t: tables, words: t.length };
+}
+const now = g => {
+    let r;
+    while (!(r = g.next()).done);
+    return r.value;
+};
+async function run(g) {
+    let r;
+    while (!(r = g.next()).done) await tick();
+    return r.value;
 }
 
 async function save(sig, data) {
@@ -124,10 +137,9 @@ async function save(sig, data) {
     fs.renameSync(CACHE + '.tmp', CACHE);
 }
 
-function use(w, c, t) {
+function model(w, c, t) {
     const l = w.map(x => x.toLowerCase());
-    const ids = new Map(l.map((x, i) => [x, i]));
-    M = { w, c, l, ids, t, marks: new Set(['.', '!', '?'].map(x => ids.get(x)).filter(x => x !== undefined)) };
+    return { w, c, l, ids: new Map(l.map((x, i) => [x, i])), t };
 }
 
 async function load(sig) {
@@ -146,27 +158,69 @@ async function load(sig) {
         t.push(JSON.parse(lines[n]));
         await tick();
     }
-    use(head.w, head.c, t);
+    M = model(head.w, head.c, t);
     return t.reduce((a, x) => a + Object.keys(x).length, 0);
 }
 
 let started = false;
+async function main() {
+    const t0 = Date.now(),
+        list = files();
+    if (!list.length) return log('idle', Date.now() - t0, 'no .txt files in ' + DIR);
+    const n = await load(list).catch(() => null);
+    if (n !== null) return log('load', Date.now() - t0, n + ' contexts');
+    const texts = list.map(f => fs.readFileSync(path.join(DIR, f.n), 'utf8').replace(/^\uFEFF/, ''));
+    const data = await run(build(texts, 2));
+    M = model(data.w, data.c, data.t);
+    await save(list, data);
+    log(
+        'build',
+        Date.now() - t0,
+        (list.reduce((a, f) => a + f.s, 0) / 1048576).toFixed(1) + 'MB, ' + data.words + ' words'
+    );
+}
+
+let capsBusy = false,
+    capsDirty = false;
+async function captions() {
+    // (re)build the small captions table from every copy; a change during a build triggers one more round
+    if (capsBusy) return (capsDirty = true);
+    capsBusy = true;
+    try {
+        do {
+            capsDirty = false;
+            const t0 = Date.now();
+            let names = [];
+            try {
+                names = fs.readdirSync(CAPS).filter(n => /\.txt$/i.test(n));
+            } catch (e) {}
+            if (!names.length) C = null;
+            else {
+                const data = await run(
+                    build(
+                        names.map(n => readText(path.join(CAPS, n))),
+                        1
+                    )
+                );
+                C = model(data.w, data.c, data.t);
+            }
+            log('captions', Date.now() - t0, names.length + ' files');
+        } while (capsDirty);
+    } catch (e) {
+        log('error', 0, e && e.message);
+    }
+    capsBusy = false;
+}
+
 async function init() {
     if (started) return;
     started = true;
-    const t0 = Date.now();
     try {
-        const list = files();
-        if (!list.length) return log('idle', Date.now() - t0, 'no .txt files in ' + DIR);
-        const n = await load(list).catch(() => null);
-        if (n !== null) return log('load', Date.now() - t0, n + ' contexts');
-        const data = await build(list);
-        use(data.w, data.c, data.t);
-        await save(list, data);
-        log('build', Date.now() - t0, (data.bytes / 1048576).toFixed(1) + 'MB, ' + data.words + ' words');
+        await main();
     } catch (e) {
-        log('error', Date.now() - t0, e && e.message);
+        log('error', 0, e && e.message);
     }
+    await captions();
 }
 
 function schedule() {
@@ -176,9 +230,9 @@ function schedule() {
     t.unref && t.unref();
 }
 
-function prefix(p) {
-    // the most common word that starts with p (words are sorted, so they sit in one run)
-    const l = M.l;
+function prefix(m, p) {
+    // the most common word of model m that starts with p (words are sorted, so they sit in one run)
+    const l = m.l;
     let lo = 0,
         hi = l.length;
     while (lo < hi) {
@@ -187,64 +241,119 @@ function prefix(p) {
         else hi = mid;
     }
     let id = -1;
-    for (let i = lo; i < l.length && l[i].startsWith(p); i++) if (id < 0 || M.c[i] > M.c[id]) id = i;
-    return id;
+    for (let i = lo; i < l.length && l[i].startsWith(p); i++) if (id < 0 || m.c[i] > m.c[id]) id = i;
+    return id < 0 ? '' : m.w[id];
 }
 
-function follow(ctx, pick) {
-    // back off from the last 4 words to the last 1: the first context that has an answer
-    for (let k = Math.min(ORDER, ctx.length); k > 0; k--) {
-        const list = M.t[k - 1][ctx.slice(-k).join(' ')];
-        const id = list && pick(list);
-        if (id >= 0) return id;
-    }
-    return -1;
+function follow(ms, words, pick) {
+    // back off from the last 4 words to the last 1; at each length the models are asked in order (the caption being
+    // edited, the caption copies, the main corpus) and the first with an answer wins
+    for (let k = Math.min(ORDER, words.length); k > 0; k--)
+        for (const m of ms) {
+            const ids = words.slice(-k).map(w => m.ids.get(w));
+            const list = !ids.includes(undefined) && m.t[k - 1][ids.join(' ')];
+            const id = list ? pick(list, m) : -1;
+            if (id >= 0) return m.w[id];
+        }
+    return '';
 }
 
-function suggest(text) {
+function suggest(text, live) {
     // text before the cursor -> the words to show after it (starts with a space when a new word begins)
-    if (!M) return '';
+    // live: the other text of the caption being edited, which counts first
+    const ms = [C, M].filter(Boolean);
     text = String(text || '').slice(-300);
+    live = String(live || '').slice(-8000);
     const tail = (TAIL.exec(text) || [''])[0],
-        before = text.slice(0, text.length - tail.length),
-        ctx = [];
-    for (const m of before.matchAll(WORD)) {
-        const id = M.ids.get(stop(m[0]).toLowerCase());
-        if (id === undefined)
-            ctx.length = 0; // an unknown word: what came before no longer counts
-        else ctx.push(id);
+        before = text.slice(0, text.length - tail.length);
+    if (live || before) {
+        const d = now(build([live, before], 1, true)); // the caret is not the end of a sentence
+        ms.unshift(model(d.w, d.c, d.t));
     }
-    if (!ctx.length) {
+    if (!ms.length) return '';
+    const words = [...before.matchAll(WORD)].map(m => stop(m[0]).toLowerCase());
+    if (!words.length) {
         if (/\S/.test(before)) return '';
-        ctx.push(M.ids.get('.')); // the start of a text is the start of a sentence
+        words.push('.'); // the start of a text is the start of a sentence
     }
     let out = '',
         space = text && !/\s$/.test(text) ? ' ' : '',
         n = 0;
     if (tail) {
         const low = tail.toLowerCase();
-        const id = follow(ctx, list => {
+        let hit = follow(ms, words, (list, m) => {
             let b = -1;
             for (let i = 0; i < list.length; i += 2)
-                if (M.l[list[i]].startsWith(low) && (b < 0 || list[i + 1] > list[b + 1])) b = i;
+                if (m.l[list[i]].startsWith(low) && (b < 0 || list[i + 1] > list[b + 1])) b = i;
             return b < 0 ? -1 : list[b];
         });
-        const hit = id >= 0 ? id : prefix(low);
-        if (hit < 0) return '';
-        out = M.w[hit].slice(tail.length);
-        ctx.push(hit);
+        for (let i = 0; !hit && i < ms.length; i++) hit = prefix(ms[i], low);
+        if (!hit) return '';
+        out = hit.slice(tail.length);
+        words.push(hit.toLowerCase());
         space = ' ';
         n = 1;
     }
     for (; n < WORDS; n++) {
-        const id = follow(ctx, list => list[0]);
-        if (id < 0) break;
-        if (M.marks.has(id)) return out + M.w[id];
-        out += space + M.w[id];
-        ctx.push(id);
+        const w = follow(ms, words, list => list[0]);
+        if (!w) break;
+        if (/^[.!?]$/.test(w)) return out + w;
+        out += space + w;
+        words.push(w.toLowerCase());
         space = ' ';
     }
     return out;
 }
 
-module.exports = { schedule, init, suggest, ready: () => !!M };
+function captionText(raw) {
+    // the words of a caption file (Inca json, srt, vtt or plain text): no timing, cue numbers or markup
+    raw = String(raw || '')
+        .replace(/^\uFEFF/, '')
+        .trim();
+    let texts = null;
+    if (/^[{[]/.test(raw))
+        try {
+            const j = JSON.parse(raw);
+            texts = (Array.isArray(j) ? j : j.blocks || []).map(b => b && b.text);
+        } catch (e) {}
+    if (!texts) {
+        const time = l => /^\d{1,2}:[\d.,:]+\s*--?>/.test(l || '');
+        texts = raw.split(/\r?\n\r?\n+/).map(para => {
+            let lines = para
+                .split(/\r?\n/)
+                .map(l => l.trim())
+                .filter(Boolean);
+            if (/^\d+$/.test(lines[0]) && time(lines[1])) lines = lines.slice(2);
+            else if (time(lines[0]) || /^WEBVTT/.test(lines[0])) lines = lines.slice(1);
+            return lines.join('\n');
+        });
+    }
+    return texts
+        .map(t =>
+            String(t ?? '')
+                .replace(/<[^>]*>/g, '')
+                .replace(/[\u200B\u00A0]/g, ' ')
+                .replace(/[ \t]+/g, ' ')
+                .trim()
+        )
+        .filter(Boolean)
+        .join('\n\n');
+}
+
+function addCaption(name, raw) {
+    // copy a caption's words to data\corpus\captions\<name>.txt (when they changed) and refresh the captions table
+    const base = String(name || '')
+        .replace(/^.*[\\/]/, '')
+        .replace(/\.[^.]*$/, '')
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .trim();
+    const text = captionText(raw);
+    if (!base || !text) return false;
+    const file = path.join(CAPS, base + '.txt');
+    if (readText(file).replace(/\r\n/g, '\n').trim() === text) return false;
+    if (!writeTextAtomic(file, text + '\n')) return false;
+    if (started) captions();
+    return true;
+}
+
+module.exports = { schedule, init, suggest, addCaption, captionText, ready: () => !!(M || C) };

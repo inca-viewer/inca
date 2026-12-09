@@ -528,6 +528,32 @@ const server = http.createServer(async (req, res) => {
             res.end(require('./lib/predict').suggest(t));
             return;
         }
+        if (req.method === 'POST' && req.url.startsWith('/predict')) {
+            // /predict {t: text before the caret, l: rest of the caption}; /predict-caption?n=<file>, body = its text
+            let body = '';
+            req.setEncoding('utf8');
+            req.on('data', chunk => (body += chunk));
+            req.on('end', () => {
+                const predict = require('./lib/predict');
+                let out = '';
+                try {
+                    if (req.url.startsWith('/predict-caption?')) {
+                        const n = new URL(req.url, 'http://127.0.0.1').searchParams.get('n') || '';
+                        const file = n.split('?')[0];
+                        if (/\.(json|srt|vtt|txt)$/i.test(file) && !body.startsWith('<'))
+                            predict.addCaption(decodeURIComponent(file), body);
+                    } else {
+                        const j = JSON.parse(body);
+                        out = predict.suggest(j.t, j.l);
+                    }
+                } catch (err) {
+                    logError('predict', err);
+                }
+                res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+                res.end(out);
+            });
+            return;
+        }
         if (req.method === 'GET' && (req.url === '/popup' || req.url.startsWith('/popup?'))) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify((popup || require('./lib/popup')).current()));

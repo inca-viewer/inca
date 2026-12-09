@@ -299,6 +299,8 @@ function osk() {
 
     if (key === '‹' || key === '›' || key === '↑' || key === '↓') {
       if (!restoreSelection()) return;
+      // grey words showing: accept one
+      if (key === '›' && typeof ghostRight === 'function' && ghostRight()) return captureSelection();
       const active = targetEl;
       const isCE = active.isContentEditable;
       if (isCE) {

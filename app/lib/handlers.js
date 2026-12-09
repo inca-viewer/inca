@@ -382,6 +382,9 @@ const handlers = {
             if (err) {
                 return toast('NOT saved - ' + err);
             }
+            try {
+                require('./predict').addCaption(media, json); // a words-only copy for the caption predictor
+            } catch (e) {}
             const srtFile = looseEquals(ext, 'srt') ? toLocal(jsonSrcWin) : P.srt(media); // a video's captions live in data\srt\<media>.srt
             if (looseEquals(ext, 'txt') || fs.existsSync(srtFile)) {
                 const srcLocal = looseEquals(ext, 'txt') ? toLocal(jsonSrcWin) : srtFile;
