@@ -991,7 +991,7 @@ body.top #z2 {
 }
 
 body.top .myPanel {
-  top: 25px;
+  top: calc(25px + 20mm);
   bottom: auto;
   flex-direction: column;
   gap: 9px;
