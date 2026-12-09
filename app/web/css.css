@@ -977,6 +977,44 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   background: var(--bg);
 }
 
+/* setup: Menu on top. The bar and fade flip to the top; the panel becomes one column, top to bottom:
+   sound ribbon, sort ribbon (#myRibbon2), folder strip (.panel), icon ribbon (#myRibbon1), then the thumbs */
+body.top #z1 {
+  top: 0;
+  bottom: auto;
+}
+
+body.top #z2 {
+  top: var(--bar-h);
+  bottom: auto;
+  background: linear-gradient(var(--bg), transparent) !important;
+}
+
+body.top .myPanel {
+  top: 12px;
+  bottom: auto;
+  flex-direction: column;
+  gap: 9px;
+}
+
+body.top #myRibbon2,
+body.top #soundPanel {
+  position: relative;
+  top: auto;
+}
+
+body.top .mycontent::before {
+  display: none; /* its fade would sit over the ribbons */
+}
+
+body.top #soundPanel {
+  order: -2;
+}
+
+body.top #myRibbon2 {
+  order: -1;
+}
+
 /* Top panel element showing folders etc. */
 .panel {
   position: relative;

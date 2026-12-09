@@ -17,7 +17,7 @@ const HEADER = `<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=
 
 `;
 
-const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">
+const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">
 
 <div id="editor">
   <div id="ribbon">
@@ -47,9 +47,9 @@ const BODY = `<body id='myBody' class='myBody%musicClass%' data-sort="%sort%" da
 <div id="myNav" class="context">
   <div class="menu main">
     <a id="mySelect">Select</a>
+    <a id="myDelete">Delete</a>
     <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a></div>
     <div class="nav-grid"><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
-    <a id="myDelete">Delete</a>
     <a id="myCue">Cue</a>
     <a id="myCap">Caption</a>
     <a id="myPitch">Pitch</a>

@@ -424,15 +424,9 @@ async function moveFiles(ctx) {
     }
     if ((popup || done) && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
     if (!popup && done) {
-        // what happened: fav/music target = added, unless a short click from a playlist moved the entry out of it;
-        // folder target: long click copies, short click moves
-        const verb = toPlaylist
-            ? !long && truthy(ctx.playlist)
-                ? 'moved'
-                : 'added'
-            : long
-              ? 'copied'
-              : 'moved';
+        // what happened: fav/music target from a folder = added; from a playlist (fav to fav) or to a folder:
+        // long click copies, short click moves
+        const verb = toPlaylist && !truthy(ctx.playlist) ? 'added' : long ? 'copied' : 'moved';
         popup = (done > 1 ? done + ' ' : '') + verb;
     }
     return { popup, fail };

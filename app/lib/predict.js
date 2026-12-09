@@ -2,6 +2,7 @@
 // Reads every .txt in data\corpus, counts which word follows each run of 1 to 4 words, keeps the top few, and saves
 // the table to data\predict.json. A start with the same corpus (names, sizes, mtimes) only loads that file.
 // Sentence ends (. ! ?) are words in the table, so a prediction stops there and a new sentence has a context too.
+// A line break counts as a sentence end, as the corpus is mostly short caption lines.
 // Caption files opened or saved in the editor are copied (words only) to data\corpus\captions\<name>.txt. That folder
 // is its own small table, rebuilt in memory when a copy changes, and it is asked before the main one at every length.
 // Runs in the background after boot (like indexall) and gives the event loop a turn often. suggest() is a lookup.
@@ -13,17 +14,29 @@ const { readText, writeTextAtomic } = require('./textfile');
 const DIR = path.join(DATA, 'corpus');
 const CAPS = path.join(DIR, 'captions'); // the caption copies: not part of the main table or its cache signature
 const CACHE = path.join(DATA, 'predict.json');
-const VERSION = 1; // bump when the file format changes: old caches are rebuilt
+const VERSION = 2; // bump when the file format changes: old caches are rebuilt
 const ORDER = 4; // contexts of 1 to 4 words
 const KEEP = 3; // next words kept per context
 const WORDS = 5; // most words suggested at once
-const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[.!?…]+/gu; // a word, or a sentence end
+const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[.!?…]+|\n/gu; // a word, a sentence end, or a line break
 const TAIL = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*$/u; // the word being typed
 
 let M = null, // { w forms, c counts, l lower-case words (sorted), ids lower -> id, t [1..4-word tables] }
     C = null; // the same for data\corpus\captions
 const tick = () => new Promise(r => setImmediate(r));
-const stop = t => (/^[.!?…]/.test(t) ? (t[0] === '…' ? '.' : t[0]) : t); // . ! ? stay as they are, … is a .
+const stop = t => (t === '\n' ? '.' : /^[.!?…]/.test(t) ? (t[0] === '…' ? '.' : t[0]) : t); // . ! ? stay as they are, … and a line break are a .
+const end = t => /^[.!?]$/.test(t);
+
+function tokens(text) {
+    // words and sentence ends; a line break after a sentence end, or at the start, adds nothing
+    const out = [];
+    for (const [t] of String(text).matchAll(WORD)) {
+        const w = stop(t);
+        if (t === '\n' && (!out.length || end(out[out.length - 1]))) continue;
+        out.push(w);
+    }
+    return out;
+}
 
 function log(what, ms, detail) {
     try {
@@ -54,7 +67,9 @@ function* build(texts, min, open) {
     const vocab = new Map(), // lower-case word -> first-seen id
         forms = new Map(), // word as written -> times seen
         toks = [];
+    let last = '.';
     const add = raw => {
+        last = raw;
         forms.set(raw, (forms.get(raw) || 0) + 1);
         const low = raw.toLowerCase();
         let id = vocab.get(low);
@@ -62,13 +77,11 @@ function* build(texts, min, open) {
         toks.push(id);
     };
     for (const text of texts) {
-        WORD.lastIndex = 0;
-        let m;
-        while ((m = WORD.exec(text))) {
-            add(stop(m[0]));
+        for (const w of tokens(text)) {
+            add(w);
             if (toks.length % 10000 === 0) yield;
         }
-        if (!open || text !== texts[texts.length - 1]) add('.'); // a file never runs into the next (but the one being typed)
+        if ((!open || text !== texts[texts.length - 1]) && !end(last)) add('.'); // a file never runs into the next (but the one being typed)
     }
     // each word keeps its most common spelling; ids are re-numbered in alphabetical order so prefixes are a range
     const low = [...vocab.keys()],
@@ -271,7 +284,7 @@ function suggest(text, live) {
         ms.unshift(model(d.w, d.c, d.t));
     }
     if (!ms.length) return '';
-    const words = [...before.matchAll(WORD)].map(m => stop(m[0]).toLowerCase());
+    const words = tokens(before).map(w => w.toLowerCase());
     if (!words.length) {
         if (/\S/.test(before)) return '';
         words.push('.'); // the start of a text is the start of a sentence

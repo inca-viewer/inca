@@ -1,6 +1,6 @@
 // First-run / settings page, served by Node at /setup (works on any OS).
 // Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
-// Owns only: MediaFolders, and the config tokens Status Bar, Ambiance, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack, AudioAwake,
+// Owns only: MediaFolders, and the config tokens Status Bar, Ambiance, TopBar, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack, AudioAwake,
 // FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed on save). Every other key and token (Fol, Search, Fav, Music, anything
 // else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
@@ -11,6 +11,7 @@ const theme = require('./theme');
 const DEF = {
     'Status Bar': '0',
     Ambiance: '0',
+    TopBar: '0',
     osk: '0',
     WheelDir: '0',
     AutoIndex: '0',
@@ -94,7 +95,7 @@ function folder(raw) {
     return null;
 }
 
-// fields: media, fol (one path per line), terms (one per line), sb, amb, osk, wheel, auto, snap, npback, awake (checkbox present = on), skip. -> { ok } | { errors }
+// fields: media, fol (one path per line), terms (one per line), sb, amb, top, osk, wheel, auto, snap, npback, awake (checkbox present = on), skip. -> { ok } | { errors }
 function apply(f) {
     const fo = require('./fileops');
     if (!fo.iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
@@ -136,6 +137,7 @@ function apply(f) {
         vals.BgTint = String(theme.clamp('BgTint', f.tint));
         vals.FgHue = String(theme.clamp('FgHue', f.fghue));
         vals.FgTint = String(theme.clamp('FgTint', f.fgtint));
+        vals.TopBar = f.top ? '1' : '0';
         vals.osk = f.osk ? '1' : '0';
         vals.WheelDir = f.wheel ? '1' : '0';
         vals.AutoIndex = f.auto ? '1' : '0';
@@ -318,6 +320,7 @@ $('default').addEventListener('click', () => {
   $('fgtint').value = DEF.FgTint;
   document.querySelector('[name=sb]').value = DEF['Status Bar'];
   document.querySelector('[name=amb]').value = DEF.Ambiance;
+  document.querySelector('[name=top]').checked = DEF.TopBar === '1';
   document.querySelector('[name=osk]').checked = DEF.osk === '1';
   document.querySelector('[name=wheel]').checked = DEF.WheelDir === '1';
   document.querySelector('[name=auto]').checked = DEF.AutoIndex === '1';
@@ -429,6 +432,7 @@ function page(v, errors) {
             `<input type="text" inputmode="numeric" name="amb" value="${esc(v.vals.Ambiance)}">`,
             'Darkens the desktop. 0 = off.'
         ) +
+        tog('top', 'TopBar', 'Menu on top', 'Ribbons and panel at the top, thumbs below.') +
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
         tog('wheel', 'WheelDir', 'Wheel direction', 'Off reverses the wheel.') +
         tog(
@@ -496,6 +500,7 @@ function view(fields) {
         vals['Status Bar'] = fields.sb ?? vals['Status Bar'];
         vals.Ambiance = fields.amb ?? vals.Ambiance;
         for (const [k, n] of [
+            ['TopBar', 'top'],
             ['osk', 'osk'],
             ['WheelDir', 'wheel'],
             ['AutoIndex', 'auto'],

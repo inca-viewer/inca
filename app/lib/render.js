@@ -1072,6 +1072,7 @@ function renderPage(state, list) {
         pdTerm,
         mediaList: state.mediaList || '',
         musicClass: state._music ? ' music-page' : state._musicUi ? ' music-thumbs' : '',
+        topClass: setting(state.config, 'TopBar') == 1 ? ' top' : '', // setup: Menu on top
         musicCss: state._musicUi ? '<link rel="stylesheet" href="' + SERVER + INCA + '/music.css">\n' : '',
         musicScript: state._musicUi ? '<script src="' + SERVER + INCA + '/music.js"></script>\n' : ''
     };

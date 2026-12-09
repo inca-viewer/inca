@@ -145,16 +145,22 @@ document.addEventListener(
 document.addEventListener('mousemove', mouseMove)
 document.addEventListener('keydown', keyDown)
 myContent.addEventListener('scroll', () => (seekTimer = cursor = 0))
+const flip = myBody.classList.contains('top') // setup: Menu on top (the ribbons and panel at the top, thumbs below)
 function padTop() {
-  myView.style.paddingTop = Math.max(0, innerHeight - 0.46 * screen.height) + 'px'
+  const bottom = id => document.getElementById(id)?.getBoundingClientRect().bottom || 0
+  myView.style.paddingTop = flip
+    ? 10 + Math.max(...['z1', 'myPanel', 'myRibbon2', 'soundPanel'].map(bottom)) + 'px'
+    : Math.max(0, innerHeight - 0.46 * screen.height) + 'px'
 }
 padTop()
 addEventListener('resize', padTop)
+if (flip) addEventListener('load', padTop)
 function barLine() {
-  barLine.y = z1.getBoundingClientRect().top
-} // top of the bottom bar: thumbs below it are hidden
+  barLine.y = z1.getBoundingClientRect()[flip ? 'bottom' : 'top']
+} // the bar's edge facing the thumbs: thumbs beyond it are hidden
+const beyond = y => (flip ? y < barLine.y : y > barLine.y)
 function underBar() {
-  return !playing && yPos > barLine.y && !myNav.style.display
+  return !playing && beyond(yPos) && !myNav.style.display
 } // pointer over the bar, not the thumbs under it
 barLine()
 addEventListener('resize', barLine)
@@ -319,15 +325,20 @@ ghost.addEventListener('mousedown', e => {
     all = [...ghost.children],
     b = ghostBlock
   if (!w) return
-  const text = all
-    .slice(0, all.indexOf(w) + 1)
-    .map(x => x.textContent)
-    .join('')
+  const text =
+    all
+      .slice(0, all.indexOf(w) + 1)
+      .map(x => x.textContent)
+      .join('') + ' ' // the caret ends after a space, ready to type
   ghostClear()
   b.focus()
   document.execCommand('insertText', false, text) // its input event asks for the next words
 })
-document.addEventListener('mousedown', e => ghostText && !ghost.contains(e.target) && ghostClear(), true)
+document.addEventListener(
+  'mousedown',
+  e => ghostText && !ghost.contains(e.target) && !e.target.closest('#osk') && ghostClear(), // the on-screen keyboard's › accepts a word
+  true
+)
 document.addEventListener('keydown', e => e.key == 'Escape' && ghostClear())
 function ghostRight() {
   // Right (or the on-screen →) with grey words showing: accept one word plus a space, true when it did
@@ -1658,7 +1669,7 @@ function setThumbSize() {
 }
 
 function thumbHover(e) {
-  if (e.target.classList?.contains('thumb') && e.clientY < barLine.y) requestAnimationFrame(() => thumbInfo(e.target))
+  if (e.target.classList?.contains('thumb') && !beyond(e.clientY)) requestAnimationFrame(() => thumbInfo(e.target))
 }
 
 function sheetTime(xm, ym, dur, skinny) {
