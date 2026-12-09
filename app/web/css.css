@@ -977,7 +977,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   background: var(--bg);
 }
 
-/* setup: Menu on top. The bar and fade flip to the top; the panel becomes one column, top to bottom:
+/* Default: the menu is at the top (setup "Menu at bottom" off). The panel becomes one column, top to bottom:
    sound ribbon, sort ribbon (#myRibbon2), folder strip (.panel), icon ribbon (#myRibbon1), then the thumbs */
 body.top #z1 {
   top: 0;
@@ -991,7 +991,7 @@ body.top #z2 {
 }
 
 body.top .myPanel {
-  top: 12px;
+  top: 25px;
   bottom: auto;
   flex-direction: column;
   gap: 9px;

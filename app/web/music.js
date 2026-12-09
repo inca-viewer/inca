@@ -555,7 +555,7 @@ const music = (() => {
     SLIDERS.map(k => '<a class="sp-word" data-k="' + k + '">' + LABELS[k] + '</a>').join('') +
     EQ_HZ.map((f, i) => '<a class="sp-word sp-eqw" data-eq="' + i + '">' + EQ_LAB[i] + '</a>').join('')
   myPanel.append(panel) // last child of myPanel, position:absolute under #myRibbon2 (not in the flex flow)
-  padTop() // menu on top: the thumbs start below it
+  padTop() // top menu: the thumbs start below it
 
   function paint() {
     panel.classList.toggle('off', !sound.on)
