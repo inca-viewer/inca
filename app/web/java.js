@@ -134,11 +134,16 @@ searchOv.style.font = getComputedStyle(searchInput).font
 
 document.addEventListener('mousedown', Click)
 document.addEventListener('mouseup', mouseUp)
+function titleFind(el) {
+  // a title being edited (long click) with a word selected: the helper's long-click search may copy it and search for it
+  const f = el?.closest?.('textarea.title')
+  return !!f && overTitle == 2 && f.selectionStart != f.selectionEnd
+}
 document.addEventListener(
   'copy',
   e => {
     // the helper's long-click search sends ^c after 300ms; block that in inputs so it doesn't start a search
-    if (mouseDown && longClick && e.target.closest?.('input,textarea')) e.preventDefault()
+    if (mouseDown && longClick && e.target.closest?.('input,textarea') && !titleFind(e.target)) e.preventDefault()
   },
   true
 )
@@ -475,7 +480,7 @@ function Click(e) {
   if (underBar()) overMedia = 0 // thumb under the bar: click as empty space
   clickMedia = overMedia
   const field = e.target.closest?.('input,textarea')
-  if (field) field.style.cursor = 'default' // the helper's long-click search keys off the text cursor: don't search on a long click in a text field
+  if (field && !titleFind(field)) field.style.cursor = 'default' // the helper's long-click search keys off the text cursor: don't search on a long click in a text field
   timeout = setTimeout(() => {
     longClick = mouseDown
     clickEvent(e)
