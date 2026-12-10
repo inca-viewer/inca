@@ -260,6 +260,7 @@
 
 #soundPanel a:hover {
   color: pink;
+  box-shadow: inset 0 0 0 9em color-mix(in srgb, var(--fg) 14%, transparent); /* brighter background on hover, over the level fill */
   transition: 0.2s;
 }
 

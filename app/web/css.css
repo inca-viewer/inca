@@ -1009,6 +1009,7 @@ body.top .mycontent::before {
 
 body.top #soundPanel {
   order: -2;
+  padding-block: calc(0.1em + 2.5mm); /* 5mm taller */
 }
 
 body.top #myRibbon2 {

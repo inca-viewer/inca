@@ -660,6 +660,17 @@ const music = (() => {
     },
     { passive: false }
   )
+  panel.addEventListener('click', e => {
+    const word = e.target.closest('.sp-word')
+    if (!word) return
+    setupAudio()
+    if (ctx.state === 'suspended') ctx.resume()
+    if (word.dataset.eq != null) sound.eq[+word.dataset.eq] = 0
+    else sound[word.dataset.k] = 0
+    apply()
+    paint()
+    save()
+  })
   panel.addEventListener('dblclick', e => {
     const word = e.target.closest('.sp-word')
     if (!word) return
