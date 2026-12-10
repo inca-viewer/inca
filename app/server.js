@@ -82,9 +82,23 @@ function shortUrl(u) {
 const STATIC =
     /\.(mp4|webm|mkv|mov|m4v|avi|mp3|m4a|wav|ogg|flac|jpe?g|png|gif|webp|svg|ico|js|woff2?|ttf|vtt|srt|txt|json|pdf)$/i;
 function isQuiet(url) {
-    // not logged on arrival: the helper's long-poll, the page's /popup poll, and plain asset files
+    // not logged on arrival: the helper's long-poll, the page's /popup poll, the job-status poll, and plain asset files
     const s = String(url || '').split('?')[0];
-    return s === '/ahk/poll' || s === '/popup' || s.startsWith('/ahk/') || STATIC.test(s);
+    return s === '/ahk/poll' || s === '/popup' || s.startsWith('/ahk/') || s === '/job-status' || STATIC.test(s);
+}
+// Saved tab pages (data\html\*.htm) carry setup's MenuBottom (body class "top") and WheelDir (globals 2nd arg).
+// Apply the current settings.ini values when the page is served, so a reload after setup Save shows the new look.
+const TAB_PAGES = path.join(LAYOUT.DATA, 'html') + path.sep;
+function lookFromSettings(body, filePath) {
+    if (!filePath.startsWith(TAB_PAGES) || !body.includes("<body id='myBody'")) return body;
+    const { setting } = require('./lib/render');
+    const config = require('./lib/render').loadSettings().config;
+    const top = require('./lib/text').truthy(Number(setting(config, 'MenuBottom')) * 1) ? '' : ' top';
+    const wheel = require('./lib/text').truthy(Number(setting(config, 'WheelDir')) * 1) ? 1 : -1;
+    return body
+        .replace(/(<body id='myBody' class='myBody[^']*?) top(?=[ '])/, '$1')
+        .replace(/(<body id='myBody' class='myBody[^']*)'/, '$1' + top + "'")
+        .replace(/(onload="myBody\.style\.opacity=1; globals\('[^']*', )-?1,/, '$1' + wheel + ',');
 }
 function attachHttpTrace(req, res) {
     const t0 = Date.now();
@@ -101,7 +115,7 @@ function attachHttpTrace(req, res) {
         done = true;
         httpOpen--;
         const ms = Date.now() - t0;
-        if (ms > (quiet ? 2000 : 200) && String(url).split('?')[0] !== '/ahk/poll')
+        if (ms > (quiet ? 2000 : 200) && !['/ahk/poll', '/job-status'].includes(String(url).split('?')[0]))
             trace(
                 'http',
                 'slow',
@@ -815,7 +829,8 @@ const server = http.createServer(async (req, res) => {
 
         const rewrite = ext === '.htm' || ext === '.html' || ext === '.js'; // Localhost -> this request's Host
         if (rewrite) {
-            const body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
+            let body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
+            if (ext === '.htm') body = lookFromSettings(body, filePath);
             const buf = Buffer.from(body, 'utf8');
             headers['Content-Length'] = buf.length;
             res.writeHead(200, headers);

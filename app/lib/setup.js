@@ -450,7 +450,7 @@ function page(v, errors) {
             'Audio awake',
             'Keeps the sound device awake so the volume gesture does not stall.'
         ) +
-        '</div><p class="lead" style="margin-top:.7em">Save restarts Inca if Status bar, Ambiance, Edge align, Notepad back, Audio awake or the keyboard have changed.<br>Look changes apply when a page is reloaded.</p></div>' +
+        '</div></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
         '<a id="default">Default</a><a id="cancel">' +
