@@ -916,37 +916,17 @@
       maskFixed := 1
       WinActivate, ahk_exe chrome.exe			; startup: Chrome opened by Node is not foreground yet
       }
-    MouseGetPos, edgeX
-    edgeNear := edgeX < 20 && Setting("Ambiance") > 0			; only when the Ambiance setting is on
-    amb := incaTab ? Setting("Ambiance") + 0 : 0
-    maskTarget := edgeNear ? 255 : amb
-    if (maskAlpha = "")
-      maskAlpha := amb						; start at the normal level: no fade at launch
-    step := 26							; 255 over ~10 ticks of 49ms = ~0.5s
-    if (maskAlpha < maskTarget)
-      maskAlpha := maskAlpha + step > maskTarget ? maskTarget : maskAlpha + step
-    else if (maskAlpha > maskTarget)
-      maskAlpha := maskAlpha - step < maskTarget ? maskTarget : maskAlpha - step
-    maskTop := edgeNear || maskAlpha != amb			; on top while at the edge and until the fade back ends
-    if (incaTab && !fullscreen && !maskTop)
+    if (incaTab && !fullscreen)
       {
       Gui, background:+LastFound
       WinSet, Bottom						; mask stays behind the browser
       }
-    if (maskTop != maskTopWas)
-      {
-      Gui, background:+LastFound
-      WinSet, AlwaysOnTop, % maskTop ? "On" : "Off"
-      if (!maskTop && incaTab && fullscreen)
-        WinSet, Top,,ahk_group Browsers
-      maskTopWas := maskTop
-      }
-    if (maskAlpha != maskShown)
-      {
-      Gui, background:+LastFound
-      WinSet, Transparent, % Round(maskAlpha)
-      maskShown := maskAlpha
-      }
+    Gui, background:+LastFound
+    if incaTab
+      WinSet, Transparent, % Setting("Ambiance")
+    else WinSet, Transparent, 0
+    if (incaTab && fullscreen)
+      WinSet, Top,,ahk_group Browsers
     FormatTime, time,, h:mm
     if (time != ctime)
       showTime()

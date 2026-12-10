@@ -978,7 +978,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 }
 
 /* Default: the menu is at the top (setup "Menu at bottom" off). The panel becomes one column, top to bottom:
-   sound ribbon, sort ribbon (#myRibbon2), folder strip (.panel), icon ribbon (#myRibbon1), then the thumbs */
+   sound ribbon (music pages, in the gap above), sort ribbon (#myRibbon2), folder strip (.panel), icon ribbon (#myRibbon1), then the thumbs */
 body.top #z1 {
   top: 0;
   bottom: auto;
@@ -997,22 +997,19 @@ body.top .myPanel {
   gap: 9px;
 }
 
-body.top #myRibbon2,
-body.top #soundPanel {
-  position: relative;
-  top: auto;
-}
-
 body.top .mycontent::before {
   display: none; /* its fade would sit over the ribbons */
 }
 
 body.top #soundPanel {
-  order: -2;
+  position: absolute; /* out of the flow: in the gap above #myRibbon2, the other ribbons stay where they are */
+  top: auto;
+  bottom: calc(100% + 9px);
   padding-block: calc(0.1em + 4.5mm); /* 9mm taller */
 }
 
 body.top #myRibbon2 {
+  position: relative;
   order: -1;
   top: -2mm;
 }

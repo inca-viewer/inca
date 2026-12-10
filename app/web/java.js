@@ -153,13 +153,13 @@ myContent.addEventListener('scroll', () => (seekTimer = cursor = 0))
 const flip = myBody.classList.contains('top') // the menu is at the top unless setup "Menu at bottom" is on
 function padTop() {
   const bottom = id => document.getElementById(id)?.getBoundingClientRect().bottom || 0
-  // top layout: the first row starts below the lowest of the bar, its fade and the ribbons; a title sits 0.9em above its entry
+  // top layout: the first row starts below the lowest of the bar, its fade and the ribbons (not the music bar, which is in the gap above); a title sits 0.9em above its entry
   const title = flip && myView.querySelector(':scope > .entry > .title')
   const over = title
     ? Math.max(0, title.parentElement.getBoundingClientRect().top - title.getBoundingClientRect().top)
     : 0
   myView.style.paddingTop = flip
-    ? 4 + over + Math.max(...['z1', 'z2', 'myPanel', 'myRibbon2', 'soundPanel'].map(bottom)) + 'px'
+    ? 4 + over + Math.max(...['z1', 'z2', 'myPanel', 'myRibbon2'].map(bottom)) + 'px'
     : Math.max(0, innerHeight - 0.46 * screen.height) + 'px'
 }
 padTop()
