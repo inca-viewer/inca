@@ -927,6 +927,19 @@
     else WinSet, Transparent, 0
     if (incaTab && fullscreen)
       WinSet, Top,,ahk_group Browsers
+    MouseGetPos, edgeX
+    Gui, background:+LastFound
+    if (edgeX < 10)
+      {
+      WinSet, AlwaysOnTop, On
+      WinSet, Transparent, 255					; opaque black over everything
+      }
+    else if (edgeBlack)
+      {
+      WinSet, AlwaysOnTop, Off
+      WinSet, Transparent, % incaTab ? Setting("Ambiance") : 0
+      }
+    edgeBlack := (edgeX < 10)
     FormatTime, time,, h:mm
     if (time != ctime)
       showTime()

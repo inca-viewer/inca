@@ -1,0 +1,8 @@
+2026-12-06 06:17:34.672	node	startup	process-start	129ms	"pid=482421 cwd=/workspace/inca-repo/app script=/workspace/inca-repo/app/server.js node=v24.22.1 argv=/usr/local/lib/nodejs/node"
+2026-12-06 06:17:34.759	node	startup	modules-loaded	148ms	"uptime=148ms"
+2026-12-06 06:17:34.772	node	startup	node-ready	161ms	"listen-ok pid=482421 /workspace/inca-repo/data/node-ready.txt"
+2026-12-06 06:17:34.772	node	startup	listening	161ms	"pid=482421"
+2026-12-08 02:19:25.846	node	startup	process-start	46ms	"pid=395722 cwd=/workspace/inca-repo script=/workspace/inca-repo/app/server.js node=v24.22.1 argv=/usr/local/lib/nodejs/node /workspace/inca-repo/app/server.js --no-helper --no-browser"
+2026-12-08 02:19:25.872	node	startup	modules-loaded	58ms	"uptime=58ms"
+2026-12-08 02:19:25.880	node	startup	node-ready	66ms	"listen-ok pid=395722 /workspace/inca-repo/data/node-ready.txt"
+2026-12-08 02:19:25.880	node	startup	listening	66ms	"pid=395722"
