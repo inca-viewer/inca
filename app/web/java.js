@@ -1687,7 +1687,7 @@ function sheetTime(xm, ym, dur, skinny) {
   if (skinny < 0) xm = 1 - xm
   const row = Math.floor(ym * 6)
   const col = Math.ceil(xm * 6)
-  const offset = dur > 60 ? 20 : 0
+  const offset = dur > 61 ? 20 : 0
   let ps = 5 * (row * 6 + col)
   ps = (ps - 1) / 200
   return offset - ps * offset + dur * ps
@@ -1768,7 +1768,7 @@ function seekbar() {
     let x = (xPos - rect.left) / rect.width // set myPic sprite and set start
     let thumbIndex = Math.ceil(x * 35)
     let z = (5 * (thumbIndex + 1) - 1) / 200
-    let offset = dur > 60 ? 20 : 0
+    let offset = dur > 61 ? 20 : 0
     let seek = offset - z * offset + dur * z // calculate sprite timestamp
     if (seek >= 0 && seek < dur) start = seek
     if (!thumbIndex || type != 'video') {
