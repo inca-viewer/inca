@@ -260,7 +260,6 @@
 
 #soundPanel a:hover {
   color: pink;
-  box-shadow: inset 0 0 0 9em color-mix(in srgb, var(--fg) 14%, transparent); /* brighter background on hover, over the level fill */
   transition: 0.2s;
 }
 
@@ -302,7 +301,12 @@
 
 #soundPanel .sp-word:hover {
   color: pink;
+  background: linear-gradient(to right, #ffc0cb38 calc(var(--lvl, 0) * 1%), #ffc0cb1c calc(var(--lvl, 0) * 1%)); /* level fill brighter */
   transition: 0.2s;
+}
+
+#soundPanel .sp-eqw:hover {
+  background: linear-gradient(to right, transparent calc(50% - var(--cut, 0) * 0.5%), #ffc0cb55 calc(50% - var(--cut, 0) * 0.5%), #ffc0cb55 calc(50% + var(--boost, 0) * 0.5%), transparent calc(50% + var(--boost, 0) * 0.5%));
 }
 
 #soundPanel .sp-eqw {
