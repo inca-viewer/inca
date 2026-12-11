@@ -498,7 +498,8 @@ async function clickEvent(e) {
     playing &&
     !captions &&
     (id == 'myPlayer' || id == 'myMask' || e.target.closest?.('#myPlayerWrap')) &&
-    overSeekbar()
+    overSeekbar() &&
+    overMedia // only over the player itself, not below or beside it
   ) {
     const r = myPlayer.getBoundingClientRect()
     const px = r.width ? (xPos - r.left) / r.width : 1
