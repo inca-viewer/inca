@@ -83,6 +83,8 @@ let seekTimer = 0 // hide myPic
 let syncPlay = 0
 let userPlay = 0
 let crawl = 0 // crawl to next block
+let predictBuffer = ''
+let predictor = { words: {} }
 let currentPreviewItem = null
 let server = 'http://localhost:3000/'
 let projectMedia = { defaultSrc: null, ui: {} }
@@ -701,6 +703,7 @@ async function clickEvent(e) {
 
   if (lastClick == 1) {
     if (document.getElementById('osk')?.contains(document.elementFromPoint(xPos, yPos))) return
+    predictBuffer = ''
     let b = editingBlock
     if (captions == 2 && editingBlock && overMedia && !gesture && ym < trigger()) {
       if (longClick) {
