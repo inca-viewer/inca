@@ -31,6 +31,11 @@ function exists(file) {
     }
 }
 
+// The paths go in the INCA_FILES environment variable (one per line), never inside the command text, so a name with
+// & ' $ ( ) or a quote cannot change the command.
+const DELETE_LIST =
+    "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($f in $env:INCA_FILES -split [char]10) { try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } catch {} }";
+
 // A missing file is a no-op.
 async function recycle(file) {
     if (!file || !exists(file)) return false;
@@ -51,30 +56,18 @@ async function recycleMany(files) {
         return;
     }
     for (let i = 0; i < files.length; i += 40) {
-        const cmd =
-            'Add-Type -AssemblyName Microsoft.VisualBasic; ' +
-            files
-                .slice(i, i + 40)
-                .map(
-                    f =>
-                        "try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('" +
-                        String(f).replace(/'/g, "''") +
-                        "', 'OnlyErrorDialogs', 'SendToRecycleBin') } catch {}"
-                )
-                .join('; ');
         try {
-            await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], 30000);
+            await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 30000, {
+                INCA_FILES: files.slice(i, i + 40).join('\n')
+            });
         } catch (e) {}
     }
 }
 
 function recycleWindows(file) {
-    const escaped = String(file).replace(/'/g, "''");
-    const cmd =
-        "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('" +
-        escaped +
-        "', 'OnlyErrorDialogs', 'SendToRecycleBin')";
-    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd]);
+    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 0, {
+        INCA_FILES: String(file)
+    });
 }
 
 async function recycleFreedesktop(file) {
@@ -116,9 +109,9 @@ function pad(n) {
     return String(n).padStart(2, '0');
 }
 
-function run(cmd, args, timeoutMs) {
+function run(cmd, args, timeoutMs, env) {
     return new Promise((resolve, reject) => {
-        const p = spawnFn(cmd, args, { windowsHide: true });
+        const p = spawnFn(cmd, args, { windowsHide: true, env: env ? { ...process.env, ...env } : process.env });
         if (timeoutMs) {
             const t = setTimeout(() => {
                 try {

@@ -83,8 +83,6 @@ let seekTimer = 0 // hide myPic
 let syncPlay = 0
 let userPlay = 0
 let crawl = 0 // crawl to next block
-let predictBuffer = ''
-let predictor = { words: {} }
 let currentPreviewItem = null
 let server = 'http://localhost:3000/'
 let projectMedia = { defaultSrc: null, ui: {} }
@@ -251,128 +249,6 @@ viewport.addEventListener('input', () => {
   userPlay = syncPlay = 0
   if (editingBlock?.querySelector('.text-block')) editingBlock.innerText = editingBlock.innerText
 })
-// Caption predictor: up to 5 grey words after the caret, from the corpus (Node /predict). The ghost is its own element,
-// never part of the caption. Click a grey word to accept up to it; typing the same letters eats them; anything else clears.
-const ghost = Object.assign(document.createElement('div'), { id: 'ghost' })
-document.body.append(ghost)
-let ghostText = '',
-  ghostBlock = null,
-  ghostTimer = 0,
-  ghostSeq = 0
-function ghostBefore(b) {
-  // text before the caret, only when the caret is a point at the end of block b
-  const s = getSelection()
-  if (!b || !s.rangeCount || !s.isCollapsed || !b.contains(s.anchorNode)) return null
-  const r = new Range()
-  r.selectNodeContents(b)
-  r.setEnd(s.anchorNode, s.anchorOffset)
-  const before = r.toString()
-  return b.textContent.slice(before.length).trim() ? null : before
-}
-function ghostClear() {
-  clearTimeout(ghostTimer)
-  ghostSeq++
-  ghostText = ''
-  ghost.style.display = ''
-}
-function ghostPlace() {
-  const b = ghostBlock,
-    cs = getComputedStyle(b),
-    box = getSelection().getRangeAt(0).getClientRects()[0] || b.getBoundingClientRect()
-  const lh = parseFloat(cs.lineHeight) || box.height * 1.5
-  Object.assign(ghost.style, {
-    display: 'block',
-    left: box.left + 'px',
-    top: box.top + box.height / 2 - lh / 2 + 'px',
-    maxWidth: innerWidth - box.left - 8 + 'px',
-    font: cs.font,
-    letterSpacing: cs.letterSpacing,
-    color: cs.color
-  })
-}
-function ghostShow(text) {
-  ghostText = text
-  ghost.replaceChildren(
-    ...(text.match(/\s*\S+/g) || []).map(w => Object.assign(document.createElement('span'), { textContent: w }))
-  )
-  ghostPlace()
-}
-function ghostAsk(b) {
-  // after a 120ms pause: ask Node for the words, show them if the caret has not moved on
-  clearTimeout(ghostTimer)
-  ghostTimer = setTimeout(async () => {
-    const before = ghostBefore(b),
-      seq = ++ghostSeq
-    if (!before?.trim()) return
-    const other = [...viewport.querySelectorAll('.text-block')]
-      .filter(x => x != b)
-      .map(x => x.textContent)
-      .join('\n\n')
-      .slice(-8000) // the rest of this caption counts first
-    const t = await fetch('/predict', { method: 'POST', body: JSON.stringify({ t: before.slice(-300), l: other }) })
-      .then(r => r.text())
-      .catch(() => '')
-    if (t && seq == ghostSeq && ghostBefore(b) === before) {
-      ghostBlock = b
-      ghostShow(t)
-    }
-  }, 120)
-}
-viewport.addEventListener('input', e => {
-  const b = e.target.closest?.('.text-block')
-  if (!b) return
-  if (ghostText && e.inputType == 'insertText' && e.data && ghostText.startsWith(e.data) && ghostBlock == b) {
-    ghostText = ghostText.slice(e.data.length) // typed what the ghost said: keep the rest
-    if (ghostText) return ghostShow(ghostText)
-  }
-  ghostClear()
-  ghostAsk(b)
-})
-ghost.addEventListener('mousedown', e => {
-  e.stopPropagation() // not a page click
-  e.preventDefault() // the caret stays where it is
-  const w = e.target.closest('span'),
-    all = [...ghost.children],
-    b = ghostBlock
-  if (!w) return
-  const text =
-    all
-      .slice(0, all.indexOf(w) + 1)
-      .map(x => x.textContent)
-      .join('') + ' ' // the caret ends after a space, ready to type
-  ghostClear()
-  b.focus()
-  document.execCommand('insertText', false, text) // its input event asks for the next words
-})
-document.addEventListener(
-  'mousedown',
-  e => ghostText && !ghost.contains(e.target) && !e.target.closest('#osk') && ghostClear(), // the on-screen keyboard's › accepts a word
-  true
-)
-document.addEventListener('keydown', e => e.key == 'Escape' && ghostClear())
-function ghostRight() {
-  // Right (or the on-screen →) with grey words showing: accept one word plus a space, true when it did
-  const w = ghostText.match(/^\s*\S+/)?.[0]
-  if (!w || ghostBefore(ghostBlock) == null) return false
-  document.execCommand('insertText', false, w + ' ') // typed-through: the input event keeps the rest of the grey
-  return true
-}
-document.addEventListener(
-  'keydown',
-  e => {
-    if (e.key != 'ArrowRight' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !ghostRight()) return
-    e.preventDefault()
-    e.stopImmediatePropagation()
-  },
-  true
-)
-document.addEventListener(
-  'selectionchange',
-  () => ghostText && (ghostBefore(ghostBlock) == null ? ghostClear() : ghostPlace())
-)
-viewport.addEventListener('focusout', ghostClear)
-viewport.addEventListener('scroll', () => ghostText && ghostPlace())
-addEventListener('resize', ghostClear)
 viewport.addEventListener('wheel', wheelEvent)
 editor.addEventListener('wheel', wheelEvent) // face zoom
 myVoice.addEventListener('ended', () => {
@@ -773,7 +649,7 @@ async function clickEvent(e) {
         editor.style.pointerEvents = pe
       }
       ctxBlock = overBlock || null // the block the menu was opened on (Bookmark acts on this one)
-      if (longClick && (overBlock || ym > 0.3)) Chatterbox()
+      if (longClick && overBlock) Chatterbox()
       else {
         populateVoices()
         if (overBlock) {
@@ -801,7 +677,7 @@ async function clickEvent(e) {
 
   if (lastClick == 2) {
     // Middle click
-    if (editing || e.target.closest?.('#myPanel')) return // (a panel entry opens in a new tab from its own mousedown)
+    if (editing || e.target.closest?.('#myPanel :is(c, a, input, button)')) return // (a panel entry opens in a new tab from its own mousedown; the empty panel gaps act as page background)
     blocks = []
     viewport.innerHTML = ''
     editor.style.display = null // allow new srt
@@ -825,7 +701,6 @@ async function clickEvent(e) {
 
   if (lastClick == 1) {
     if (document.getElementById('osk')?.contains(document.elementFromPoint(xPos, yPos))) return
-    predictBuffer = ''
     let b = editingBlock
     if (captions == 2 && editingBlock && overMedia && !gesture && ym < trigger()) {
       if (longClick) {
@@ -1107,7 +982,7 @@ function mouseMove(e) {
   let y = Math.abs(yPos - yRef)
   cursor = overMedia ? 12 : 4
   seekbar()
-  if (oskDown && mouseDown && !gesture && x + y > 4) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
+  if (oskDown && mouseDown && !gesture && x + y > 9) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
   if (x + y > 9 && !gesture && mouseDown) {
     gesture = longClick ? 4 : 1
     if (!playing && overMedia && zoom > 1) popThumb()
@@ -2647,8 +2522,6 @@ function getSrt(scroll = 1) {
     })
     .then(data => {
       openEditor(data)
-      // a words-only copy for the caption predictor
-      fetch('/predict-caption?n=' + encodeURIComponent(src), { method: 'POST', body: data }).catch(() => {})
     })
     .catch(() => {
       openAtTime = null
@@ -4311,7 +4184,7 @@ function Chatterbox(id) {
     })
     .catch(err => {
       block.style.outline = ''
-      alert(err || 'chatterbox not responding')
+      if (!(err instanceof Error)) alert(err || 'chatterbox not responding') // a fetch cut off by the page going back is not a server error
     })
     .finally(() => {
       Chatterbox.busy = 0

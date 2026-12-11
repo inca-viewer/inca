@@ -227,7 +227,7 @@ const SCRIPT = `
 ${theme.PURE}
 const $ = id => document.getElementById(id), root = document.documentElement, D = ${JSON.stringify(theme.DEF)}, L = ${JSON.stringify(theme.LIM)}, DEF = ${JSON.stringify(DEF)};
 // long-click a text box: open the page keyboard (osk.js), as on other pages; focus and caret stay in the box
-var xPos = 0, yPos = 0, overBlock = 0, blocks = [], captions = 0, gesture = 0, longClick = 0, predictBuffer = '', predictor = { words: {} };
+var xPos = 0, yPos = 0, overBlock = 0, blocks = [], captions = 0, gesture = 0, longClick = 0;
 var title = { blur() {} };							// osk.js reads these java.js globals
 addEventListener('pointermove', e => { xPos = e.clientX; yPos = e.clientY; }, true);
 let oskTimer = 0;

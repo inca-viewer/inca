@@ -348,7 +348,7 @@ c:active {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #ddc0cb24 transparent;
-  padding: calc(50vh - 9.5em) 1.6em 8em 2em;
+  padding: calc(50vh - 9.5em) 1.6em 50vh 2em; /* room below too, so one to three captions can still scroll */
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -388,16 +388,6 @@ c:active {
   width: auto;
   color: #ffc0cb80;
   background: none;
-}
-
-#ghost {
-  position: fixed;
-  z-index: 5005;
-  display: none;
-  opacity: 0.4;
-  white-space: pre-wrap;
-  cursor: text;
-  user-select: none;
 }
 
 .text-block.editing {
@@ -1530,14 +1520,6 @@ body {
   flex-direction: column;
 }
 
-#osk-suggestions {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 4px;
-  justify-content: center;
-  min-height: 1.7em;
-}
-
 #osk-keys {
   display: flex;
   flex-direction: column;
@@ -1613,32 +1595,4 @@ body {
 
 #osk button.locked, #osk button.active {
   color: red;
-}
-
-#osk .osk-suggestion {
-  flex: 1;
-  max-width: 6em;
-  min-width: 2em;
-  height: 1.7em;
-  background: inherit;
-  color: #ffc0cbff;
-  text-align: center;
-  font-size: 12px;
-  transform: translateY(0.15em) !important;
-}
-
-#osk .osk-suggestion:empty {
-  display: none;
-}
-
-#osk .osk-suggestion:not(:empty) {
-  background: var(--bg-f);
-}
-
-#osk .osk-suggestion:not(:empty):hover {
-  background: #ffc0cb18;
-}
-
-#osk .osk-suggestion:active {
-  color: #ffc0cbf0;
 }

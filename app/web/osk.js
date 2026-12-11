@@ -50,72 +50,6 @@ function osk() {
   oskElement._selectionHandler = captureSelection;
   oskElement.addEventListener('mousedown', captureSelection, true);
 
-  function updateSuggestions() {
-    requestAnimationFrame(() => {
-      if (!targetEl) return;
-      const text = targetEl.isContentEditable ? targetEl.innerText : targetEl.value;
-      const { words } = predict(text, predictBuffer);
-      const btns = suggestionRow.querySelectorAll('.osk-suggestion');
-      btns.forEach((btn, i) => {
-        if (i < 6) {
-          const w = words[i] || '';
-          btn.textContent = w;
-          btn.onmouseup = w ? () => insertSuggestion(w) : null;
-        }
-      });
-    });
-  }
-
-  function insertSuggestion(s) {
-    if (!targetEl || !restoreSelection() || gesture) return;
-    const partial =
-      predictBuffer ||
-      (window.getSelection().anchorNode?.textContent || '')
-        .slice(0, window.getSelection().anchorOffset)
-        .match(/\S+$/)?.[0] ||
-      '';
-    if (!s) return;
-    if (targetEl.isContentEditable) {
-      if (partial) {
-        const sel = window.getSelection();
-        const range = sel.getRangeAt(0);
-        range.setStart(range.startContainer, Math.max(0, range.startOffset - partial.length));
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      const r = window.getSelection().getRangeAt(0);
-      const nodeText = r.startContainer.textContent || '';
-      const before =
-        r.startContainer.nodeType === 3
-          ? nodeText.slice(0, r.startOffset)
-          : nodeText.slice(0, Math.min(r.startOffset, nodeText.length));
-      const after = r.startContainer.nodeType === 3 ? nodeText.slice(r.endOffset) : '';
-      const atLineStart = before === '' || /[\n\r]$/.test(before);
-      const prefix = before === '' || /\s$/.test(before) ? '' : ' ';
-      const suffix = /^[ \t\u00a0]/.test(after) ? '' : '\u00a0';
-      document.execCommand('insertText', false, prefix + s + suffix);
-      if (!suffix && /^[ \u00a0]/.test(after)) {
-        window.getSelection().modify('move', 'forward', 'character');
-      }
-    } else {
-      const pos = targetEl.selectionStart ?? targetEl.value.length;
-      const before = targetEl.value.slice(0, pos);
-      const after = targetEl.value.slice(pos);
-      const base = partial ? before.slice(0, Math.max(0, before.length - partial.length)) : before;
-      const atLineStart = base === '' || /[\n\r]$/.test(base);
-      const prefix = base === '' || /\s$/.test(base) ? '' : ' ';
-      const suffix = !atLineStart && /^\s/.test(after) ? '' : ' ';
-      const rest = atLineStart && /^\s/.test(after) ? after.replace(/^\s/, '') : after;
-      targetEl.value = base + prefix + s + suffix + rest;
-      const newPos = (base + prefix + s + suffix).length + (!suffix && /^ /.test(after) ? 1 : 0);
-      targetEl.selectionStart = targetEl.selectionEnd = newPos;
-    }
-
-    predictBuffer = '';
-    captureSelection();
-    updateSuggestions();
-  }
-
   const controlKeys = ['Num', 'Shift', '', 'Del', '←', 'Enter', 'Ctrl', '↑', '↓'];
 
   let currentLayout = [
@@ -196,11 +130,7 @@ function osk() {
           }
           const cap = longClick && /^[a-z]$/i.test(key);
           handleKey(cap ? key.toUpperCase() : key, btn);
-          if (!['Num', 'Shift', 'Ctrl', '↑', '↓', '‹', '›', 'Del', 'Enter'].includes(key))
-            setTimeout(() => {
-              captureSelection();
-              requestAnimationFrame(updateSuggestions);
-            }, 8);
+          if (!['Num', 'Shift', 'Ctrl', '↑', '↓', '‹', '›', 'Del', 'Enter'].includes(key)) setTimeout(captureSelection, 8);
         });
 
         btn.addEventListener('mouseleave', () => clearTimeout(repeatTimer));
@@ -299,8 +229,6 @@ function osk() {
 
     if (key === '‹' || key === '›' || key === '↑' || key === '↓') {
       if (!restoreSelection()) return;
-      // grey words showing: accept one
-      if (key === '›' && typeof ghostRight === 'function' && ghostRight()) return captureSelection();
       const active = targetEl;
       const isCE = active.isContentEditable;
       if (isCE) {
@@ -325,7 +253,6 @@ function osk() {
 
     if (key === '') char = ' ';
     else if (key === '←') {
-      predictBuffer = predictBuffer.slice(0, -1);
       const ev = new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', bubbles: true, cancelable: true });
       active.dispatchEvent(ev);
       captureSelection();
@@ -340,7 +267,6 @@ function osk() {
       captureSelection();
       return;
     } else if (key === 'Enter') {
-      predictBuffer = '';
       const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
       active.dispatchEvent(event);
       captureSelection();
@@ -360,8 +286,6 @@ function osk() {
       active.selectionStart = active.selectionEnd = pos + 1;
     }
     captureSelection();
-    if (key === '') predictBuffer = '';
-    else predictBuffer += char;
 
     if ((isShift && !window.shiftLocked) || (isCtrl && !window.ctrlLocked) || (isNumMode && !window.numLocked)) {
       isShift = isCtrl = isNumMode = false;
@@ -370,33 +294,7 @@ function osk() {
     }
   }
 
-  const suggestionRow = document.createElement('div');
-  suggestionRow.id = 'osk-suggestions';
-
-  for (let i = 0; i < 6; i++) {
-    const wordBtn = document.createElement('button');
-    wordBtn.className = 'osk-key osk-suggestion';
-    wordBtn.setAttribute('tabindex', '-1');
-    suggestionRow.appendChild(wordBtn);
-  }
-
-  //  if (captions)
-  oskElement.prepend(suggestionRow);
-
   if (!oskElement.style.position) oskElement.style.position = 'fixed';
-
-  if (suggestionRow) {
-    suggestionRow.addEventListener(
-      'wheel',
-      e => {
-        if (captions && editingBlock) {
-          const vp = document.getElementById('viewport');
-          if (vp) vp.scrollBy({ top: e.deltaY, behavior: 'auto' });
-        }
-      },
-      { passive: true }
-    );
-  }
 
   oskElement.addEventListener('contextmenu', e => e.preventDefault(), true);
 
@@ -422,53 +320,7 @@ function osk() {
   }
   createKeyboard();
   positionKeyboard();
-  buildPredictor();
   restoreSelection();
-}
-
-function buildPredictor() {
-  predictor.words = {}; // start empty
-  // 1. Load from dictionary.txt (optional, but boosted)
-  fetch('/inca/cache/apps/dictionary.txt')
-    .then(r => {
-      if (!r.ok) throw new Error('Dictionary not found');
-      return r.text();
-    })
-    .then(dictText => {
-      const dictWords = dictText.toLowerCase().match(/\b[\w']+\b/g) || [];
-      dictWords.forEach(w => {
-        predictor.words[w] = (predictor.words[w] || 0) + 8; // dictionary gets priority
-      });
-      console.log(`Loaded ${dictWords.length} words from dictionary.txt`);
-    })
-    .catch(() => {
-      console.log('No dictionary.txt found - using only current text');
-    })
-    .finally(() => {
-      // 2. Always include words from current captions/blocks
-      const text = blocks
-        .map(b => b.innerText)
-        .join(' ')
-        .toLowerCase();
-      const currentWords = text.match(/\b[\w']+\b/g) || [];
-      currentWords.forEach(w => {
-        predictor.words[w] = (predictor.words[w] || 0) + 1;
-      });
-    });
-}
-
-function predict(text, buffer) {
-  const sel = window.getSelection();
-  const textBefore = sel.rangeCount
-    ? sel.getRangeAt(0).startContainer.textContent?.slice(0, sel.getRangeAt(0).startOffset) || ''
-    : '';
-  const partial = (buffer || (textBefore.match(/\S+$/) || [''])[0]).toLowerCase();
-
-  const out = Object.keys(predictor.words)
-    .filter(w => w.startsWith(partial))
-    .sort((a, b) => (predictor.words[b] || 0) - (predictor.words[a] || 0))
-    .slice(0, 6);
-  return { words: out };
 }
 
 function closeOsk() {
