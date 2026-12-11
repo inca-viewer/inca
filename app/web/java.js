@@ -985,8 +985,8 @@ function mouseMove(e) {
   let y = Math.abs(yPos - yRef)
   cursor = overMedia ? 12 : 4
   seekbar()
-  if (oskDown && mouseDown && !gesture && x + y > 9) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
-  if (x + y > 9 && !gesture && mouseDown) {
+  if (oskDown && mouseDown && !gesture && x + y > 15) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
+  if (x + y > 4 && !gesture && mouseDown && !oskDown) {
     gesture = longClick ? 4 : 1
     if (!playing && overMedia && zoom > 1) popThumb()
     if (!playing && overMedia && !longClick && zoom == 1 && !myNav.style.display) sel(index)
