@@ -46,6 +46,8 @@ function needsSetup() {
     return /(^|\|)firstRun\/1(\||$)/i.test(R.loadSettings().config || '');
 }
 
+const ambPct = v => Math.round(Math.min(255, Number(v) || 0) / 2.55); // stored 0-255 -> shown 0-100 %
+
 function current(s) {
     // token values now, else the defaults
     const map = {};
@@ -129,9 +131,11 @@ function apply(f) {
             return vals[name];
         };
         vals['Status Bar'] = num(f.sb, 100, 'Status Bar');
-        const amb = String(f.amb ?? '').trim();			// Ambiance 0-255: clamp, don't reject
-        if (/^\d+$/.test(amb)) vals.Ambiance = String(Math.min(255, +amb));
-        else errors.push('Ambiance must be a number from 0 to 255.');
+        const amb = String(f.amb ?? '').trim();			// Ambiance is entered as 0-100 %, stored as 0-255 for the helper
+        if (/^\d+$/.test(amb)) {
+            // unchanged % keeps the stored 0-255 value exactly (the conversion back would round it)
+            if (+amb !== ambPct(vals.Ambiance)) vals.Ambiance = String(Math.round(Math.min(100, +amb) * 255 / 100));
+        } else errors.push('Ambiance must be a number from 0 to 100.');
         vals.FontSize = String(theme.clamp('FontSize', f.fs));
         vals.BgHue = String(theme.clamp('BgHue', f.hue));
         vals.BgTint = String(theme.clamp('BgTint', f.tint));
@@ -214,7 +218,10 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #setup a.act:hover {color: pink; border-color: #ffc0cb88}
 #mList {display: grid; gap: .15em; margin-bottom: .35em}
 .mRow {display: grid; grid-template-columns: 1.3em 7.5em minmax(0, 1fr) 4.6em 8.5em; align-items: center; gap: .55em; font-size: .85em; color: var(--fg)}
-.mRow input {margin: 0; accent-color: pink; cursor: pointer}
+.mRow input {appearance: none; width: 1.05em; height: 1.05em; margin: 0; cursor: pointer; border: 1px solid #ffc0cb40;
+  border-radius: .22em; background: #140d09 center / 0.75em no-repeat} /* dark box, so the tick shows */
+.mRow input:checked {background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 5 9.5 10 3' fill='none' stroke='pink' stroke-width='2'/%3E%3C/svg%3E")}
+.mRow input:disabled {cursor: default; opacity: .7}
 .mRow b {font-weight: normal; color: pink}
 .mRow .mNote {overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85em; color: var(--fg-70)}
 .mRow .mSize {text-align: right; font-size: .85em; color: var(--fg-b0)}
@@ -492,8 +499,8 @@ function page(v, errors) {
         ) +
         cell(
             'Ambiance',
-            `<input type="text" inputmode="numeric" name="amb" value="${esc(v.vals.Ambiance)}">`,
-            'Darkens the desktop. 0 = off.'
+            `<input type="text" inputmode="numeric" name="amb" value="${esc(v.ambPct ?? ambPct(v.vals.Ambiance))}">`,
+            'Darkens the desktop, 0-100 %. 0 = off.'
         ) +
         tog('bottom', 'MenuBottom', 'Menu at bottom', 'Ribbons and panel at the bottom, thumbs above.') +
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +
@@ -516,7 +523,7 @@ function page(v, errors) {
         cell(
             'Maintenance',
             '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
-            'Moves thumbs, posters, captions and other files of deleted media, old leftovers and dead page settings to the Recycle Bin. Shows what first.'
+            ''
         ) +
         '</div>' +
         '<h2 id="models">Voice models</h2><div id="mList"></div><i id="mBar"><b></b></i>' +
@@ -571,7 +578,7 @@ function view(fields) {
         vals.FgHue = String(theme.clamp('FgHue', fields.fghue));
         vals.FgTint = String(theme.clamp('FgTint', fields.fgtint));
         vals['Status Bar'] = fields.sb ?? vals['Status Bar'];
-        vals.Ambiance = fields.amb ?? vals.Ambiance;
+        v.ambPct = fields.amb ?? ambPct(vals.Ambiance); // the % as typed
         for (const [k, n] of [
             ['MenuBottom', 'bottom'],
             ['osk', 'osk'],
