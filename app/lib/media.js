@@ -10,7 +10,6 @@ const {
     PROFILE,
     SERVER,
     toLocal,
-    parseTabSettings,
     asWin,
     replaceAllCI,
     DATA,

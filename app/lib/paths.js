@@ -123,8 +123,7 @@ function toLocal(p) {
     return physical(p);
 }
 
-// First-line <!-- key=val|... --> of cache\html\<folder>.htm (GetTabSettings).
-// Returns null if the .htm is missing (caller should leave it to the helper).
+// The first-line <!-- key=val|... --> of a page (the page identity, read by server.js; stripped before the browser gets it).
 // Longer keys first so `path=` cannot steal the tail of `searchPath=`.
 // filt: Node pages add it at the end (old pages don't have it).
 const TAB_KEYS = [
@@ -165,23 +164,6 @@ function parseTabComment(line) {
     return out;
 }
 
-function parseTabSettings(folder) {
-    if (!folder) return null;
-    const file = path.join(DATA, 'html', folder + '.htm');
-    let first;
-    try {
-        first =
-            fs
-                .readFileSync(file, 'utf8')
-                .replace(/^\uFEFF/, '')
-                .split(/\r?\n/)[0] || '';
-    } catch (e) {
-        if (e.code === 'ENOENT') return null;
-        throw e;
-    }
-    return parseTabComment(first);
-}
-
 // Split a backslash path into folder, file name, extension (no dot) and name without extension.
 // Only backslash separates, and ".bashrc" has extension "bashrc"; path.win32.parse differs on both, so it is not used here.
 function splitWinPath(p) {
@@ -219,7 +201,6 @@ module.exports = {
     replaceAllCI,
     toLocal,
     parseTabComment,
-    parseTabSettings,
     asWin,
     splitWinPath
 };

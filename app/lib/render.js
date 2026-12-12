@@ -8,7 +8,6 @@ const {
     PROFILE,
     SERVER,
     toLocal,
-    parseTabSettings,
     asWin,
     DATA,
     LOGS,
@@ -1108,12 +1107,6 @@ function jsonScript(o) {
         .replace(/</g, '\\u003c')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029');
-}
-
-function tabStateFromHeader(folder) {
-    const parsed = parseTabSettings(folder);
-    if (parsed == null) return null;
-    return parsed;
 }
 
 module.exports = {

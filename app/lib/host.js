@@ -4,7 +4,7 @@
 // it still opens the page (the Compile / main fallback). --launch also starts the input helper.
 const fs = require('fs');
 const path = require('path');
-const { INCA, SERVER, PROFILE, asWin, toLocal, parseTabComment, DATA, LOGS } = require('./paths');
+const { INCA, SERVER, PROFILE, asWin, toLocal, DATA, LOGS } = require('./paths');
 const { firstSelected, truthy } = require('./text');
 const { getMedia } = require('./mediainfo');
 const R = require('./render');
@@ -54,31 +54,14 @@ function check() {
     incaAlive = platform.incaRunning() || (Date.now() - lastAhk < 30000 && lastAhk > 0);
 }
 
-// the tab used last (start page = the active Inca tab, else Downloads): settings.json lastPage, else (before batch 78) the newest htm
+// the tab used last (start page = the active Inca tab, else Downloads): settings.json lastPage
 function lastTab() {
     try {
         const last = require('./settings').getGlobal().lastPage;
         const t = last && require('./pages').info(last);
         if (t) return t;
     } catch (e) {}
-    const dir = path.join(DATA, 'html');
-    let best = null;
-    try {
-        for (const n of fs.readdirSync(dir)) {
-            if (!/\.htm$/i.test(n)) continue;
-            const t = fs.statSync(path.join(dir, n)).mtimeMs;
-            if (!best || t > best.t) best = { n, t };
-        }
-    } catch (e) {}
-    if (!best) return null;
-    let line = '';
-    try {
-        line = fs
-            .readFileSync(path.join(dir, best.n), 'utf8')
-            .replace(/^\uFEFF/, '')
-            .split(/\r?\n/)[0];
-    } catch (e) {}
-    return line.includes('<!--') ? parseTabComment(line) : null;
+    return null;
 }
 
 // main: startPage logic (Downloads, else the last tab's search / playlist / path), rendered by nav, opened by the OS

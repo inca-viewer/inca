@@ -14,7 +14,6 @@ const {
     P,
     toLocal,
     asWin,
-    parseTabComment,
     folderFromHeader,
     DATA,
     LOGS,

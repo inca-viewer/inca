@@ -2,7 +2,7 @@
 // Whitespace between tags is free to change, but keep it where there is some and add none where there is none
 // (inline elements such as the ribbon links would move). Text inside <textarea> is kept exactly.
 
-// The first line is the tab's settings comment, read back by parseTabSettings(): it must stay first and on one line.
+// The first line is the tab's settings comment, read by Node for the page identity (server.js withPrefs strips it before the browser gets the page): it must stay first and on one line.
 const HEADER = `<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=%playlist%|path=%path%|searchPath=%searchPath%|searchTerm=%searchTerm%|subfolders=%subfolders%|defPause=%defPause% -->
 <!doctype html>
 <html>

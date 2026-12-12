@@ -210,7 +210,9 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #ixBar {display: none; height: 3px; margin-top: .35em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
 #ixBar.on {display: block}
 #ixBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
-#ixMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
+#setup a.act {display: inline-block; color: var(--fg); cursor: pointer; padding: .1em .6em; border: 1px solid #ffc0cb30; border-radius: .5em; transition: .2s}
+#setup a.act:hover {color: pink; border-color: #ffc0cb88}
+#ixMsg, #cleanMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -340,6 +342,23 @@ async function ixPoll() {						// Auto index scan: show progress under the toggl
   if (s.running) ixTimer = setTimeout(ixPoll, 1000);
 }
 ixPoll();
+let cleaning = 0;
+$('clean').addEventListener('click', async () => {			// Clean cache: look first, ask, then move to the Recycle Bin
+  if (cleaning) return;
+  cleaning = 1;
+  const m = $('cleanMsg');
+  try {
+    m.textContent = 'Looking ...';
+    let r = await (await fetch('/setup/clean?scan', { method: 'POST' })).json();
+    m.textContent = r.text;
+    if (r.total && confirm(r.text + '.\\n\\nMove all of this to the Recycle Bin? You can restore it from there.')) {
+      m.textContent = 'Moving to the Recycle Bin ...';
+      r = await (await fetch('/setup/clean?go', { method: 'POST' })).json();
+      m.textContent = r.text;
+    }
+  } catch (e) { m.textContent = 'Clean cache failed: ' + e.message; }
+  cleaning = 0;
+});
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -450,6 +469,11 @@ function page(v, errors) {
             'Audio awake',
             'Keeps the sound device awake so the volume gesture does not stall.'
         ) +
+        cell(
+            'Maintenance',
+            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
+            'Moves thumbs, posters, captions and other files of deleted media, old leftovers and dead page settings to the Recycle Bin. Shows what first.'
+        ) +
         '</div></div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
@@ -543,6 +567,15 @@ function indexAll(req, res) {
     return true;
 }
 
+// POST /setup/clean?scan only looks, ?go moves to the Recycle Bin. Both answer { total, text }.
+async function cleanCache(req, res) {
+    const ok = local(req) && req.method === 'POST';
+    let r = {};
+    if (ok) r = await require('./cleancache').clean(req.url.endsWith('?go'));
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(r));
+}
+
 function restartPage(back) {
     const to = JSON.stringify(back || '/');
     return (
@@ -561,6 +594,10 @@ function restartPage(back) {
 // -> true when /setup was answered here
 function route(req, res, nav) {
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
+    if (req.url === '/setup/clean?scan' || req.url === '/setup/clean?go') {
+        cleanCache(req, res);
+        return true;
+    }
     if (req.url !== '/setup' && !req.url.startsWith('/setup?')) return false;
     const send = (code, body, h) => {
         res.writeHead(

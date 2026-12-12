@@ -33,8 +33,9 @@ function exists(file) {
 
 // The paths go in the INCA_FILES environment variable (one per line), never inside the command text, so a name with
 // & ' $ ( ) or a quote cannot change the command.
+// A folder goes as one Recycle Bin item (clean cache sends whole folders).
 const DELETE_LIST =
-    "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($f in $env:INCA_FILES -split [char]10) { try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } catch {} }";
+    "Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; foreach ($f in $env:INCA_FILES -split [char]10) { try { if (Test-Path -LiteralPath $f -PathType Container) { $fs::DeleteDirectory($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } } catch {} }";
 
 // A missing file is a no-op.
 async function recycle(file) {
@@ -55,12 +56,17 @@ async function recycleMany(files) {
         }
         return;
     }
-    for (let i = 0; i < files.length; i += 40) {
+    // one PowerShell per ~20000 characters of paths (an environment variable holds at most 32767)
+    for (let i = 0; i < files.length; ) {
+        let n = 0,
+            len = 0;
+        while (i + n < files.length && (n === 0 || len + files[i + n].length < 20000)) len += files[i + n++].length + 1;
         try {
-            await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 30000, {
-                INCA_FILES: files.slice(i, i + 40).join('\n')
+            await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 120000, {
+                INCA_FILES: files.slice(i, i + n).join('\n')
             });
         } catch (e) {}
+        i += n;
     }
 }
 

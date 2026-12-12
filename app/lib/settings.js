@@ -158,6 +158,16 @@ function update(patch) {
     return write(d);
 }
 
+// Remove page prefs (folder ids) and page rebuild infos (page keys) that clean cache found dead. Never on a damaged file.
+// Returns true when saved.
+function prune(ids, names) {
+    const d = read();
+    if (d.damaged) return false;
+    for (const id of ids) delete d.folders[id];
+    for (const k of names) delete d.pages[k];
+    return write(d);
+}
+
 // JSON for a <script type='application/json'>: '<' escaped so no value can end the script early
 function jsonScript(o) {
     return JSON.stringify(o)
@@ -166,4 +176,4 @@ function jsonScript(o) {
         .replace(/\u2029/g, '\\u2029');
 }
 
-module.exports = { FILE, read, getGlobal, getFolder, getPage, pageNames, update, clean, jsonScript, GLOBAL, FOLDER, LIST_KEYS };
+module.exports = { FILE, read, getGlobal, getFolder, getPage, pageNames, update, prune, clean, jsonScript, GLOBAL, FOLDER, LIST_KEYS };

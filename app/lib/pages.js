@@ -2,16 +2,13 @@
 // folder / playlist / search it was) and its list data\temp\<folder>.txt. Now a page is built when the browser asks for
 // .../cache/html/<folder>.htm (same URL, same tab title) and nothing is written there.
 //   info   folder name -> how to rebuild it { path, playlist, searchPath, searchTerm, subfolders }: kept in data\settings.json
-//          ("pages", last 500), so F5 or back still works after Node restarts. Pages from before batch 78: read from the old
-//          htm header (left on disk, never written or deleted).
+//          ("pages", last 500), so F5 or back still works after Node restarts.
 //   state  folder name -> the last command's page state (scroll index, kept selection ...), in memory
 //   lists  page identity -> the page's list (the old .txt), in memory, last 50 pages. After a restart a page lists afresh.
 // Folder names compare without case (A-Z), as the old file names did on Windows.
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 const S = require('./settings');
-const { DATA, asWin, parseTabSettings } = require('./paths');
+const { asWin } = require('./paths');
 const { lowerAscii, truthy } = require('./text');
 
 const STATE_MAX = 200,
@@ -37,7 +34,7 @@ function trim(m, max) {
     while (m.size > max) m.delete(m.keys().next().value);
 }
 
-// rebuild info of a page, or null (unknown page). Old pages also give their header prefs (sort, listView ...).
+// rebuild info of a page, or null (unknown page)
 function info(folder) {
     if (!folder) return null;
     const s = state.get(key(folder));
@@ -46,13 +43,7 @@ function info(folder) {
         for (const k of INFO_KEYS) o[k] = s[k] || '';
         return o;
     }
-    const p = S.getPage(folder);
-    if (p) return p;
-    let old = null;
-    try {
-        old = parseTabSettings(folder); // htm from before batch 78
-    } catch (e) {}
-    return old && (truthy(old.path) || truthy(old.playlist) || truthy(old.searchTerm)) ? old : null;
+    return S.getPage(folder);
 }
 
 // every page name Node knows (for the "new (B)" name clash check)
@@ -60,10 +51,6 @@ function names() {
     const out = new Map();
     for (const s of state.values()) out.set(key(s.folder), s.folder);
     for (const n of S.pageNames()) if (!out.has(key(n))) out.set(key(n), n);
-    try {
-        for (const f of fs.readdirSync(path.join(DATA, 'html')))
-            if (/\.htm$/i.test(f) && !out.has(key(f.slice(0, -4)))) out.set(key(f.slice(0, -4)), f.slice(0, -4));
-    } catch (e) {}
     return [...out.values()];
 }
 
