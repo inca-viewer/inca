@@ -611,9 +611,11 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myWidth' && lastClick == 1 && !longClick && !playing) {
-    // far-left width icon: full window width <-> default (WIDTH_DEF), stored like the width wheel
-    const full = innerWidth - 20
-    storePageWidth(widthTarget >= full - 1 ? Math.min(WIDTH_DEF, full) : full)
+    // far-left width icon: narrow (WIDTH_DEF) <-> wide (full window); below the midpoint go wide, else narrow
+    const full = innerWidth - 20,
+      narrow = Math.min(WIDTH_DEF, full),
+      cur = widthTarget || parseFloat(myView.style.width) || WIDTH_DEF
+    storePageWidth(cur < (narrow + full) / 2 ? full : narrow)
     return
   }
   if (id == 'myThumbs' && lastClick == 1) {
@@ -1574,8 +1576,11 @@ let widthTarget = 0 // page-width wheel: one number, stepped and stored; never r
 
 function storePageWidth(x) {
   widthTarget = x
-  if (settings) settings.pageWidth = String(x)
-  localStorage.setItem('pageWidth', String(x))
+  if (settings && folder) {
+    settings.pageWidth = String(x)
+    settings.widthOwn = 1 // this page now has its own width
+    localStorage.setItem(folder, JSON.stringify(settings))
+  }
   myView.style.width = x.toFixed(2) + 'px'
 }
 
@@ -2437,7 +2442,8 @@ function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
   listSize = ls
   defMute = +localStorage.getItem('incaMute') || 0 // remembered here (was settings.ini)
   settings = JSON.parse(localStorage.getItem(folder) || '{}')
-  settings.pageWidth = localStorage.getItem('pageWidth') || String(WIDTH_DEF)
+  // width per page; a page without its own width yet uses the old global width
+  if (!settings.widthOwn) settings.pageWidth = localStorage.getItem('pageWidth') || String(WIDTH_DEF)
   settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? String(WIDTH_DEF) : settings.pageWidth
   settings.view =
     isNaN(settings.view) || settings.view === '' || settings.view == null
