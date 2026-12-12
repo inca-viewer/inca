@@ -57,6 +57,8 @@ let folder = '' // browser tab name = media folder
 let defRate = 1 // default speed
 let defMute = 0 // default mute
 let defPause = 0 // default pause state
+const MODELS = { myChatterbox: 'chatterbox', myKitten: 'kitten', myQwen: 'qwen', myZonos: 'zonos', myElevenLabs: 'elevenlabs' }
+let defModel = 'chatterbox' // default voice model (long click in the editor menu), shown red
 let pitch = 0 // default pitch
 let lastIndex = 0 // for lazy loading more
 let end = 0
@@ -398,6 +400,7 @@ function mouseUp(e) {
 
 function keyDown(e) {
   // keyboard events
+  if (e.key == 'Escape' && !e.ctrlKey) toast('Ctrl Escape to Quit', 2000) // the hint; Esc itself still does what it did
   if (captions && editingBlock && !/^F2[234]$/.test(e.key)) userPlay = syncPlay = 0
   if (e.key == 'Enter' && captions) {
     e.preventDefault()
@@ -490,6 +493,12 @@ async function clickEvent(e) {
       document.execCommand('insertText', false, emotion)
       myNav.style.display = null
     }
+    return
+  }
+  if (longClick && lastClick == 1 && Object.hasOwn(MODELS, id)) {
+    defModel = MODELS[id]
+    savePrefs({ global: { voiceModel: defModel } })
+    markModels()
     return
   }
   if (!playing && !listView && longClick && !gesture && overMedia && !overTitle) popThumb() // pop thumb out of flow
@@ -629,7 +638,7 @@ async function clickEvent(e) {
     cycleView()
     return
   }
-  if (['myChatterbox', 'myQwen', 'myKitten', 'myZonos', 'myElevenLabs'].includes(id)) {
+  if (Object.hasOwn(MODELS, id)) {
     Chatterbox(id)
     return
   }
@@ -1403,6 +1412,7 @@ function timerEvent() {
   myPitch.style.color = pitch ? 'red' : null
   myPause.style.color = defPause ? 'red' : null
   myMute.style.color = defMute ? 'red' : null
+  markModels()
   mySpeed2.innerHTML = defRate != 1 ? defRate : ''
   myPause2.innerHTML = defPause ? '⏸' : ''
   myMute2.innerHTML = defMute ? '🔇︎' : ''
@@ -1654,7 +1664,15 @@ function loadPrefs() {
     if (prefsId) savePrefs({ folder: s })
   }
   defMute = g.mute == 1 ? 1 : 0
+  defModel = Object.values(MODELS).includes(g.voiceModel) ? g.voiceModel : 'chatterbox'
   settings = { view: f.view, defRate: f.defRate, pitch: f.pitch, pageWidth: f.pageWidth ?? g.pageWidth }
+}
+
+function markModels() {
+  for (const id in MODELS) {
+    const a = document.getElementById(id)
+    if (a) a.style.color = MODELS[id] == defModel ? 'red' : ''
+  }
 }
 
 function savePrefs(patch) {
@@ -2926,12 +2944,10 @@ function Flip() {
 
 function mouseBack() {
   overTitle = 0
-  const held = longClick
   releaseMouse() // back always ends any press the page still thinks is down
   if (closeOsk()) return
   else if (playing) closePlayer()
   else if (thumb.style.pop > 1) closePic()
-  else if (held) window.close()
   else if (myContent.scrollTop > 50)
     myContent.scrollTo(0, 0) // else scroll to page top
   else {
@@ -4301,7 +4317,7 @@ function Chatterbox(id) {
   myPlayer.currentTime = block.dataset.start
   let last = block?._voice?.src || projectMedia.defaultSrc
   let text = block.innerText.replace(/<[^>]*>|[\u200B\u00A0]/g, ' ').trim()
-  let provider = { myQwen: 'qwen', myKitten: 'kitten', myZonos: 'zonos', myElevenLabs: 'elevenlabs' }[id] || 'chatterbox'
+  let provider = MODELS[id] || defModel
   editing = 1
   delay = 100
   block.style.outline = '1.4px dotted orange'

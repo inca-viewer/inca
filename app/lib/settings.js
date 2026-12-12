@@ -32,7 +32,15 @@ const bit = v => (v === undefined || v === null || v === '' ? undefined : Number
 
 // The values a page may use, each with its check. Anything else in the file is kept but never handed to a page.
 const str = max => v => (typeof v === 'string' && v.length <= max ? v : undefined);
-const GLOBAL = { mute: bit, pageWidth: num(40, 20000), migrated: bit, lastPage: str(500), lastSearch: str(500) };
+const MODELS = ['chatterbox', 'kitten', 'qwen', 'zonos', 'elevenlabs']; // voice models (java.js MODELS)
+const GLOBAL = {
+    mute: bit,
+    pageWidth: num(40, 20000),
+    migrated: bit,
+    lastPage: str(500),
+    lastSearch: str(500),
+    voiceModel: v => (MODELS.includes(v) ? v : undefined)
+};
 // pages (batch 78): how to rebuild each tab page, by lower-case folder name (was the first line of data\html\<folder>.htm)
 const PAGE = {
     name: str(500),
