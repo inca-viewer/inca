@@ -186,6 +186,11 @@ document.addEventListener('drop', e => {
 })
 myPlayer.addEventListener('ended', playerEnded)
 myPlayer.addEventListener('timeupdate', playerProgress)
+myPlayer.addEventListener('timeupdate', () => {
+  // hidden tab: the 94 ms timer is slowed to about once a second or less, so cues are checked here too
+  if (document.hidden && playing && cues.innerHTML && !thumbSheet && type != 'image' && dur && !myNav.style.display)
+    myCues(myPlayer.currentTime)
+})
 myPlayer.addEventListener('play', () => {
   if (editingBlock) editingBlock._atEnd = 0
 })
@@ -689,9 +694,9 @@ async function clickEvent(e) {
       return
     }
     if (!playing && !myNav.style.display) {
-      cycleView(longClick ? -1 : 1)
+      viewClick()
       return
-    } // thumb -> list -> sheet -> thumb; long middle click goes backwards
+    } // list <-> thumbs only (sheets stay on the zoom icon)
     if (longClick) {
       index--
     } else index++ // next media
@@ -2025,7 +2030,7 @@ function toast(message, ms) {
     toastHide(el)
     return
   }
-  const fresh = el.style.opacity !== '1' || toast._fading // a popup that wasn't showing starts 2x big and shrinks to normal
+  const fresh = (el.style.opacity !== '1' || toast._fading) && message === 'saved' // only a 'saved' popup that wasn't showing starts 2x big and shrinks to normal
   toast._fading = 0
   popPlace(box)
   el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a 1 s fade-out comes back in cleanly

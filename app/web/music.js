@@ -157,6 +157,10 @@ const music = (() => {
     applyRate()
     animate()
   })
+  audio.addEventListener('timeupdate', () => {
+    // hidden tab: requestAnimationFrame stops, so the row's cues are checked here
+    if (document.hidden && row && !audio.paused) rowCues()
+  })
   audio.addEventListener('pause', () => {
     row?.classList.add('paused')
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
