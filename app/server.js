@@ -86,26 +86,19 @@ function isQuiet(url) {
     const s = String(url || '').split('?')[0];
     return s === '/ahk/poll' || s === '/popup' || s.startsWith('/ahk/') || s === '/job-status' || STATIC.test(s);
 }
-// Saved tab pages (data\html\*.htm) carry setup's MenuBottom (body class "top") and WheelDir (incaPage prefs, or globals 2nd arg on old pages).
-// Apply the current settings.ini values when the page is served, so a reload after setup Save shows the new look.
-const TAB_PAGES = path.join(LAYOUT.DATA, 'html') + path.sep;
-function lookFromSettings(body, filePath) {
-    if (!filePath.startsWith(TAB_PAGES) || !body.includes("<body id='myBody'")) return body;
-    const { setting } = require('./lib/render');
-    const config = require('./lib/render').loadSettings().config;
-    const top = require('./lib/text').truthy(Number(setting(config, 'MenuBottom')) * 1) ? '' : ' top';
-    const wheel = require('./lib/text').truthy(Number(setting(config, 'WheelDir')) * 1) ? 1 : -1;
-    return body
-        .replace(/(<body id='myBody' class='myBody[^']*?) top(?=[ '])/, '$1')
-        .replace(/(<body id='myBody' class='myBody[^']*)'/, '$1' + top + "'")
-        .replace(/(onload="myBody\.style\.opacity=1; globals\('[^']*', )-?1,/, '$1' + wheel + ',') // pages from before batch 75
-        .replace(/("wheelDir":)-?1(?=[,}])/, '$1' + wheel);
+// Tab pages keep their old URL, <inca>/cache/html/<folder>.htm (inca.exe's highlight search opens it too), but since batch 78
+// there is no file: Node builds the page on each request with the current settings.ini (MenuBottom, WheelDir), so setup
+// changes show on the next reload without rewriting anything.
+const TAB_PAGES = (path.join(LAYOUT.DATA, 'html') + path.sep).toLowerCase();
+function isTabPage(filePath) {
+    const f = String(filePath || '').toLowerCase();
+    return f.startsWith(TAB_PAGES) && f.endsWith('.htm') && !/[\\/]/.test(f.slice(TAB_PAGES.length));
 }
-// Page prefs from data\settings.json (lib/settings.js) go into each saved tab page as it is served, so an F5 or a
+// Page prefs from data\settings.json (lib/settings.js) go into each tab page as it is served, so an F5 or a
 // return to the page always shows the latest zoom, width, speed, pitch and mute. Any problem: the page is served without them
 // (java.js then uses the browser's old values), never an error page.
-function withPrefs(body, filePath) {
-    if (!filePath.startsWith(TAB_PAGES) || !body.includes("<body id='myBody'")) return body;
+function withPrefs(body) {
+    if (!body.includes("<body id='myBody'")) return body;
     try {
         const S = require('./lib/settings');
         const line = body.replace(/^\uFEFF/, '').split(/\r?\n/)[0];
@@ -731,6 +724,37 @@ const server = http.createServer(async (req, res) => {
             filePath = LAYOUT.physical(filePath); // old names: <inca>\cache\... -> data, java.js -> app\web, cache\apps -> app\tools
         }
 
+        if (isTabPage(filePath)) {
+            // .../cache/html/<folder>.htm: Node builds the page now (batch 78: no file is written or read)
+            const dest = String((req.headers && req.headers['sec-fetch-dest']) || '');
+            if (dest && dest !== 'document') {
+                res.writeHead(204, { 'Cache-Control': 'no-store' }); // an empty poster/src resolving to the page URL
+                res.end();
+                return;
+            }
+            let body = null;
+            const t0 = Date.now();
+            try {
+                body = await nav.serve(path.basename(filePath).slice(0, -4));
+            } catch (e) {
+                logError('page ' + req.url, e);
+            }
+            if (body == null) {
+                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+                res.end('Inca does not know this page any more - open the folder again');
+                return;
+            }
+            const buf = Buffer.from(withPrefs(rewriteLocalOrigin(body, req)), 'utf8');
+            res.writeHead(200, {
+                'Content-Type': 'text/html',
+                'Cache-Control': 'no-cache, no-store',
+                'Content-Length': buf.length
+            });
+            res.end(buf);
+            trace('page', 'built', Date.now() - t0, path.basename(filePath));
+            return;
+        }
+
         let stats = await fsPromises.stat(filePath);
         if (stats.isDirectory()) {
             res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -837,7 +861,7 @@ const server = http.createServer(async (req, res) => {
         const rewrite = ext === '.htm' || ext === '.html' || ext === '.js'; // Localhost -> this request's Host
         if (rewrite) {
             let body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
-            if (ext === '.htm') body = withPrefs(lookFromSettings(body, filePath), filePath);
+
             const buf = Buffer.from(body, 'utf8');
             headers['Content-Length'] = buf.length;
             res.writeHead(200, headers);

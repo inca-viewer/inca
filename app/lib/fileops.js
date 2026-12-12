@@ -278,26 +278,14 @@ function allFav() {
 // ---------- page refresh after a change (Messages() tail: CreateList(1|0), RenderPage) ----------
 async function refresh(folder, reload, index, message, override, keepIfSame) {
     let r = '';
-    const htmFile = path.join(DATA, 'html', folder + '.htm');
-    let before = null;
-    if (keepIfSame) {
-        try {
-            before = fs.readFileSync(htmFile, 'utf8');
-        } catch (e) {}
-    }
+    const pages = require('./pages');
+    const before = keepIfSame ? pages.hashOf(folder) : null; // fingerprint of the page as last built (without its scroll index)
     if (truthy(reload)) r = await nav().rerender({ folder }, 'render|' + reload + '|' + (index ?? ''), override);
     r = String(r ?? '');
     if (r === 'reload|' && before !== null) {
         // Node wrote the page again: identical to what the browser has -> no reload, just clear the selection
-        let after = null;
-        try {
-            after = fs.readFileSync(htmFile, 'utf8');
-        } catch (e) {}
-        const same = s =>
-            String(s)
-                .replace(/globals\([^)]*\)/, '')
-                .replace(/"index":[^,}]*/, ''); // the page data (or old globals() call) carries the scroll index, which only follows the selection
-        if (after !== null && same(after) === same(before)) return 'clear|' + (message || '');
+        const after = pages.hashOf(folder);
+        if (after !== null && after === before) return 'clear|' + (message || '');
     }
     if (r === 'reload|') return 'reload|' + (message || '');
     if (r.startsWith('toast|') || r.startsWith('address|')) return r;

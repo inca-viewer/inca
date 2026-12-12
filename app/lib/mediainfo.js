@@ -14,19 +14,14 @@ function mediaType(ext) {
     if (ext === 'm3u') return 'm3u';
 }
 
-// Entry `id` (1-based) of the folder's list file data\temp\<folder>.txt, whose lines are "sortKey/src/type/start/fold".
+// Entry `id` (1-based) of the page's list (pages.js; was data\temp\<folder>.txt), whose lines are "sortKey/src/type/start/fold".
 // Returns null for a bad id, a missing line or an empty src, and undefined when there is no usable folder
 // or list file (the caller then leaves the command to the helper).
 function getMedia(folder, id) {
     if (!/^\d+$/.test(String(id)) || Number(id) === 0) return null;
     if (!folder || /[\\/]|^\.\.?$/.test(folder)) return undefined; // folder is a name, never a path
-    let text;
-    try {
-        text = fs.readFileSync(P.list(folder), 'utf8');
-    } catch (e) {
-        if (e.code === 'ENOENT') return undefined;
-        throw e;
-    }
+    const text = require('./pages').listOf(folder); // held by Node since batch 78 (was data\temp\<folder>.txt)
+    if (text == null) return undefined;
     const line = text.replace(/^\uFEFF/, '').split('\n')[Number(id) - 1];
     if (line === undefined) return null;
     const parts = line.replace(/\r$/, '').split('/');

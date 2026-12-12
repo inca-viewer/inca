@@ -7,6 +7,8 @@
 // clamped when it is read; anything missing or bad falls back to the page default, and the damage is logged once
 // (data\logs\node-settings.log). A damaged file is copied to settings.bad.json before the next save replaces it.
 // Saves are atomic: the whole file goes to settings.json.tmp, then is renamed over settings.json.
+// Batch 78 adds "pages": { "<lower-case folder name>": { name, path, playlist, searchPath, searchTerm, subfolders, at } }
+// (how to rebuild each tab page) and global lastPage (start page) and lastSearch.
 const fs = require('fs');
 const path = require('path');
 const { DATA, LOGS } = require('./paths');
@@ -29,7 +31,20 @@ const num = (min, max) => v => {
 const bit = v => (v === undefined || v === null || v === '' ? undefined : Number(v) === 1 ? 1 : 0);
 
 // The values a page may use, each with its check. Anything else in the file is kept but never handed to a page.
-const GLOBAL = { mute: bit, pageWidth: num(40, 20000), migrated: bit };
+const str = max => v => (typeof v === 'string' && v.length <= max ? v : undefined);
+const GLOBAL = { mute: bit, pageWidth: num(40, 20000), migrated: bit, lastPage: str(500), lastSearch: str(500) };
+// pages (batch 78): how to rebuild each tab page, by lower-case folder name (was the first line of data\html\<folder>.htm)
+const PAGE = {
+    name: str(500),
+    path: str(5000),
+    playlist: str(5000),
+    searchPath: str(100000),
+    searchTerm: str(500),
+    subfolders: str(100000),
+    at: num(0, 1e15)
+};
+const PAGES_MAX = 500;
+const lower = s => String(s || '').replace(/[A-Z]/g, c => c.toLowerCase());
 const SORTS = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist'.split('|');
 const FOLDER = {
     view: num(8, 300),
@@ -64,16 +79,21 @@ function read() {
         text = fs.readFileSync(FILE, 'utf8');
     } catch (e) {
         if (e.code !== 'ENOENT' && warned !== e.message) log('cannot read settings.json, using defaults: ' + (warned = e.message));
-        return { global: {}, folders: {}, damaged: e.code !== 'ENOENT' };
+        return { global: {}, folders: {}, pages: {}, damaged: e.code !== 'ENOENT' };
     }
     try {
         const d = JSON.parse(text.replace(/^\uFEFF/, ''));
         if (!isObj(d)) throw new Error('not a settings object');
         warned = '';
-        return { global: isObj(d.global) ? d.global : {}, folders: isObj(d.folders) ? d.folders : {}, damaged: false };
+        return {
+            global: isObj(d.global) ? d.global : {},
+            folders: isObj(d.folders) ? d.folders : {},
+            pages: isObj(d.pages) ? d.pages : {},
+            damaged: false
+        };
     } catch (e) {
         if (warned !== e.message) log('settings.json is damaged, using defaults: ' + (warned = e.message));
-        return { global: {}, folders: {}, damaged: true };
+        return { global: {}, folders: {}, pages: {}, damaged: true };
     }
 }
 
@@ -87,11 +107,22 @@ function getFolder(id) {
     return isObj(f) ? clean(f, FOLDER) : null;
 }
 
+// a page's rebuild info { path, playlist, searchPath, searchTerm, subfolders } or null; the page names
+function getPage(folder) {
+    const p = clean(read().pages[lower(folder)], PAGE);
+    return p.path || p.playlist || p.searchTerm ? p : null;
+}
+function pageNames() {
+    return Object.values(read().pages)
+        .map(p => clean(p, PAGE).name)
+        .filter(Boolean);
+}
+
 function write(d) {
     const tmp = FILE + '.tmp';
     try {
         fs.mkdirSync(DATA, { recursive: true });
-        fs.writeFileSync(tmp, JSON.stringify({ global: d.global, folders: d.folders }, null, 1), 'utf8');
+        fs.writeFileSync(tmp, JSON.stringify({ global: d.global, folders: d.folders, pages: d.pages }, null, 1), 'utf8');
         fs.renameSync(tmp, FILE);
         return true;
     } catch (e) {
@@ -116,6 +147,14 @@ function update(patch) {
     const id = typeof patch.id === 'string' ? patch.id : '';
     if (Object.keys(g).length) d.global = Object.assign({}, d.global, g);
     if (id && isObj(patch.folder)) d.folders[id] = Object.assign({}, isObj(d.folders[id]) ? d.folders[id] : {}, f);
+    const p = clean(patch.page, PAGE);
+    if (p.name) {
+        p.at = Date.now();
+        delete d.pages[lower(p.name)];
+        d.pages[lower(p.name)] = p; // last used last
+        const keys = Object.keys(d.pages);
+        for (const k of keys.slice(0, Math.max(0, keys.length - PAGES_MAX))) delete d.pages[k];
+    }
     return write(d);
 }
 
@@ -127,4 +166,4 @@ function jsonScript(o) {
         .replace(/\u2029/g, '\\u2029');
 }
 
-module.exports = { FILE, read, getGlobal, getFolder, update, clean, jsonScript, GLOBAL, FOLDER, LIST_KEYS };
+module.exports = { FILE, read, getGlobal, getFolder, getPage, pageNames, update, clean, jsonScript, GLOBAL, FOLDER, LIST_KEYS };

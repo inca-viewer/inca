@@ -54,8 +54,13 @@ function check() {
     incaAlive = platform.incaRunning() || (Date.now() - lastAhk < 30000 && lastAhk > 0);
 }
 
-// the tab written last (start page = the active Inca tab, else Downloads)
+// the tab used last (start page = the active Inca tab, else Downloads): settings.json lastPage, else (before batch 78) the newest htm
 function lastTab() {
+    try {
+        const last = require('./settings').getGlobal().lastPage;
+        const t = last && require('./pages').info(last);
+        if (t) return t;
+    } catch (e) {}
     const dir = path.join(DATA, 'html');
     let best = null;
     try {
@@ -77,7 +82,7 @@ function lastTab() {
 }
 
 // main: startPage logic (Downloads, else the last tab's search / playlist / path), rendered by nav, opened by the OS
-// URL path of cache/html/<folder>.htm so a redirect stays on the host the browser used (127.0.0.1 vs localhost)
+// URL path of cache/html/<folder>.htm (built by Node on request, no file) so a redirect stays on the host the browser used (127.0.0.1 vs localhost)
 function startPath(folder) {
     let p = (asWin(INCA) + '\\cache\\html\\' + folder + '.htm').split('\\').join('/');
     if (!p.startsWith('/')) p = '/' + p;

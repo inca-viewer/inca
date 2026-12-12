@@ -498,7 +498,7 @@ const handlers = {
         const el_id = String(msg.value || '').split('|')[1] || '';
         if (!msg.folder) return toast('page out of date - open the folder again');
         if (el_id === 'myIndex' && !String(msg.selected || '').replace(/,/g, '')) {
-            const tab = require('./paths').parseTabSettings(msg.folder);
+            const tab = require('./pages').info(msg.folder);
             if (tab == null) return toast('page out of date - open the folder again');
             if (!(tab.playlist || tab.searchTerm) && !tab.path)
                 return toast('page out of date - open the folder again');

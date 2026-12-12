@@ -27,6 +27,8 @@ const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\
 const R = require('./render');
 const media = require('./media');
 const S = require('./settings');
+const pages = require('./pages'); // the tab pages and their lists, held by Node (batch 78: no more html\<folder>.htm / temp\<folder>.txt)
+const { pageIdentity } = pages;
 
 const SORT_LIST = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist';
 const SORTS = SORT_LIST.split('|');
@@ -47,17 +49,6 @@ const isDownloads = p => {
             .toLowerCase();
     return !!PROFILE && n(p) === n(PROFILE + '/Downloads');
 };
-const htmFile = f => path.join(DATA, 'html', f + '.htm');
-const listFile = f => path.join(DATA, 'temp', f + '.txt');
-function readTextOrNull(p) {
-    try {
-        return fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
-    } catch (e) {
-        if (e.code === 'ENOENT') return null;
-        throw e;
-    }
-}
-const firstLine = t => (t == null ? '' : String(t).split(/\r?\n/)[0] || '');
 const exists = p => !!p && fs.existsSync(toLocal(p));
 const isDir = p => {
     try {
@@ -76,23 +67,9 @@ const BAD_NAME = /[\\/:*?"<>|]/;
 // tab title). Two playlists or folders with the same bare name (fav\new.m3u and music\new.m3u) would
 // share one header — listView, sort, the playlist path. Keep the bare name when it is free or already
 // this page; on a clash, disambiguate (e.g. "new (music)"). AHK had the same bare-name key.
-function normIdPath(p) {
-    return lowerAscii(asWin(String(p || '')).replace(/[\\/]+/g, '\\')).replace(/\\+$/, '');
-}
-function pageIdentity(st) {
-    // a search from a playlist tab keeps the playlist (it searches in it): its own identity, not the playlist's
-    if (truthy(st.searchTerm))
-        return 'q:' + lowerAscii(String(st.searchTerm).trim()) + (truthy(st.playlist) ? '|pl:' + normIdPath(st.playlist) : '');
-    if (truthy(st.playlist)) return 'pl:' + normIdPath(st.playlist);
-    return 'dir:' + normIdPath(st.path);
-}
 function cacheIdentity(folder) {
-    const html = readTextOrNull(htmFile(folder));
-    if (html == null) return null;
-    const line = firstLine(html);
-    if (!line.includes('<!--')) return '';
-    const tab = parseTabComment(line);
-    return pageIdentity(tab);
+    const i = pages.info(folder);
+    return i ? pageIdentity(i) : null;
 }
 function parentLabel(st) {
     if (truthy(st.searchTerm)) return 'search';
@@ -116,14 +93,8 @@ function uniqueFolder(st) {
     const want = pageIdentity(st);
     const own = cacheIdentity(bare);
     if (own === null || own === want) return bare;
-    let names = [];
-    try {
-        names = fs.readdirSync(path.join(DATA, 'html'));
-    } catch (e) {}
     const prefix = lowerAscii(bare) + ' (';
-    for (const n of names) {
-        if (!/\.htm$/i.test(n)) continue;
-        const f = n.slice(0, -4);
+    for (const f of pages.names()) {
         if (lowerAscii(f) === lowerAscii(bare)) continue;
         if (lowerAscii(f).indexOf(prefix) !== 0) continue;
         if (cacheIdentity(f) === want) return f;
@@ -220,53 +191,28 @@ const lastSearchOf = html => {
     return m ? m[1] : '';
 };
 
-// Values that live across tabs (lastSearch, keepSelected): take them from the page written last,
-// unless that was our own write (then our copy is current).
+// lastSearch lives across tabs: kept in settings.json (global lastSearch), read once after a start
 const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0, warned: new Set() };
 function syncGlobals() {
-    if (mem.file) return; // already recovered; doSearch/View keep our copy current
-    let newest = null;
-    try {
-        const dir = path.join(DATA, 'html');
-        for (const name of fs.readdirSync(dir)) {
-            if (!/\.htm$/i.test(name)) continue;
-            let t;
-            try {
-                t = fs.statSync(path.join(dir, name)).mtimeMs;
-            } catch (e) {
-                continue;
-            }
-            if (!newest || t > newest.t) newest = { f: path.join(dir, name), t };
-        }
-    } catch (e) {
-        return;
-    }
-    if (!newest) return;
-    const html = readTextOrNull(newest.f);
-    mem.file = newest.f;
-    mem.mtime = newest.t;
-    const g = globalsOf(html);
-    mem.lastSearch = lastSearchOf(html);
+    if (mem.file) return; // already recovered; doSearch keeps our copy current
+    mem.file = 'settings.json';
+    mem.lastSearch = S.getGlobal().lastSearch || '';
 }
 
 // List prefs (sort, toggles, listView, defPause, filt) saved for this page in data\settings.json, or null.
-// null too when the page's htm header was written after them (by batch 76 or older after a roll back): the header is newer then.
 function savedListPrefs(st) {
     if (!truthy(st.path) && !truthy(st.playlist) && !truthy(st.searchTerm)) return null; // no identity yet
     const f = S.getFolder(pageIdentity(st));
-    if (!f || !S.LIST_KEYS.some(k => k in f)) return null;
-    try {
-        if (fs.statSync(htmFile(st.folder)).mtimeMs > (f.at || 0) + 2000) return null;
-    } catch (e) {} // no htm: settings.json is all there is
-    return f;
+    return f && S.LIST_KEYS.some(k => k in f) ? f : null;
 }
-function saveListPrefs(st) {
+function listPrefs(st) {
     const folder = { at: Date.now() };
     for (const k of S.LIST_KEYS) folder[k] = st[k] === '' || st[k] == null ? (k === 'sort' || k === 'toggles' ? '' : 0) : st[k];
-    S.update({ id: pageIdentity(st), folder });
+    return folder;
 }
 
-// Tab settings: data\settings.json first, then the page header (old pages, and the identity / rebuild values), then the defaults
+// Tab settings: data\settings.json first, then the old htm header (pages from before batch 77), then the defaults.
+// The rebuild values (path, playlist, search) come from pages.js (settings.json pages, or the old htm header).
 function getTabSettings(st, all) {
     st.listView = 0;
     st.filt = 0;
@@ -275,10 +221,9 @@ function getTabSettings(st, all) {
     st.sort = 'Shuffle';
     if (st.command === 'SearchBox') st.sort = 'Length';
     if (truthy(st.playlist)) st.sort = 'Playlist';
-    const html = readTextOrNull(htmFile(st.folder));
-    const line = firstLine(html);
-    const header = !!line && line.includes('<!--');
-    const tab = header ? parseTabComment(line) : {};
+    const known = pages.info(st.folder);
+    const header = !!known;
+    const tab = known || {};
     if (header) {
         for (const k of S.LIST_KEYS) if (k in tab) st[k] = tab[k];
         if (all) {
@@ -291,7 +236,7 @@ function getTabSettings(st, all) {
     } else if (/music|books|audio|text|pdf/i.test(st.path)) st.listView = 1;
     const saved = savedListPrefs(st);
     if (saved) for (const k of S.LIST_KEYS) if (k in saved) st[k] = String(saved[k]); // strings, as the header gave them
-    return { html, header, hasFilt: 'filt' in tab || !!(saved && 'filt' in saved) };
+    return { header, hasFilt: 'filt' in tab || !!(saved && 'filt' in saved) };
 }
 
 // State of the tab the message came from (folder from the tab, subfolders cleared, settings from its header)
@@ -330,10 +275,7 @@ function loadTab(msg, settings) {
     st.command = ''; // GetBrowser runs before the message is read
     const t = getTabSettings(st, 1);
     st.command = saved;
-    if (!t.hasFilt) {
-        const g = globalsOf(t.html);
-        st.filt = g && g.filt !== undefined && g.filt !== '' ? g.filt : 0;
-    }
+    if (!t.hasFilt) st.filt = 0;
     st.known = t.header;
     if (!st.known) st.path = asWin(PROFILE) + '\\Downloads\\'; // as inca.exe start: path = %profile%\downloads\
     return st;
@@ -526,20 +468,27 @@ async function createList(st) {
     if (truthy(st.playlist)) checkPlaylist(st);
     if (!truthy(st.searchPath)) st.searchPath = st.path;
     R._clearWalkCache(); // real render: never use a cached walk
-    const before = st.keepOrder ? readTextOrNull(listFile(st.folder)) : null;
+    const id = pageIdentity(st);
+    const before = st.keepOrder ? pages.getList(id) : null;
     st.list = await R.createListAsync(st);
     if (before) st.list = keepOrder(st.list, before, isShuffle(st));
     st.changed = before == null || listLines(before).join('\n') !== listLines(st.list).join('\n');
-    R.writeUtf8Bom(listFile(st.folder), st.list);
+    pages.setList(id, st.list); // held in memory (was data\temp\<folder>.txt)
 }
 
-// Page render side effects (History, -history.m3u, Index) then the page itself
-async function renderPage(st, silent) {
+// Page render side effects (History, -history.m3u, Index) then the page itself.
+// serve: build it for the browser's GET and return { htm }; otherwise remember the page state and return { url }.
+async function renderPage(st, silent, serve) {
     if (!truthy(st.path)) return { skipped: true };
     if (!truthy(st.index)) st.index = 0;
     let list = st.list;
     if (list == null) {
-        list = readTextOrNull(listFile(st.folder)) || '';
+        list = pages.getList(pageIdentity(st));
+        if (list == null) {
+            // no list in memory (Node restarted, or one of the 50 least recent pages): list the folder afresh
+            await createList(st);
+            list = st.list;
+        }
         st.listSize = listLines(list).length;
     }
     const more = st.command === 'More';
@@ -597,13 +546,8 @@ async function renderPage(st, silent) {
         /^(<!--[^\n]*?) -->/,
         (m, a) => a + '|filt=' + (st.filt === '' || st.filt == null ? 0 : st.filt) + ' -->'
     );
-    const file = htmFile(st.folder);
-    R.writeUtf8Bom(file, htm); // the header keeps the list prefs too, so going back to batch 76 still finds them
-    saveListPrefs(st);
-    try {
-        mem.file = file;
-        mem.mtime = fs.statSync(file).mtimeMs;
-    } catch (e) {}
+    if (serve) return { htm };
+    pages.remember(st, htm, listPrefs(st), mem.lastSearch); // nothing written to data\html any more
     const url = (SERVER + asWin(INCA) + '\\cache\\html\\' + st.folder + '.htm').split('\\').join('/');
     return { url };
 }
@@ -689,6 +633,34 @@ async function run(msg, opts) {
     }
 }
 
+// GET .../cache/html/<folder>.htm: build the page now (from the last command's state, else from its saved rebuild info).
+// null = a page Node does not know.
+function serve(folder) {
+    return serial(async () => {
+        const settings = R.loadSettings();
+        syncGlobals();
+        const snap = pages.snapshot(folder);
+        let st;
+        if (snap) {
+            st = Object.assign(snap, {
+                fol: settings.fol,
+                fav: settings.fav,
+                music: settings.music,
+                search: settings.search,
+                mediaFolders: settings.mediaFolders,
+                config: settings.config,
+                list: undefined
+            });
+        } else {
+            st = loadTab({ folder, command: 'Serve' }, settings);
+            if (!st.known) return null;
+            st.command = '';
+        }
+        const r = await renderPage(st, Number(st.silent) || 0, true);
+        return r.htm || null;
+    });
+}
+
 // One entry for all nav commands. req headers come from inca() in java.js.
 // inca.exe no longer renders pages, so nothing here declines to it except the two things it still does:
 // a long click on a Path (open the folder/file in Explorer) and Path with selected media (move/copy files).
@@ -754,6 +726,7 @@ module.exports = {
     SORTS,
     SORT_LIST,
     getTabSettings,
+    serve,
     _uniqueFolder: uniqueFolder,
     _pageIdentity: pageIdentity,
     _parentLabel: parentLabel,

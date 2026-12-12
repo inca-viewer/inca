@@ -102,7 +102,7 @@ async function run(now) {
     const t0 = Date.now();
     const temp = await clearTemp();
     const history = await trimHistory();
-    const htm = await pruneHtm(now || Date.now());
+    const htm = 0; // batch 78: pages are built on request; old data\html\*.htm files are left alone (pruneHtm no longer run)
     return { temp, history, htm, ms: Date.now() - t0 };
 }
 

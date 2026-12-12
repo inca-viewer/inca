@@ -857,7 +857,7 @@ async function parakeetSrt(source, med) {
 }
 
 function readFileList(folder) {
-    const text = readText(P.list(folder));
+    const text = require('./pages').listOf(folder) || ''; // was data\temp\<folder>.txt
     const fileList = [];
     for (const line of text.split(/\r?\n/)) {
         if (line === '') {
@@ -914,7 +914,7 @@ async function ffmpegJob(msg, job) {
         const r = await join(msg.folder, select, job);
         if (r && r.toast) toast = r.toast;
     } else if (el_id === 'myIndex' && !select) {
-        const tab = parseTabSettings(msg.folder) || {};
+        const tab = require('./pages').info(msg.folder) || {};
         const playlist = tab.playlist;
         const searchTerm = tab.searchTerm;
         if (playlist || searchTerm) {
@@ -959,7 +959,7 @@ async function ffmpegJob(msg, job) {
                 source = auxSrc;
                 // tim is set to auxStart, but sta/end were already computed from address
             }
-            const playlist = (parseTabSettings(msg.folder) || {}).playlist;
+            const playlist = (require('./pages').info(msg.folder) || {}).playlist;
             if (playlist && includesCI(el_id, 'myIndex')) source = entry;
             const med = splitWinPath(source).nameNoExt;
             setProgress(job, ofMsg(i, ids.length, verbFor(el_id, sp.ext, cue) + ' - ' + med));
