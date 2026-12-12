@@ -79,8 +79,10 @@ function normIdPath(p) {
     return lowerAscii(asWin(String(p || '')).replace(/[\\/]+/g, '\\')).replace(/\\+$/, '');
 }
 function pageIdentity(st) {
+    // a search from a playlist tab keeps the playlist (it searches in it): its own identity, not the playlist's
+    if (truthy(st.searchTerm))
+        return 'q:' + lowerAscii(String(st.searchTerm).trim()) + (truthy(st.playlist) ? '|pl:' + normIdPath(st.playlist) : '');
     if (truthy(st.playlist)) return 'pl:' + normIdPath(st.playlist);
-    if (truthy(st.searchTerm)) return 'q:' + lowerAscii(String(st.searchTerm).trim());
     return 'dir:' + normIdPath(st.path);
 }
 function cacheIdentity(folder) {

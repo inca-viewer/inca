@@ -564,7 +564,7 @@ async function clickEvent(e) {
     }
   if (id == 'myMute' || id == 'myMute2' || id == 'edPause') {
     defMute ^= 1
-    localStorage.setItem('incaMute', defMute)
+    savePrefs({ global: { mute: defMute } })
     myVoice.muted = myPlayer.muted = defMute
     return
   }
@@ -1173,7 +1173,7 @@ function wheelEvent(e) {
       settings.view = String(view)
       const anchor = zoomAnchor()
       setThumbSize()
-      localStorage.setItem(folder, JSON.stringify(settings))
+      savePrefs({ folder: { view } })
       Param()
       thumb.load()
       thumb.parentElement.style.opacity = thumb.style.opacity = 1
@@ -1574,20 +1574,87 @@ function zoomKeep(a) {
 
 let widthTarget = 0 // page-width wheel: one number, stepped and stored; never read back from layout
 
-function storePageWidth(x) {
+function storePageWidth(x, load) {
   widthTarget = x
-  if (settings && folder) {
+  if (settings && !load) {
     settings.pageWidth = String(x)
-    settings.widthOwn = 1 // this page now has its own width
-    localStorage.setItem(folder, JSON.stringify(settings))
+    savePrefs({ folder: { pageWidth: x } }) // this page now has its own width
   }
   myView.style.width = x.toFixed(2) + 'px'
 }
 
 function applyPageWidth(x) {
-  // load path: clamp to the same fixed ends, no layout read-back
-  storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || WIDTH_DEF)))
+  // load path: clamp to the same fixed ends, no layout read-back, nothing saved
+  storePageWidth(Math.max(WIDTH_MIN, Math.min(innerWidth - 20, +x || WIDTH_DEF)), 1)
 }
+
+// Page prefs live in Node's data\settings.json (before batch 76: the browser's localStorage, which is left alone as a backup).
+// Node puts this page's prefs and the global ones into the page as it serves it (incaPrefs). The first time a page has no
+// entry there, the values the browser had for it are copied across once. Changes are sent to /settings, merged over 400 ms.
+let prefsId = '' // this page's key in settings.json (dir:/pl:/q:), '' = unknown (nothing saved)
+let prefsDue = null
+let prefsTimer = 0
+
+function loadPrefs() {
+  let p = null
+  try {
+    p = JSON.parse(document.getElementById('incaPrefs').textContent)
+  } catch (e) {
+    console.warn('incaPrefs missing or unreadable: using the browser values', e)
+  }
+  const old = () => {
+    try {
+      const o = JSON.parse(localStorage.getItem(folder) || '{}')
+      return o && typeof o == 'object' ? o : {}
+    } catch (e) {
+      return {}
+    }
+  }
+  const pick = o => {
+    // the browser's values for this folder (batch 74: pageWidth only counts when the page had its own width)
+    const s = {}
+    for (const k of ['view', 'defRate', 'pitch']) if (o[k] != null && o[k] !== '' && !isNaN(o[k])) s[k] = +o[k]
+    if (o.widthOwn && o.pageWidth && !isNaN(o.pageWidth)) s.pageWidth = +o.pageWidth
+    return s
+  }
+  const legacy = () => {
+    const g = { mute: +localStorage.getItem('incaMute') ? 1 : 0 }
+    const w = localStorage.getItem('pageWidth')
+    if (w && !isNaN(w)) g.pageWidth = +w
+    return g
+  }
+  prefsId = (p && p.id) || ''
+  let g = (p && p.global) || {},
+    f = p && p.folder
+  if (!p) g = legacy()
+  else if (!g.migrated) {
+    g = Object.assign(legacy(), g, { migrated: 1 })
+    savePrefs({ global: g })
+  }
+  if (!f) {
+    f = pick(old())
+    if (prefsId) savePrefs({ folder: f })
+  }
+  defMute = g.mute == 1 ? 1 : 0
+  settings = { view: f.view, defRate: f.defRate, pitch: f.pitch, pageWidth: f.pageWidth ?? g.pageWidth }
+}
+
+function savePrefs(patch) {
+  if (!prefsDue) prefsDue = {}
+  for (const k of ['global', 'folder']) if (patch[k]) prefsDue[k] = Object.assign(prefsDue[k] || {}, patch[k])
+  clearTimeout(prefsTimer)
+  prefsTimer = setTimeout(flushPrefs, 400)
+}
+
+function flushPrefs() {
+  clearTimeout(prefsTimer)
+  if (!prefsDue) return
+  if (!prefsId) delete prefsDue.folder
+  const body = JSON.stringify(Object.assign({ id: prefsId }, prefsDue))
+  prefsDue = null
+  fetch(server + 'settings', { method: 'POST', body, keepalive: true }).catch(() => {})
+}
+addEventListener('pagehide', flushPrefs)
 
 function setThumbSize() {
   myView.style.setProperty('--max-size', +settings.view * (sheets ? 3 : 1) + 'em')
@@ -2222,6 +2289,7 @@ function reloadIfHeld() {
 
 function inca(command, value, select, address, newTab) {
   // server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
+  flushPrefs() // a pref changed just before: saved before the page is rebuilt or left
   if (incaBusy) return
   incaBusy = true
   more = 1
@@ -2458,10 +2526,7 @@ function globals(...args) {
   selected = keep ? se : ''
   playlist = String(page.playlist ?? '')
   listSize = +page.listSize || 0
-  defMute = +localStorage.getItem('incaMute') || 0 // remembered here (was settings.ini)
-  settings = JSON.parse(localStorage.getItem(folder) || '{}')
-  // width per page; a page without its own width yet uses the old global width
-  if (!settings.widthOwn) settings.pageWidth = localStorage.getItem('pageWidth') || String(WIDTH_DEF)
+  loadPrefs() // defMute and settings (view, defRate, pitch, pageWidth) from data\settings.json
   settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? String(WIDTH_DEF) : settings.pageWidth
   settings.view =
     isNaN(settings.view) || settings.view === '' || settings.view == null
@@ -2625,7 +2690,7 @@ function updateCue(item, val) {
     rate = val
     if (!playing && !overMedia) defRate = val
     settings.defRate = String(defRate)
-    localStorage.setItem(folder, JSON.stringify(settings))
+    savePrefs({ folder: { defRate } })
   }
   if (type) {
     thumb.style[item] = val
@@ -2711,7 +2776,7 @@ function sel(i) {
 function setPitch(val) {
   pitch = val
   settings.pitch = String(val)
-  localStorage.setItem(folder, JSON.stringify(settings))
+  savePrefs({ folder: { pitch: +val } })
   setupContext(myPlayer)
   myPlayer.jungle.setPitchOffset(semiToneTranspose(val))
 }

@@ -1,0 +1,114 @@
+// Page prefs in one server file: data\settings.json (data is the old cache folder). Before batch 76 the browser kept them (localStorage).
+//   { "global": { "mute": 0, "pageWidth": 792, "migrated": 1 },
+//     "folders": { "<page identity>": { "view": 10, "defRate": 1, "pitch": 0, "pageWidth": 1200 } } }
+// The page identity is nav.js pageIdentity(): dir:<path> | pl:<playlist> | q:<search term>, so two folders with the same name never share.
+// Robust by design: a missing, unreadable or damaged file (or a damaged value) is never an error. Every value is checked and
+// clamped when it is read; anything missing or bad falls back to the page default, and the damage is logged once
+// (data\logs\node-settings.log). A damaged file is copied to settings.bad.json before the next save replaces it.
+// Saves are atomic: the whole file goes to settings.json.tmp, then is renamed over settings.json.
+const fs = require('fs');
+const path = require('path');
+const { DATA, LOGS } = require('./paths');
+
+const FILE = path.join(DATA, 'settings.json');
+let warned = '';
+
+function log(msg) {
+    try {
+        fs.appendFileSync(path.join(LOGS, 'node-settings.log'), new Date().toLocaleString('sv') + '\t' + msg + '\r\n');
+    } catch (e) {}
+}
+
+const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const num = (min, max) => v => {
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean') return undefined;
+    const n = Number(v);
+    return isFinite(n) ? Math.max(min, Math.min(max, n)) : undefined;
+};
+const bit = v => (v === undefined || v === null || v === '' ? undefined : Number(v) === 1 ? 1 : 0);
+
+// The values a page may use, each with its check. Anything else in the file is kept but never handed to a page.
+const GLOBAL = { mute: bit, pageWidth: num(40, 20000), migrated: bit };
+const FOLDER = { view: num(8, 300), defRate: num(0.2, 5), pitch: bit, pageWidth: num(40, 20000) };
+
+function clean(o, rules) {
+    const out = {};
+    if (!isObj(o)) return out;
+    for (const k of Object.keys(rules)) {
+        const v = rules[k](o[k]);
+        if (v !== undefined) out[k] = v;
+    }
+    return out;
+}
+
+// The whole file, never throws: { global, folders, damaged }
+function read() {
+    let text;
+    try {
+        text = fs.readFileSync(FILE, 'utf8');
+    } catch (e) {
+        if (e.code !== 'ENOENT' && warned !== e.message) log('cannot read settings.json, using defaults: ' + (warned = e.message));
+        return { global: {}, folders: {}, damaged: e.code !== 'ENOENT' };
+    }
+    try {
+        const d = JSON.parse(text.replace(/^\uFEFF/, ''));
+        if (!isObj(d)) throw new Error('not a settings object');
+        warned = '';
+        return { global: isObj(d.global) ? d.global : {}, folders: isObj(d.folders) ? d.folders : {}, damaged: false };
+    } catch (e) {
+        if (warned !== e.message) log('settings.json is damaged, using defaults: ' + (warned = e.message));
+        return { global: {}, folders: {}, damaged: true };
+    }
+}
+
+// Checked values: global prefs, and one page's prefs (null when the page has no entry yet: java.js then moves its browser values here)
+function getGlobal() {
+    return clean(read().global, GLOBAL);
+}
+function getFolder(id) {
+    if (!id) return null;
+    const f = read().folders[id];
+    return isObj(f) ? clean(f, FOLDER) : null;
+}
+
+function write(d) {
+    const tmp = FILE + '.tmp';
+    try {
+        fs.mkdirSync(DATA, { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify({ global: d.global, folders: d.folders }, null, 1), 'utf8');
+        fs.renameSync(tmp, FILE);
+        return true;
+    } catch (e) {
+        log('cannot save settings.json: ' + e.message);
+        try {
+            fs.unlinkSync(tmp);
+        } catch (e2) {}
+        return false;
+    }
+}
+
+// Merge { id, global: {...}, folder: {...} } (only known, valid values) and save. Returns true when saved.
+function update(patch) {
+    if (!isObj(patch)) return false;
+    const d = read();
+    if (d.damaged)
+        try {
+            fs.copyFileSync(FILE, path.join(DATA, 'settings.bad.json')); // keep the damaged file for a look
+        } catch (e) {}
+    const g = clean(patch.global, GLOBAL),
+        f = clean(patch.folder, FOLDER);
+    const id = typeof patch.id === 'string' ? patch.id : '';
+    if (Object.keys(g).length) d.global = Object.assign({}, d.global, g);
+    if (id && isObj(patch.folder)) d.folders[id] = Object.assign({}, isObj(d.folders[id]) ? d.folders[id] : {}, f);
+    return write(d);
+}
+
+// JSON for a <script type='application/json'>: '<' escaped so no value can end the script early
+function jsonScript(o) {
+    return JSON.stringify(o)
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+}
+
+module.exports = { FILE, read, getGlobal, getFolder, update, clean, jsonScript, GLOBAL, FOLDER };

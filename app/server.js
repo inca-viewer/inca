@@ -101,6 +101,24 @@ function lookFromSettings(body, filePath) {
         .replace(/(onload="myBody\.style\.opacity=1; globals\('[^']*', )-?1,/, '$1' + wheel + ',') // pages from before batch 75
         .replace(/("wheelDir":)-?1(?=[,}])/, '$1' + wheel);
 }
+// Page prefs from data\settings.json (lib/settings.js) go into each saved tab page as it is served, so an F5 or a
+// return to the page always shows the latest zoom, width, speed, pitch and mute. Any problem: the page is served without them
+// (java.js then uses the browser's old values), never an error page.
+function withPrefs(body, filePath) {
+    if (!filePath.startsWith(TAB_PAGES) || !body.includes("<body id='myBody'")) return body;
+    try {
+        const S = require('./lib/settings');
+        const line = body.replace(/^\uFEFF/, '').split(/\r?\n/)[0];
+        const id = line.includes('<!--') ? require('./lib/nav')._pageIdentity(LAYOUT.parseTabComment(line)) : '';
+        const data = { id, global: S.getGlobal(), folder: S.getFolder(id) };
+        const tag = "<script id='incaPrefs' type='application/json'>" + S.jsonScript(data) + '</script>\n';
+        const i = body.lastIndexOf('</body>');
+        return i < 0 ? body : body.slice(0, i) + tag + body.slice(i);
+    } catch (e) {
+        logError('settings inject', e);
+        return body;
+    }
+}
 function attachHttpTrace(req, res) {
     const t0 = Date.now();
     httpOpen++;
@@ -543,6 +561,26 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (req.method === 'POST' && req.url === '/settings') {
+            // a page pref changed: {"id":"dir:...","folder":{"view":12}} or {"global":{"mute":1}} (lib/settings.js checks every value)
+            let body = '';
+            req.setEncoding('utf8');
+            req.on('data', chunk => {
+                if (body.length < 100000) body += chunk;
+            });
+            req.on('end', () => {
+                let ok = false;
+                try {
+                    ok = require('./lib/settings').update(JSON.parse(body));
+                } catch (err) {
+                    logError('settings', err);
+                }
+                res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+                res.end(ok ? 'ok' : 'not saved');
+            });
+            return;
+        }
+
         if (req.method === 'POST' && req.url === '/generate-html') {
             let body = '';
             req.setEncoding('utf8');
@@ -799,7 +837,7 @@ const server = http.createServer(async (req, res) => {
         const rewrite = ext === '.htm' || ext === '.html' || ext === '.js'; // Localhost -> this request's Host
         if (rewrite) {
             let body = rewriteLocalOrigin(await fsPromises.readFile(filePath, 'utf8'), req);
-            if (ext === '.htm') body = lookFromSettings(body, filePath);
+            if (ext === '.htm') body = withPrefs(lookFromSettings(body, filePath), filePath);
             const buf = Buffer.from(body, 'utf8');
             headers['Content-Length'] = buf.length;
             res.writeHead(200, headers);
