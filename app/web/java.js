@@ -1381,7 +1381,11 @@ function timerEvent() {
   if (selected || type) {
     myDelete.innerHTML = `Delete ${qty}`
     myDelete.style.color = 'red'
-  } else myDelete.innerHTML = null
+    myDelete.style.visibility = null
+  } else {
+    myDelete.innerHTML = null
+    myDelete.style.visibility = 'hidden' // keep its cell, so Select stays on the right
+  }
   mySkinny.style.color = skinny == 1 ? null : 'red'
   myPitch.style.color = pitch ? 'red' : null
   myPause.style.color = defPause ? 'red' : null
@@ -3015,6 +3019,23 @@ function placeContext() {
   myNav.style.left = Math.max(4, Math.min(xPos - ox, innerWidth - w - 4)) + 'px'
   myNav.style.top = Math.max(4, Math.min(yPos - oy, innerHeight - h - 4)) + 'px'
 }
+
+// voice / Emotion lists open below their grid cell, or above it when there is no room below; kept inside the window sideways
+for (const cell of myNav.querySelectorAll('.subcell'))
+  cell.addEventListener('mouseenter', () => {
+    const sub = cell.querySelector('.submenu'),
+      cr = cell.getBoundingClientRect()
+    sub.classList.remove('up')
+    sub.style.left = null
+    sub.style.right = null
+    const h = sub.offsetHeight
+    if (cr.bottom + h > innerHeight - 4 && cr.top - h >= 4) sub.classList.add('up')
+    const sr = sub.getBoundingClientRect()
+    if (sr.right > innerWidth - 4) {
+      sub.style.left = 'auto'
+      sub.style.right = '0'
+    }
+  })
 
 function closeContext() {
   myNav.style.display = viewport.style.overflowY = null

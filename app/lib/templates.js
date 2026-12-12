@@ -46,8 +46,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
 
 <div id="myNav" class="context">
   <div class="menu main">
-    <a id="mySelect">Select</a>
-    <a id="myDelete">Delete</a>
+    <div class="nav-grid2"><a id="myDelete">Delete</a><a id="mySelect">Select</a></div>
     <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a></div>
     <div class="nav-grid"><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
     <div class="nav-grid"><a id="mySpeed"></a><a id="mySkinny"></a><a id="myPitch">Pitch</a><a id="myCue">Cue</a><a id="myCap">Caption</a><a id='myClone'>new clone</a><a id='myLoudnorm'>fix volume</a><a id="myFlip">Flip</a><a></a></div>
@@ -56,28 +55,34 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
     <div class="nav-grid"><a data-act="myCut">cut</a><a data-act="myCopy">copy</a><a data-act="myPaste">paste</a></div>
     <div class="nav-grid2"><a id='myBookmark'>Bookmark</a><a id='myRate'>Speed</a><a id='myVol'>Volume</a><a id='myDelay'>Delay</a></div>
     <div class="nav-grid2"><a id='myChatterbox'>Chatterbox</a><a id='myKitten'>Kitten</a></div>
-    <a id="myVoiceHeader" style="color:pink">voice:</a>
-    <div id="voiceSub" class="submenu"></div>
-    <a id='myEmotion'>Emotion</a>
-    <div id='emotionSub' class='submenu'>
-      <a data-tag='crying'>crying</a>
-      <a data-tag='fear'>fear</a>
-      <a data-tag='angry'>angry</a>
-      <a data-tag='surprised'>surprised</a>
-      <a data-tag='whispering'>whispering</a>
-      <a data-tag='sarcastic'>sarcastic</a>
-      <a data-tag='happy'>happy</a>
-      <a data-tag='dramatic'>dramatic</a>
-      <hr class='sub-div'>
-      <a data-tag='clear throat'>clear throat</a>
-      <a data-tag='sniff'>sniff</a>
-      <a data-tag='groan'>groan</a>
-      <a data-tag='shush'>shush</a>
-      <a data-tag='gasp'>gasp</a>
-      <a data-tag='cough'>cough</a>
-      <a data-tag='sigh'>sigh</a>
-      <a data-tag='chuckle'>chuckle</a>
-      <a data-tag='laugh'>laugh</a>
+    <div class="nav-grid2 sub-grid">
+      <div class="subcell">
+        <a id="myVoiceHeader" style="color:pink">voice:</a>
+        <div id="voiceSub" class="submenu"></div>
+      </div>
+      <div class="subcell">
+        <a id='myEmotion'>Emotion</a>
+        <div id='emotionSub' class='submenu'>
+          <a data-tag='crying'>crying</a>
+          <a data-tag='fear'>fear</a>
+          <a data-tag='angry'>angry</a>
+          <a data-tag='surprised'>surprised</a>
+          <a data-tag='whispering'>whispering</a>
+          <a data-tag='sarcastic'>sarcastic</a>
+          <a data-tag='happy'>happy</a>
+          <a data-tag='dramatic'>dramatic</a>
+          <hr class='sub-div'>
+          <a data-tag='clear throat'>clear throat</a>
+          <a data-tag='sniff'>sniff</a>
+          <a data-tag='groan'>groan</a>
+          <a data-tag='shush'>shush</a>
+          <a data-tag='gasp'>gasp</a>
+          <a data-tag='cough'>cough</a>
+          <a data-tag='sigh'>sigh</a>
+          <a data-tag='chuckle'>chuckle</a>
+          <a data-tag='laugh'>laugh</a>
+        </div>
+      </div>
     </div>
   </div>
 </div>

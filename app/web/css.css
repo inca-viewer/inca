@@ -1334,8 +1334,8 @@ body[data-toggles*=Reverse] a.sorted {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s;
-  font-size: 0.9em;
-  width: 116px;
+  font-size: 0.98em; /* a notch larger than 0.9em */
+  width: 126px;
   z-index: 5011;
   padding: 0.15em 0 0.5em 0;
   border: 1px solid color-mix(in srgb, var(--fg-70) 50%, transparent);
@@ -1397,6 +1397,12 @@ body[data-toggles*=Reverse] a.sorted {
 
 .context .nav-grid a:hover, .context .nav-grid2 a:hover {
   background: var(--fg-70);
+  color: color-mix(in srgb, var(--fg) 45%, white); /* full opacity / brighter text under the mouse */
+}
+
+.context .nav-grid a:hover[style*="red"], .context .nav-grid2 a:hover[style*="red"],
+.context .nav-grid a.has:hover, .context .nav-grid a.done:hover {
+  color: red;
 }
 
 .context .nav-grid a:active, .context .nav-grid2 a:active {
@@ -1444,6 +1450,47 @@ body[data-toggles*=Reverse] a.sorted {
   transition: 0s 0.24s;
 }
 
+/* voice / Emotion: a 2-cell grid; each list drops down below its own cell */
+.sub-grid {
+  overflow: visible;
+}
+
+.subcell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.subcell > a {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.subcell > .submenu {
+  box-sizing: border-box;
+  left: 0;
+  top: 100%;
+  min-width: calc(100% + 2px); /* include the cell border so the list is never narrower than the cell */
+  min-height: 0;
+  max-height: calc(6 * 1.35em + 2px); /* 6 entries, the rest by wheel */
+  padding: 0 0.4em !important;
+}
+
+.subcell > .submenu.up {
+  top: auto;
+  bottom: 100%;
+}
+
+.subcell > .submenu > div {
+  cursor: default;
+}
+
+.subcell > .submenu > div:hover, .subcell > .submenu > a:hover {
+  background: var(--fg-70);
+}
+
+.subcell:hover > .submenu,
 #myVoiceHeader:hover + #voiceSub, #voiceSub:hover {
   visibility: visible;
   opacity: 1;
