@@ -36,7 +36,6 @@
   Global timer					; click down timer
   Global backLong				; long back press done (tab closed)
   Global backHeld				; back button down seen, its release not handled yet
-  Global backPhys				; the hook sees the real back button (0 when mouse software injects it)
   Global xRef					; current mouse position
   Global yRef
   Global command				; java message commands to this program
@@ -144,11 +143,10 @@
     lastClick =
     backLong := 0
     backHeld := 1
-    backPhys := GetKeyState("XButton1", "P")	; a real press reads as held right now; an injected one never does
     SetTimer, Timer_up, -350
     return
   Timer_up:					; long back key press
-    if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
+    if !backHeld					; released before 350mS: short click, never close
       return
     backLong := 1
     IfWinActive, ahk_group Browsers
