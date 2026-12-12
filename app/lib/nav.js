@@ -133,10 +133,11 @@ function tlog(what, ms, extra) {
         );
     } catch (e) {}
 }
-const scanFile = path.join(DATA, 'html', 'scan.txt');
+const scanFile = path.join(DATA, 'temp', 'scan.txt'); // batch 79: was data\html\scan.txt, so data\html can be deleted
 function scanProgress(msg) {
     const s = String(msg == null ? '' : msg);
     try {
+        fs.mkdirSync(path.dirname(scanFile), { recursive: true }); // data\temp may not exist yet
         fs.writeFileSync(scanFile, s, 'utf8');
     } catch (e) {}
     popup.set(s, { sticky: true });
