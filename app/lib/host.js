@@ -113,9 +113,11 @@ async function startPage(nav) {
 }
 
 async function openStart(nav) {
-    if (require('./setup').needsSetup()) {
-        // first run (no settings.ini) or firstRun/1: the setup page comes first
-        const url = 'http://127.0.0.1:3000/setup';
+    const first = require('./setup').needsSetup(); // first run (no settings.ini) or firstRun/1
+    const noModels = require('./models').firstUse(); // no voice model installed yet: once, then Skip sticks
+    if (first || noModels) {
+        // the setup page comes first (scrolled to Voice models when that is the only reason)
+        const url = 'http://127.0.0.1:3000/setup' + (first ? '' : '#models');
         log('setup-page', url);
         if (!noBrowser) platform.openUrl(url);
         return url;

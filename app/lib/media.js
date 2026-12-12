@@ -797,7 +797,7 @@ async function parakeetSrt(source, med) {
     mkdirp(path.dirname(wav));
     mkdirp(path.dirname(srt));
     try {
-        const a = await require('./ai').ensure('srt'); // AiReady on demand (first-time download question)
+        const a = await require('./ai').ensure('srt'); // Parakeet installed? (else: download it in Setup)
         if (!a.ok) throw srtFail(med, a.message || 'voice tools not available');
         let r;
         try {

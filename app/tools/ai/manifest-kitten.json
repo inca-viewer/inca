@@ -1,0 +1,109 @@
+{
+ "generated": "2026-11-19",
+ "wheels": [
+  {
+   "file": "kittenml-0.9.8-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/e1/aa/1c68957c094dd68b5dc15af79afc4576afaf01a771095513e9f748db6d37/kittenml-0.9.8-py3-none-any.whl",
+   "size": 218433,
+   "sha256": "6b2403384987627ea700fc795711df6797d775c60d796fd3114425f55c1b8676"
+  },
+  {
+   "file": "kitten_text_processing-0.1.0-py3-none-any.whl",
+   "url": "https://files.pythonhosted.org/packages/74/2e/6ed3b03410ef32a490ac0076108883f0507c2fabccb1a1d6ca971de158ec/kitten_text_processing-0.1.0-py3-none-any.whl",
+   "size": 9004238,
+   "sha256": "a88f0cc878abf81948ed5106d8f1e86d0f4a458a611cb4f50053b4c21075f829"
+  }
+ ],
+ "model": {
+  "repo": "KittenML/kitten-tts-2",
+  "revision": "c93cb7c271baa51d9ae8204d5277988906f235a2",
+  "dir": "kitten-tts-2",
+  "default_weights": "emb4",
+  "files": [
+   {
+    "file": "config.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/config.json",
+    "size": 2435,
+    "sha256": "1b9ec1e0fe936b6233c0f25a984af52b1860f1704a7ad725f1d6aaa114a52599"
+   },
+   {
+    "file": "LICENSE.md",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/LICENSE.md",
+    "size": 12462,
+    "sha256": "3be75a42ccf71515b18094f116a2f271ac599334fed980ede7021b4636d01212"
+   },
+   {
+    "file": "lm/added_tokens.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/added_tokens.json",
+    "size": 157239,
+    "sha256": "f757d3b2e5381b23765a7177bb76afd6f44f3ac8e9eb585fc39333e4769001f3"
+   },
+   {
+    "file": "lm/config.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/config.json",
+    "size": 1359,
+    "sha256": "91378d01ae13755f130e3b714abfe57e8a48d15a88fc0d3a1414f30af76d3f2b"
+   },
+   {
+    "file": "lm/generation_config.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/generation_config.json",
+    "size": 214,
+    "sha256": "d3e057bbca66b92f33a8bdc6a1301014e0e4ab69b3b3fd2e442d9fe0c69f3431"
+   },
+   {
+    "file": "lm/merges.txt",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/merges.txt",
+    "size": 1671853,
+    "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+   },
+   {
+    "file": "lm/special_tokens_map.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/special_tokens_map.json",
+    "size": 450,
+    "sha256": "a67cddf2259d77b5021cfa9a5608e60779f19c4828567b2ae46604f23fc0c569"
+   },
+   {
+    "file": "lm/tokenizer.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/tokenizer.json",
+    "size": 12649770,
+    "sha256": "99644fcf19a9aff57b247b4e56fffe878c65d9c230d21a46caf9acf8f54d31d7"
+   },
+   {
+    "file": "lm/tokenizer_config.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/tokenizer_config.json",
+    "size": 1166768,
+    "sha256": "ce07c343b7bb1d9b822475beb46e39b3883706bfb5bbc3d080142ccd321beea3"
+   },
+   {
+    "file": "lm/vocab.json",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/vocab.json",
+    "size": 2776833,
+    "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+   },
+   {
+    "file": "speaker/LICENSE",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/speaker/LICENSE",
+    "size": 1061,
+    "sha256": "14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba"
+   },
+   {
+    "file": "speaker/model.safetensors",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/speaker/model.safetensors",
+    "size": 17418240,
+    "sha256": "c435292860671aa96e94bd19fcea055241c8ef05548e1e441a659b2bfd79fad5"
+   },
+   {
+    "file": "lm/model-tl2-emb4.safetensors",
+    "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/model-tl2-emb4.safetensors",
+    "size": 492114403,
+    "sha256": "af447d02ae92ea14c733c45bbb8fb740e14efeff1643583482b5a5cd3dc5301d"
+   }
+  ],
+  "packed_weights": {
+   "file": "lm/model-ternary.safetensors",
+   "url": "https://huggingface.co/KittenML/kitten-tts-2/resolve/c93cb7c271baa51d9ae8204d5277988906f235a2/lm/model-ternary.safetensors",
+   "size": 954467780,
+   "sha256": "ca8b3b79f405d809829691fce021d17ed8f80c48725ed58e3be619e2a5a2098e"
+  }
+ }
+}

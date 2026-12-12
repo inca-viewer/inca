@@ -1,10 +1,7 @@
-// AI tools: first-run download, then starting Chatterbox.
-// The AI tools (Python, Chatterbox, Parakeet) live in cache\apps\ai.
-//   cache\apps\ai\ready exists    -> Chatterbox is started once at Inca launch (inca.vbs --launch), hidden, and left running
-//   cache\apps\ai\declined exists -> no (delete that file to be asked again)
-//   otherwise, the first Chatterbox voice or caption request asks "one-time download of about 7 GB ... Download now?"
-//   as an in-page confirm (lib/popup.js -> java.js window.confirm -> POST /ai/answer).
-//   No: write the 'declined' file. Yes: run ai\setup.bat -Yes in its own console, wait, then start Chatterbox and keep it.
+// AI tools: starting Chatterbox. Models are downloaded and installed from Setup (Voice models, lib/models.js).
+// The AI tools (Python, Chatterbox, Parakeet) live in app\tools\ai, app\tools\python and app\tools\models.
+//   installed -> Chatterbox is started once at Inca launch (inca.vbs --launch), hidden, and left running
+//   missing   -> a Chatterbox voice or caption request only says so and points to Setup
 // Chatterbox is `ai-env.bat inca_ai.py serve` (log cache\temp\chatterbox.log, port 8004), started the same way the old
 // helper did: a hidden console the Python process inherits, so no DOS box.
 // Node's windowsHide/CREATE_NO_WINDOW is deliberately not used for that spawn - a console-subsystem python.exe
@@ -24,9 +21,6 @@ const ANSWER_MS = Number(process.env.INCA_AI_ANSWER_MS) || 10 * 60 * 1000; // no
 const START_MS = Number(process.env.INCA_AI_START_MS) || 180000; // model load can take a while
 const TRACE = path.join(LOGS, 'node-trace.log');
 const isWin = process.platform === 'win32';
-const MESSAGE =
-    'Captions and voice cloning need a one-time download of about 7 GB (Python, Chatterbox and Parakeet). ' +
-    'Everything stays inside the Inca folder.\n\nDownload now?';
 
 function log(what, ms, extra) {
     try {
@@ -46,14 +40,7 @@ function log(what, ms, extra) {
         );
     } catch (e) {}
 }
-const exists = f => {
-    try {
-        return fs.existsSync(f);
-    } catch (e) {
-        return false;
-    }
-};
-const ready = () => exists(path.join(AI(), 'ready'));
+const ready = () => require('./models').installed('runtime') && require('./models').installed('chatterbox');
 
 // ---------- the in-page Yes / No ----------
 let pending = null; // { id, resolve, timer }
@@ -83,75 +70,17 @@ function answer(id, yes) {
     return true;
 }
 
-// ---------- install (AiReady) ----------
-let installing = null;
-async function runSetup() {
-    const ai = AI();
-    const cwd = path.join(TOOLS);
-    return new Promise(resolve => {
-        let p;
-        try {
-            if (isWin) {
-                // own visible console: `start /wait` returns when setup.bat is finished
-                const comspec = process.env.ComSpec || 'cmd.exe';
-                p = spawn(
-                    comspec,
-                    ['/d', '/c', 'start "Inca voice tools" /wait "' + path.join(ai, 'setup.bat') + '" -Yes'],
-                    { cwd, stdio: 'ignore', windowsHide: false, windowsVerbatimArguments: true }
-                );
-            } else p = spawn('sh', [path.join(ai, 'setup.sh'), '-Yes'], { cwd, stdio: 'ignore' });
-        } catch (e) {
-            log('setup-spawn-failed', 0, e && e.message);
-            return resolve(false);
-        }
-        p.on('error', e => {
-            log('setup-spawn-failed', 0, e && e.message);
-            resolve(false);
-        });
-        p.on('exit', code => resolve(code));
+// ---------- installed? (Setup installs; a missing model only says so) ----------
+function ensureInstalled(need) {
+    const m = require('./models');
+    const id = need === 'srt' ? 'parakeet' : 'chatterbox';
+    if (m.installed('runtime') && m.installed(id)) return Promise.resolve({ ok: true });
+    const name = need === 'srt' ? 'Parakeet (captions)' : 'Chatterbox';
+    return Promise.resolve({
+        ok: false,
+        why: 'not-installed',
+        message: name + ' is not installed - download it in Setup, Voice models'
     });
-}
-
-function ensureInstalled() {
-    if (ready()) return Promise.resolve({ ok: true });
-    if (installing) return installing;
-    installing = (async () => {
-        const ai = AI();
-        if (exists(path.join(ai, 'declined')))
-            return {
-                ok: false,
-                why: 'declined',
-                message: 'voice tools were declined - delete app\\tools\\ai\\declined to be asked again'
-            };
-        const setup = path.join(ai, isWin ? 'setup.bat' : 'setup.sh');
-        if (!exists(setup)) return { ok: false, why: 'no-ai-folder', message: 'AI tools not found (app\\tools\\ai)' };
-        const yes = await confirm(MESSAGE);
-        log('confirm', 0, yes === null ? 'no answer' : yes ? 'yes' : 'no');
-        if (yes === null)
-            return { ok: false, why: 'no-answer', message: 'voice tools: no answer to the download question' };
-        if (!yes) {
-            try {
-                fs.writeFileSync(path.join(ai, 'declined'), '');
-            } catch (e) {}
-            return { ok: false, why: 'declined', message: 'voice tools declined' };
-        }
-        popup.set('installing voice tools (about 7 GB) - see the setup window', { sticky: true });
-        const t0 = Date.now();
-        const code = await runSetup();
-        popup.clear();
-        log('setup-done', Date.now() - t0, 'exit ' + code);
-        if (!ready())
-            return {
-                ok: false,
-                why: 'setup-failed',
-                message: 'voice tools setup did not finish (no app\\tools\\ai\\ready)'
-            };
-        popup.set('voice tools ready', { ms: 2500 });
-        return { ok: true };
-    })().finally(() => {
-        installing = null;
-    });
-    return installing;
 }
 
 // ---------- Chatterbox server ----------
@@ -245,19 +174,19 @@ function ensureServer() {
 }
 
 // inca.vbs --launch: start Chatterbox now (hidden, in the background) only if the tools are already installed.
-// Do not prompt here. After a first-time Yes install, ensure('tts') starts it and leaves it running.
+// Do not prompt here. After a Setup install, ensure('tts') starts it on first use and leaves it running.
 function startAtLaunch() {
     if (!ready()) {
-        log('launch-skip', 0, 'no ready file');
+        log('launch-skip', 0, 'not installed');
         return Promise.resolve({ ok: false, why: 'not-ready' });
     }
-    log('launch', 0, 'Chatterbox (ready file present)');
+    log('launch', 0, 'Chatterbox (installed)');
     return ensureServer();
 }
 
 // need: 'tts' (install + Chatterbox server) or 'srt' (install only: captions run inca_ai.py srt one-shot)
 async function ensure(need) {
-    const r = await ensureInstalled();
+    const r = await ensureInstalled(need);
     if (!r.ok) return r;
     if (need === 'tts') return ensureServer();
     return r;
@@ -295,6 +224,5 @@ module.exports = {
     confirm,
     portOpen,
     spawnHiddenWin,
-    MESSAGE,
     PORT
 };

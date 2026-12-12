@@ -1396,7 +1396,7 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 .context .nav-grid a:hover, .context .nav-grid2 a:hover {
-  background: var(--fg-70);
+  background: color-mix(in srgb, var(--fg-70) 50%, transparent); /* about half the old hover background */
   color: color-mix(in srgb, var(--fg) 45%, white); /* full opacity / brighter text under the mouse */
 }
 
@@ -1484,6 +1484,11 @@ body[data-toggles*=Reverse] a.sorted {
 
 .subcell > .submenu > div {
   cursor: default;
+}
+
+/* voice list text the same size as the Emotion list (its entries are grid links at 0.78em) */
+#voiceSub > div {
+  font-size: 0.78em;
 }
 
 .subcell > .submenu > div:hover, .subcell > .submenu > a:hover {

@@ -212,7 +212,21 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #ixBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
 #setup a.act {display: inline-block; color: var(--fg); cursor: pointer; padding: .1em .6em; border: 1px solid #ffc0cb30; border-radius: .5em; transition: .2s}
 #setup a.act:hover {color: pink; border-color: #ffc0cb88}
-#ixMsg, #cleanMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
+#mList {display: grid; gap: .15em; margin-bottom: .35em}
+.mRow {display: grid; grid-template-columns: 1.3em 7.5em minmax(0, 1fr) 4.6em 8.5em; align-items: center; gap: .55em; font-size: .85em; color: var(--fg)}
+.mRow input {margin: 0; accent-color: pink; cursor: pointer}
+.mRow b {font-weight: normal; color: pink}
+.mRow .mNote {overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85em; color: var(--fg-70)}
+.mRow .mSize {text-align: right; font-size: .85em; color: var(--fg-b0)}
+.mRow .mSt {font-size: .85em; color: var(--fg-70)}
+.mRow .mSt.on {color: pink}
+.mRow .mSt a {margin-left: .6em; color: var(--fg-80); cursor: pointer}
+.mRow .mSt a:hover {color: pink}
+#mAct {display: flex; align-items: center; gap: .6em}
+#mBar {display: none; height: 3px; margin: .35em 0 .2em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
+#mBar.on {display: block}
+#mBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
+#ixMsg, #cleanMsg, #mMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -380,6 +394,36 @@ $('save').addEventListener('mousedown', () => go(0));
 $('cancel').addEventListener('mousedown', e => { if (!$('f').dataset.first) { e.preventDefault(); goBack(); return; } go(1); });
 $('myBack').addEventListener('mousedown', e => { e.preventDefault(); goBack(); });
 $('f').addEventListener('keydown', e => { if (e.key == 'Enter' && e.target.tagName != 'TEXTAREA') { e.preventDefault(); go(0); } });
+// voice models: the list from GET /setup/models, polled every second while a download runs
+const mText = s => String(s).replace(/[&<"]/g, c => ({ '&': '&amp;', '<': '&lt;', '"': '&quot;' })[c]);
+async function mPoll() {
+  let s; try { s = await (await fetch('/setup/models', { cache: 'no-store' })).json(); } catch (e) { return; }
+  const j = s.job, keep = new Set([...document.querySelectorAll('#mList input:checked')].map(x => x.dataset.id));
+  $('mList').innerHTML = s.items.map(m => '<label class="mRow"><input type="checkbox" data-id="' + m.id + '"' +
+    (m.installed ? ' checked disabled' : m.why || m.id == 'runtime' || j.running ? ' disabled' : keep.has(m.id) ? ' checked' : '') +
+    '><b>' + m.name + '</b><span class="mNote" title="' + mText(m.why || m.note) + '">' + mText(m.why || m.note) + '</span><span class="mSize">' + m.size +
+    '</span><span class="mSt' + (m.installed ? ' on' : '') + '">' + (m.installed ? 'installed' : m.why ? 'not available' : 'not installed') +
+    (m.installed && m.removable && !j.running ? '<a data-del="' + m.id + '" title="send to the Recycle Bin">remove</a>' : '') + '</span></label>').join('');
+  $('mMsg').textContent = j.running ? j.text + ' ' + j.pct + '%' : j.error ? 'stopped: ' + j.error + ' (Download again resumes)' : j.text == 'done' ? 'done' : '';
+  $('mBar').className = j.running ? 'on' : ''; $('mBar').firstChild.style.width = j.pct + '%';
+  $('mGet').style.display = j.running ? 'none' : '';
+  clearTimeout(mPoll.t); if (j.running) mPoll.t = setTimeout(mPoll, 1000);
+}
+$('mGet').addEventListener('mousedown', async e => {
+  e.preventDefault();
+  const ids = [...document.querySelectorAll('#mList input:checked:not(:disabled)')].map(x => x.dataset.id);
+  if (!ids.length) { $('mMsg').textContent = 'tick a model first'; return; }
+  await fetch('/setup/models?get=' + ids.join(','), { method: 'POST' }); mPoll();
+});
+$('mSkip').addEventListener('mousedown', e => { e.preventDefault(); goBack(); });
+$('mList').addEventListener('click', async e => {
+  const id = e.target.dataset && e.target.dataset.del; if (!id) return;
+  e.preventDefault();
+  if (!confirm('Send ' + id + ' to the Recycle Bin? (Setup can download it again)')) return;
+  $('mMsg').textContent = 'moving to the Recycle Bin...';
+  await fetch('/setup/models?remove=' + id, { method: 'POST' }); mPoll();
+});
+mPoll();
 placeSetup(); addEventListener('resize', placeSetup);
 paint();
 `;
@@ -474,7 +518,12 @@ function page(v, errors) {
             '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
             'Moves thumbs, posters, captions and other files of deleted media, old leftovers and dead page settings to the Recycle Bin. Shows what first.'
         ) +
-        '</div></div>' +
+        '</div>' +
+        '<h2 id="models">Voice models</h2><div id="mList"></div><i id="mBar"><b></b></i>' +
+        '<div id="mAct"><a class="act" id="mGet">Download ticked</a><a class="act" id="mSkip">Skip</a><span id="mMsg"></span></div>' +
+        '<small>Ticked models download in the background (you can leave this page), resume after a break and are checked before use. ' +
+        'Everything stays inside the Inca folder (app\\tools); nothing is installed in Windows. Remove sends a model to the Recycle Bin.</small>' +
+        '</div>' +
         '</form>' +
         '<div id="setupBar"><a id="myBack" title="back to Inca">&#129028;</a><span class="lbl">Settings</span><span class="sp"></span>' +
         '<a id="default">Default</a><a id="cancel">' +
@@ -591,8 +640,25 @@ function restartPage(back) {
     );
 }
 
+// GET /setup/models: the voice model list as json. POST ?get=a,b starts a background download, POST ?remove=id recycles.
+async function models(req, res) {
+    const m = require('./models');
+    const ok = local(req);
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    if (ok && req.method === 'POST') {
+        if (q.get('get')) m.install(q.get('get').split(','));
+        if (q.get('remove')) await m.remove(q.get('remove'));
+    }
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(ok ? JSON.stringify(m.status()) : '{}');
+}
+
 // -> true when /setup was answered here
 function route(req, res, nav) {
+    if (req.url === '/setup/models' || req.url.startsWith('/setup/models?')) {
+        models(req, res);
+        return true;
+    }
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
     if (req.url === '/setup/clean?scan' || req.url === '/setup/clean?go') {
         cleanCache(req, res);
