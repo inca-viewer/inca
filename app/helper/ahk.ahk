@@ -34,6 +34,7 @@
   Global lastClick
   Global gesture
   Global timer					; click down timer
+  Global backLong				; long back press done (tab closed)
   Global xRef					; current mouse position
   Global yRef
   Global command				; java message commands to this program
@@ -139,17 +140,20 @@
     Critical
     longClick =
     lastClick =
-    timer := A_TickCount + 350
+    backLong := 0
     SetTimer, Timer_up, -350
     return
   Timer_up:					; long back key press
+    if !GetKeyState("XButton1", "P")		; already released (release late or lost): never close
+      return
+    backLong := 1
     IfWinActive, ahk_group Browsers
       send, ^w					; close tab
     else send, {F4}				; or close app
     return
   XButton1 up::
     SetTimer, Timer_up, Off
-    if (A_TickCount > timer)			; longClick already done ^
+    if backLong					; longClick already done ^
       return
     IfWinExist, ahk_class OSKMainClass
       WinClose, ahk_class OSKMainClass		; close onscreen keyboard
@@ -162,7 +166,9 @@
     else if incaTab
       send, {F24}				; close java media player
     else send, {XButton1}
-    sleep 100
+    SetTimer, BackActivate, -100		; not a sleep here, so a quick second back click is never ignored
+    return
+  BackActivate:
     MouseGetPos,,, cur				; get window under cursor
     WinActivate, ahk_id %cur%
     return
