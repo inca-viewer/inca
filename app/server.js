@@ -86,7 +86,7 @@ function isQuiet(url) {
     const s = String(url || '').split('?')[0];
     return s === '/ahk/poll' || s === '/popup' || s.startsWith('/ahk/') || s === '/job-status' || STATIC.test(s);
 }
-// Saved tab pages (data\html\*.htm) carry setup's MenuBottom (body class "top") and WheelDir (globals 2nd arg).
+// Saved tab pages (data\html\*.htm) carry setup's MenuBottom (body class "top") and WheelDir (incaPage prefs, or globals 2nd arg on old pages).
 // Apply the current settings.ini values when the page is served, so a reload after setup Save shows the new look.
 const TAB_PAGES = path.join(LAYOUT.DATA, 'html') + path.sep;
 function lookFromSettings(body, filePath) {
@@ -98,7 +98,8 @@ function lookFromSettings(body, filePath) {
     return body
         .replace(/(<body id='myBody' class='myBody[^']*?) top(?=[ '])/, '$1')
         .replace(/(<body id='myBody' class='myBody[^']*)'/, '$1' + top + "'")
-        .replace(/(onload="myBody\.style\.opacity=1; globals\('[^']*', )-?1,/, '$1' + wheel + ',');
+        .replace(/(onload="myBody\.style\.opacity=1; globals\('[^']*', )-?1,/, '$1' + wheel + ',') // pages from before batch 75
+        .replace(/("wheelDir":)-?1(?=[,}])/, '$1' + wheel);
 }
 function attachHttpTrace(req, res) {
     const t0 = Date.now();

@@ -2425,21 +2425,39 @@ function Param(i) {
   return 1
 }
 
-function globals(fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls) {
-  // import globals from inca.exe
+function globals(...args) {
+  // page state and prefs from Node: the incaPage JSON in the page (a page saved before batch 75 passes them as 11 arguments)
+  let page = {},
+    prefs = {}
+  if (args.length) {
+    const [fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls] = args
+    page = { folder: fo, keepSelected: se, playlist: pl, index: ix, listSize: ls }
+    prefs = { wheelDir: wd, defPause: pa, sort: so, filt: fi, listView: lv }
+  } else
+    try {
+      const d = JSON.parse(document.getElementById('incaPage').textContent)
+      page = d.page || {}
+      prefs = d.prefs || {}
+    } catch (e) {
+      console.warn('incaPage missing or unreadable', e)
+    }
+  const fo = String(page.folder ?? ''),
+    so = String(prefs.sort ?? ''),
+    se = String(page.keepSelected ?? ''),
+    ix = +page.index || 0
   let keep = '' // the selection comes back only after a View click (one-shot flag); every other page starts clear
   try {
     keep = sessionStorage.getItem('incaKeepSel') || ''
     sessionStorage.removeItem('incaKeepSel')
   } catch (e) {}
   folder = fo
-  filt = fi
-  wheelDir = wd
-  defPause = pa
-  listView = lv
+  filt = +prefs.filt || 0
+  wheelDir = +prefs.wheelDir || 1
+  defPause = +prefs.defPause || 0
+  listView = +prefs.listView || 0
   selected = keep ? se : ''
-  playlist = pl
-  listSize = ls
+  playlist = String(page.playlist ?? '')
+  listSize = +page.listSize || 0
   defMute = +localStorage.getItem('incaMute') || 0 // remembered here (was settings.ini)
   settings = JSON.parse(localStorage.getItem(folder) || '{}')
   // width per page; a page without its own width yet uses the old global width

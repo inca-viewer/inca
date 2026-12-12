@@ -17,7 +17,7 @@ const HEADER = `<!-- sort=%sort%|toggles=%toggles%|listView=%listView%|playlist=
 
 `;
 
-const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%); panelOpen('%scroll%')">
+const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="%sort%" data-toggles="%toggles%" data-lit="%lit%" onload="myBody.style.opacity=1; globals(); panelOpen('%scroll%')">
 
 <div id="editor">
   <div id="ribbon">
@@ -131,7 +131,9 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
 
 `;
 
-const SCRIPTS = `<script src="%server%%inca%/cache/apps/pitch.js"></script>
+// incaPage: the page state and prefs java.js's globals() reads (JSON, not run; filled in by render.js, '<' escaped).
+const SCRIPTS = `<script id='incaPage' type='application/json'>%pageData%</script>
+<script src="%server%%inca%/cache/apps/pitch.js"></script>
 <script src="%server%%inca%/cache/apps/osk.js"></script>
 <script src="%server%%inca%/java.js"></script>
 %musicScript%`;

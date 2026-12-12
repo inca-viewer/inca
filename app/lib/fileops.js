@@ -293,7 +293,10 @@ async function refresh(folder, reload, index, message, override, keepIfSame) {
         try {
             after = fs.readFileSync(htmFile, 'utf8');
         } catch (e) {}
-        const same = s => String(s).replace(/globals\([^)]*\)/, ''); // the globals() call carries the scroll index, which only follows the selection
+        const same = s =>
+            String(s)
+                .replace(/globals\([^)]*\)/, '')
+                .replace(/"index":[^,}]*/, ''); // the page data (or old globals() call) carries the scroll index, which only follows the selection
         if (after !== null && same(after) === same(before)) return 'clear|' + (message || '');
     }
     if (r === 'reload|') return 'reload|' + (message || '');

@@ -183,6 +183,15 @@ function endScan(st) {
 
 // globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%)
 function globalsOf(html) {
+    const j = String(html || '').match(/<script id='incaPage' type='application\/json'>([^<]*)<\/script>/);
+    if (j) {
+        try {
+            const d = JSON.parse(j[1]);
+            return { filt: String(d.prefs.filt ?? ''), keepSelected: d.page.keepSelected || '' };
+        } catch (e) {
+            return null;
+        }
+    }
     const g = String(html || '').match(/globals\(([^)]*)\)/);
     if (!g) return null;
     const parts = [];

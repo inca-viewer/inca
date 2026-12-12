@@ -1030,9 +1030,28 @@ function renderPage(state, list) {
     const folder_s = String(state.folder || '')
         .split("'")
         .join('&apos'); // no semicolon, as always
-    const mute = 'no'; // Mute is the page's own memory now (localStorage incaMute)
     const wheelDir = truthy(Number(setting(state.config, 'WheelDir')) * 1) ? 1 : -1;
     const keepSelected = state.command === 'View' ? state.selected || '' : '';
+    // what globals() used to get as 11 positional arguments, now named (values as the old call gave them: / not \)
+    const slash = s => String(s ?? '').split('\\').join('/');
+    const num = n => Number(n) || 0;
+    const pageData = {
+        page: {
+            folder: slash(folder_s),
+            playlist: slash(state.playlist),
+            index: num(state.index),
+            listSize: num(state.listSize),
+            keepSelected: slash(keepSelected)
+        },
+        prefs: {
+            wheelDir,
+            defPause: num(state.defPause),
+            sort: slash(state.sort),
+            filt: num(state.filt),
+            listView: num(state.listView),
+            toggles: slash(state.toggles)
+        }
+    };
 
     const vars = {
         sort: state.sort || '',
@@ -1047,7 +1066,7 @@ function renderPage(state, list) {
         title,
         folder_s,
         wheelDir,
-        mute,
+        pageData: jsonScript(pageData),
         filt: state.filt || 0,
         keepSelected,
         index: state.index || 0,
@@ -1081,6 +1100,14 @@ function renderPage(state, list) {
     const script = fillTemplate(T.SCRIPTS, vars);
     const htm = header + body + script + '\n</body>\n</html>\n';
     return { htm, mediaList: state.mediaList || '', header, body, script, more: false };
+}
+
+// JSON for a <script type='application/json'>: '<' escaped so a name with </script> cannot end the script early
+function jsonScript(o) {
+    return JSON.stringify(o)
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
 }
 
 function tabStateFromHeader(folder) {
