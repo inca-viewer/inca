@@ -99,10 +99,13 @@ function isTabPage(filePath) {
 // (java.js then uses the browser's old values), never an error page.
 function withPrefs(body) {
     if (!body.includes("<body id='myBody'")) return body;
+    body = body.replace(/^\uFEFF/, '');
+    const line = body.split(/\r?\n/)[0];
+    // the header comment is only for Node (page identity); the browser never needs it
+    if (line.startsWith('<!--')) body = body.slice(line.length).replace(/^\r?\n/, '');
     try {
         const S = require('./lib/settings');
-        const line = body.replace(/^\uFEFF/, '').split(/\r?\n/)[0];
-        const id = line.includes('<!--') ? require('./lib/nav')._pageIdentity(LAYOUT.parseTabComment(line)) : '';
+        const id = line.startsWith('<!--') ? require('./lib/nav')._pageIdentity(LAYOUT.parseTabComment(line)) : '';
         const data = { id, global: S.getGlobal(), folder: S.getFolder(id) };
         const tag = "<script id='incaPrefs' type='application/json'>" + S.jsonScript(data) + '</script>\n';
         const i = body.lastIndexOf('</body>');
