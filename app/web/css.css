@@ -1396,7 +1396,7 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 .context .nav-grid a:hover, .context .nav-grid2 a:hover {
-  background: color-mix(in srgb, var(--fg-70) 50%, transparent); /* about half the old hover background */
+  background: color-mix(in srgb, var(--fg-70) 25%, transparent); /* quarter of the original hover background */
   color: color-mix(in srgb, var(--fg) 45%, white); /* full opacity / brighter text under the mouse */
 }
 
