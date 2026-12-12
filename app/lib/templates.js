@@ -54,7 +54,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
   <div class="menu editor">
     <div class="nav-grid"><a data-act="myCut">cut</a><a data-act="myCopy">copy</a><a data-act="myPaste">paste</a></div>
     <div class="nav-grid2"><a id='myBookmark'>Bookmark</a><a id='myRate'>Speed</a><a id='myVol'>Volume</a><a id='myDelay'>Delay</a></div>
-    <div class="nav-grid2"><a id='myChatterbox'>Chatterbox</a><a id='myKitten'>Kitten</a></div>
+    <div class="nav-grid2"><a id='myChatterbox'>Chatterbox</a><a id='myKitten'>Kitten</a><a id='myZonos' style='grid-column: 1 / -1'>Zonos</a></div>
     <div class="nav-grid2 sub-grid">
       <div class="subcell">
         <a id="myVoiceHeader" style="color:pink">voice:</a>

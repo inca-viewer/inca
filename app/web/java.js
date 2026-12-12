@@ -623,7 +623,7 @@ async function clickEvent(e) {
     cycleView()
     return
   }
-  if (['myChatterbox', 'myQwen', 'myKitten', 'myElevenLabs'].includes(id)) {
+  if (['myChatterbox', 'myQwen', 'myKitten', 'myZonos', 'myElevenLabs'].includes(id)) {
     Chatterbox(id)
     return
   }
@@ -4286,7 +4286,7 @@ function Chatterbox(id) {
   myPlayer.currentTime = block.dataset.start
   let last = block?._voice?.src || projectMedia.defaultSrc
   let text = block.innerText.replace(/<[^>]*>|[\u200B\u00A0]/g, ' ').trim()
-  let provider = { myQwen: 'qwen', myKitten: 'kitten', myElevenLabs: 'elevenlabs' }[id] || 'chatterbox'
+  let provider = { myQwen: 'qwen', myKitten: 'kitten', myZonos: 'zonos', myElevenLabs: 'elevenlabs' }[id] || 'chatterbox'
   editing = 1
   delay = 100
   block.style.outline = '1.4px dotted orange'

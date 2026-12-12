@@ -1,7 +1,7 @@
 // YtDlp and Quit are always Node (no node-cmds.txt line).
 //   YtDlp  POST /yt-dlp  body = url   -> cache\apps\yt-dlp(.exe) --no-mtime -P <Downloads> -f bestvideo+bestaudio <url>
 //          (the input helper Find() sends the YouTube url here; Watch then indexes it)
-//   Quit   POST /quit                 -> stop the AI servers (ports 8004-8006), inca.exe, then Node itself
+//   Quit   POST /quit                 -> stop the AI servers (ports 8004-8007), inca.exe, then Node itself
 // Both need the X-Inca-Local: 1 header: a web page from another site cannot send it without a CORS preflight,
 // which this server never allows.
 const fs = require('fs');
@@ -56,7 +56,7 @@ function ytdlp(url) {
 async function quit(server) {
     log('quit', '');
     const killed = [];
-    for (const port of [8004, 8005, 8006])
+    for (const port of [8004, 8005, 8006, 8007])
         for (const pid of platform.portPids(port)) {
             if (platform.killPid(pid)) killed.push(pid);
         }

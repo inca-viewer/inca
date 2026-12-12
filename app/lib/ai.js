@@ -10,7 +10,7 @@
 // Node's windowsHide/CREATE_NO_WINDOW is deliberately not used for that spawn - a console-subsystem python.exe
 // would then open a *new visible* console, which is what Keith saw, and the process often died after the request.
 // Before starting, port 8004 is checked and reused if it already answers. The process is never stopped per request.
-// Kitten and Qwen are NOT started here (they stay as they are: off).
+// Kitten and Qwen are NOT started here (they stay as they are: off). Zonos has its own loader (lib/zonos.js).
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
@@ -176,12 +176,12 @@ function portOpen(port) {
 // Same idea as inca.vbs: WshShell.Run with window style 0 (SW_HIDE).
 // The child inherits a hidden console, so python.exe does not open a new visible DOS box.
 // (Node's windowsHide flag is CREATE_NO_WINDOW, which leaves the child with no console - python then creates a visible one.)
-function spawnHiddenWin(cmd, cwd) {
+function spawnHiddenWin(cmd, cwd, name) {
     const dir = path.join(DATA, 'temp');
     try {
         fs.mkdirSync(dir, { recursive: true });
     } catch (e) {}
-    const vbs = path.join(dir, 'chatterbox-run.vbs');
+    const vbs = path.join(dir, name || 'chatterbox-run.vbs');
     const quoted = '"' + String(cmd).replace(/"/g, '""') + '"';
     fs.writeFileSync(vbs, 'CreateObject("WScript.Shell").Run ' + quoted + ', 0, False\r\n');
     const child = spawn('wscript.exe', ['//nologo', vbs], { cwd, detached: true, stdio: 'ignore', windowsHide: true });
@@ -294,6 +294,7 @@ module.exports = {
     answer,
     confirm,
     portOpen,
+    spawnHiddenWin,
     MESSAGE,
     PORT
 };

@@ -403,7 +403,7 @@ const server = http.createServer(async (req, res) => {
                     }
                     let buffer;
                     let finalVoiceName = voiceName;
-                    if (['chatterbox', 'qwen', 'kitten'].includes(provider) && text) {
+                    if (['chatterbox', 'qwen', 'kitten', 'zonos'].includes(provider) && text) {
                         text = text
                             .replace(/\n+/g, '. ') // newlines → sentence break
                             .replace(/\s+/g, ' ') // normalize spaces
@@ -414,7 +414,7 @@ const server = http.createServer(async (req, res) => {
                     // added reference_audio_path, format and max_reference_duration_sec to config.yaml
                     // chatterbox only uses wav, server.py commented out "import webbrowser"
 
-                    if (['chatterbox', 'qwen', 'kitten'].includes(provider)) {
+                    if (['chatterbox', 'qwen', 'kitten', 'zonos'].includes(provider)) {
                         const refFilename = (voiceName || 'Clone') + '.mp3';
                         const voicePath = path.join(LAYOUT.DATA, 'voices', refFilename);
                         const fileBuffer = await fsPromises.readFile(voicePath);
@@ -431,8 +431,17 @@ const server = http.createServer(async (req, res) => {
                                 return;
                             }
                         }
+                        if (provider === 'zonos') {
+                            // first use: download question (about 2.4 GB), then start the Zonos server
+                            const z = await require('./lib/zonos').ensure();
+                            if (!z.ok) {
+                                res.writeHead(503, { 'Content-Type': 'application/json' });
+                                res.end(JSON.stringify({ error: z.message || 'Zonos not available' }));
+                                return;
+                            }
+                        }
                         const ttsRes = await fetch(
-                            `http://127.0.0.1:${{ qwen: 8005, kitten: 8006 }[provider] || (ai && ai.PORT()) || 8004}/tts`,
+                            `http://127.0.0.1:${{ qwen: 8005, kitten: 8006, zonos: 8007 }[provider] || (ai && ai.PORT()) || 8004}/tts`,
                             {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
@@ -442,7 +451,7 @@ const server = http.createServer(async (req, res) => {
 
                         if (!ttsRes.ok) {
                             const errText = await ttsRes.text();
-                            throw new Error(`Chatterbox ${ttsRes.status}: ${errText}`);
+                            throw new Error(`${provider} ${ttsRes.status}: ${errText}`);
                         }
                         buffer = Buffer.from(await ttsRes.arrayBuffer());
                     } else if (provider === 'elevenlabs' && ELEVENLABS_API_KEY) {
@@ -485,7 +494,7 @@ const server = http.createServer(async (req, res) => {
                     const fullDir = path.join(LAYOUT.DATA, 'speech', mediaTitle.trim());
                     await fsPromises.mkdir(fullDir, { recursive: true });
 
-                    if (['chatterbox', 'qwen', 'kitten'].includes(provider)) {
+                    if (['chatterbox', 'qwen', 'kitten', 'zonos'].includes(provider)) {
                         const tmp = path.join(fullDir, '_tmp.wav');
                         const norm = path.join(fullDir, '_norm.mp3');
                         await fsPromises.writeFile(tmp, buffer);
