@@ -26,6 +26,7 @@ const PL = require('./playlist');
 const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\'); // a playlist in data\temp (was cache\temp)
 const R = require('./render');
 const media = require('./media');
+const S = require('./settings');
 
 const SORT_LIST = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist';
 const SORTS = SORT_LIST.split('|');
@@ -248,7 +249,24 @@ function syncGlobals() {
     mem.lastSearch = lastSearchOf(html);
 }
 
-// Tab settings from the page header (plus filt, which Node adds to the header)
+// List prefs (sort, toggles, listView, defPause, filt) saved for this page in data\settings.json, or null.
+// null too when the page's htm header was written after them (by batch 76 or older after a roll back): the header is newer then.
+function savedListPrefs(st) {
+    if (!truthy(st.path) && !truthy(st.playlist) && !truthy(st.searchTerm)) return null; // no identity yet
+    const f = S.getFolder(pageIdentity(st));
+    if (!f || !S.LIST_KEYS.some(k => k in f)) return null;
+    try {
+        if (fs.statSync(htmFile(st.folder)).mtimeMs > (f.at || 0) + 2000) return null;
+    } catch (e) {} // no htm: settings.json is all there is
+    return f;
+}
+function saveListPrefs(st) {
+    const folder = { at: Date.now() };
+    for (const k of S.LIST_KEYS) folder[k] = st[k] === '' || st[k] == null ? (k === 'sort' || k === 'toggles' ? '' : 0) : st[k];
+    S.update({ id: pageIdentity(st), folder });
+}
+
+// Tab settings: data\settings.json first, then the page header (old pages, and the identity / rebuild values), then the defaults
 function getTabSettings(st, all) {
     st.listView = 0;
     st.filt = 0;
@@ -259,9 +277,10 @@ function getTabSettings(st, all) {
     if (truthy(st.playlist)) st.sort = 'Playlist';
     const html = readTextOrNull(htmFile(st.folder));
     const line = firstLine(html);
-    if (line && line.includes('<!--')) {
-        const tab = parseTabComment(line);
-        for (const k of ['sort', 'toggles', 'listView', 'defPause', 'filt']) if (k in tab) st[k] = tab[k];
+    const header = !!line && line.includes('<!--');
+    const tab = header ? parseTabComment(line) : {};
+    if (header) {
+        for (const k of S.LIST_KEYS) if (k in tab) st[k] = tab[k];
         if (all) {
             for (const k of ['playlist', 'path', 'searchPath', 'subfolders']) if (k in tab) st[k] = tab[k];
             if ('searchTerm' in tab) {
@@ -269,10 +288,10 @@ function getTabSettings(st, all) {
                 if (truthy(st.searchTerm)) st.folder = st.searchTerm;
             }
         }
-        return { html, header: true, hasFilt: 'filt' in tab };
-    }
-    if (/music|books|audio|text|pdf/i.test(st.path)) st.listView = 1;
-    return { html, header: false, hasFilt: false };
+    } else if (/music|books|audio|text|pdf/i.test(st.path)) st.listView = 1;
+    const saved = savedListPrefs(st);
+    if (saved) for (const k of S.LIST_KEYS) if (k in saved) st[k] = String(saved[k]); // strings, as the header gave them
+    return { html, header, hasFilt: 'filt' in tab || !!(saved && 'filt' in saved) };
 }
 
 // State of the tab the message came from (folder from the tab, subfolders cleared, settings from its header)
@@ -579,7 +598,8 @@ async function renderPage(st, silent) {
         (m, a) => a + '|filt=' + (st.filt === '' || st.filt == null ? 0 : st.filt) + ' -->'
     );
     const file = htmFile(st.folder);
-    R.writeUtf8Bom(file, htm);
+    R.writeUtf8Bom(file, htm); // the header keeps the list prefs too, so going back to batch 76 still finds them
+    saveListPrefs(st);
     try {
         mem.file = file;
         mem.mtime = fs.statSync(file).mtimeMs;

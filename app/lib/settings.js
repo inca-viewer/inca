@@ -1,6 +1,7 @@
 // Page prefs in one server file: data\settings.json (data is the old cache folder). Before batch 76 the browser kept them (localStorage).
 //   { "global": { "mute": 0, "pageWidth": 792, "migrated": 1 },
-//     "folders": { "<page identity>": { "view": 10, "defRate": 1, "pitch": 0, "pageWidth": 1200 } } }
+//     "folders": { "<page identity>": { "view": 10, "defRate": 1, "pitch": 0, "pageWidth": 1200,
+//                                       "sort": "Alpha", "toggles": "Reverse", "listView": 1, "defPause": 0, "filt": 0, "at": 1765500000000 } } }
 // The page identity is nav.js pageIdentity(): dir:<path> | pl:<playlist> | q:<search term>, so two folders with the same name never share.
 // Robust by design: a missing, unreadable or damaged file (or a damaged value) is never an error. Every value is checked and
 // clamped when it is read; anything missing or bad falls back to the page default, and the damage is logged once
@@ -29,7 +30,22 @@ const bit = v => (v === undefined || v === null || v === '' ? undefined : Number
 
 // The values a page may use, each with its check. Anything else in the file is kept but never handed to a page.
 const GLOBAL = { mute: bit, pageWidth: num(40, 20000), migrated: bit };
-const FOLDER = { view: num(8, 300), defRate: num(0.2, 5), pitch: bit, pageWidth: num(40, 20000) };
+const SORTS = 'Shuffle|Alpha|Length|Date|Size|Type|Reverse|Recurse|Video|Image|Audio|Fav|Playlist'.split('|');
+const FOLDER = {
+    view: num(8, 300),
+    defRate: num(0.2, 5),
+    pitch: bit,
+    pageWidth: num(40, 20000),
+    copied: bit, // the browser's old values for this page were copied here (java.js, once)
+    // list prefs (batch 77, were only in the page's htm header): written by nav.js each time the page is built
+    sort: v => (SORTS.includes(v) ? v : undefined),
+    toggles: v => (typeof v === 'string' && /^[A-Za-z]{0,80}$/.test(v) ? v : undefined),
+    listView: bit,
+    defPause: bit,
+    filt: num(-1e9, 1e9),
+    at: num(0, 1e15) // when nav.js saved them (ms): a page header written later (by an older batch) wins
+};
+const LIST_KEYS = ['sort', 'toggles', 'listView', 'defPause', 'filt'];
 
 function clean(o, rules) {
     const out = {};
@@ -111,4 +127,4 @@ function jsonScript(o) {
         .replace(/\u2029/g, '\\u2029');
 }
 
-module.exports = { FILE, read, getGlobal, getFolder, update, clean, jsonScript, GLOBAL, FOLDER };
+module.exports = { FILE, read, getGlobal, getFolder, update, clean, jsonScript, GLOBAL, FOLDER, LIST_KEYS };

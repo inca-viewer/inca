@@ -1631,9 +1631,10 @@ function loadPrefs() {
     g = Object.assign(legacy(), g, { migrated: 1 })
     savePrefs({ global: g })
   }
-  if (!f) {
-    f = pick(old())
-    if (prefsId) savePrefs({ folder: f })
+  if (!f || !['view', 'defRate', 'pitch', 'pageWidth', 'copied'].some(k => k in f)) {
+    const s = Object.assign(pick(old()), { copied: 1 }) // Node may already hold the list prefs (sort ...) for this page
+    f = Object.assign({}, f, s)
+    if (prefsId) savePrefs({ folder: s })
   }
   defMute = g.mute == 1 ? 1 : 0
   settings = { view: f.view, defRate: f.defRate, pitch: f.pitch, pageWidth: f.pageWidth ?? g.pageWidth }
