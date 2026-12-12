@@ -97,6 +97,7 @@ let repl = [] // find & replace: [block, old text]
 let voices = []
 let lastJobId = 0
 let faceZoom = 1
+let faceWheeled = 0 // a wheel zoom happened during this press on a face
 let offset = 0
 let nudgeAt = 0,
   nudgeEnd = 0 // last wheel nudge: time, end side
@@ -353,7 +354,7 @@ const join = (p, n) => {
 }
 
 function Click(e) {
-  longClick = gesture = 0
+  longClick = gesture = faceWheeled = 0
   if (e.key == 'F22') mouseDown = lastClick = 3
   else if (e.button != 2) mouseDown = lastClick = e.button + 1
   if (mouseDown == 2) e.preventDefault() // forward and back mouse buttons
@@ -475,7 +476,7 @@ async function clickEvent(e) {
   overBlock = document.elementFromPoint(xPos, yPos)?.closest('.text-block') || 0
   let block = overBlock || editingBlock || document.querySelector('.text-block.editing')
   if (document.elementFromPoint(xPos, yPos)?.closest('#voice-faces')) {
-    if (longClick != 1) newVoice(e)
+    if (longClick != 1 && !faceWheeled) newVoice(e) // not after a wheel zoom
     return
   }
   if (e.target.closest('#emotionSub')) {
@@ -1078,8 +1079,32 @@ function wheelEvent(e) {
     delay = 284
     return
   }
-  if (face) {
-    // face zoom
+  if (face && !mouseDown) {
+    // wheel over a face: next / previous block with that face's voice
+    const name = under.closest('.voice-face-wrap')?.dataset.voice
+    const hits = name ? blocks.filter(b => (b._voiceName || '').trim() === name) : []
+    if (hits.length) {
+      const cur = blocks.indexOf(editingBlock)
+      const next =
+        e.deltaY > 0
+          ? hits.find(b => blocks.indexOf(b) > cur) || hits[0]
+          : hits.findLast(b => blocks.indexOf(b) < cur) || hits[hits.length - 1]
+      toLine(next)
+      if (!Chatterbox.busy) {
+        if (next !== editingBlock) activateBlock(next, userPlay)
+        next._atEnd = 0
+        if (Number.isFinite(+next.dataset.start)) myPlayer.currentTime = +next.dataset.start + 0.04
+        if (next._voice?.src) myVoice.currentTime = 0
+        syncPlay = userPlay
+      }
+    }
+    wheel = 0
+    delay = 124
+    return
+  }
+  if (face && mouseDown == 1) {
+    // face zoom, only while the left button is held
+    faceWheeled = 1
     faceZoom = Math.max(1, Math.min(2.5, faceZoom * (wheelUp ? 1.03 : 0.97)))
     document.getElementById('voice-faces')?.style.setProperty('--fz', faceZoom)
     editing = 1
@@ -1087,6 +1112,7 @@ function wheelEvent(e) {
     delay = 12
     return
   }
+  if (face) return // another button held over a face
   if (overEditor && !myNav.style.display && !overMedia) return
   let factor = 1 + (wheelUp ? wheel : -wheel) / 1500
   if (id == 'mySearch') {
