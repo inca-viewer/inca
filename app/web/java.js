@@ -149,6 +149,8 @@ document.addEventListener(
   true
 )
 document.addEventListener('mousemove', mouseMove)
+addEventListener('blur', releaseMouse)
+addEventListener('pagehide', releaseMouse)
 document.addEventListener('keydown', keyDown)
 myContent.addEventListener('scroll', () => (seekTimer = cursor = 0))
 const flip = myBody.classList.contains('top') // the menu is at the top unless setup "Menu at bottom" is on
@@ -221,10 +223,14 @@ myPanel.querySelector('.panel').addEventListener(
 )
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState == 'visible') refreshDownloads()
-  else flushResume()
+  else {
+    releaseMouse()
+    flushResume()
+  }
 })
 addEventListener('pageshow', e => {
   if (e.persisted) {
+    releaseMouse()
     clearSelection()
     refreshDownloads()
   }
@@ -980,7 +986,14 @@ function Play() {
   }, 124)
 }
 
+function releaseMouse() {
+  // a press whose release never came (tab closed, focus lost, key event lost): nothing stays held, no thumb keeps selecting
+  clearTimeout(timeout)
+  longClick = gesture = mouseDown = oskDown = 0
+}
+
 function mouseMove(e) {
+  if (mouseDown && mouseDown != 3 && !e.buttons) releaseMouse() // a real button is no longer down (3 = the helper's right button)
   let id = e.target.id
   if (!myNav.style.display) overEditor = !overMedia && captions && id != 'myMask' ? 1 : 0
   if (innerHeight == outerHeight) {
@@ -2913,10 +2926,12 @@ function Flip() {
 
 function mouseBack() {
   overTitle = 0
+  const held = longClick
+  releaseMouse() // back always ends any press the page still thinks is down
   if (closeOsk()) return
   else if (playing) closePlayer()
   else if (thumb.style.pop > 1) closePic()
-  else if (longClick) window.close()
+  else if (held) window.close()
   else if (myContent.scrollTop > 50)
     myContent.scrollTo(0, 0) // else scroll to page top
   else {

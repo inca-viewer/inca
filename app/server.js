@@ -431,6 +431,15 @@ const server = http.createServer(async (req, res) => {
                                 return;
                             }
                         }
+                        if (provider === 'qwen' || provider === 'kitten') {
+                            // installed in Setup, started on first use
+                            const a = await ai.ensureEngine(provider);
+                            if (!a.ok) {
+                                res.writeHead(503, { 'Content-Type': 'application/json' });
+                                res.end(JSON.stringify({ error: a.message || 'voice server not available' }));
+                                return;
+                            }
+                        }
                         if (provider === 'zonos') {
                             // first use: download question (about 2.4 GB), then start the Zonos server
                             const z = await require('./lib/zonos').ensure();

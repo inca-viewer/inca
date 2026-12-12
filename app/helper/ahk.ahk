@@ -35,6 +35,8 @@
   Global gesture
   Global timer					; click down timer
   Global backLong				; long back press done (tab closed)
+  Global backHeld				; back button down seen, its release not handled yet
+  Global backPhys				; the hook sees the real back button (0 when mouse software injects it)
   Global xRef					; current mouse position
   Global yRef
   Global command				; java message commands to this program
@@ -141,10 +143,12 @@
     longClick =
     lastClick =
     backLong := 0
+    backHeld := 1
+    backPhys := GetKeyState("XButton1", "P")	; a real press reads as held right now; an injected one never does
     SetTimer, Timer_up, -350
     return
   Timer_up:					; long back key press
-    if !GetKeyState("XButton1", "P")		; already released (release late or lost): never close
+    if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
       return
     backLong := 1
     IfWinActive, ahk_group Browsers
@@ -153,6 +157,7 @@
     return
   XButton1 up::
     SetTimer, Timer_up, Off
+    backHeld := 0
     if backLong					; longClick already done ^
       return
     IfWinExist, ahk_class OSKMainClass
@@ -182,11 +187,15 @@
     MouseGetPos, xRef, yRef, winId, ctrl
     WinGet, ctrlList, ControlList, ahk_id %winId%
     StringReplace, click, A_ThisHotkey, ~,, All
+    down22 := 0
     if (!fullscreen && ctrlList == "MozillaCompositorWindowClass1")	; firefox bookmarks dropdown
       send, {RButton}
     else if (winId != WinExist("ahk_class Shell_TrayWnd"))
       if (incaTab && click == "RButton" && (xRef > A_ScreenWidth -400 || yRef > 400 || fullscreen))
+        {
         send, {F22}							; tell browser Rbutton down
+        down22 := 1
+        }
     lastClick := click
     loop
       {
@@ -205,6 +214,8 @@
             send, {F23}
           else if (!gesture && !longClick)
             send, {RButton}
+          else if (down22 && longClick)
+            send, {F23}							; F22 went out but this area sends no F23: release the page's button state
         break
         }
       }

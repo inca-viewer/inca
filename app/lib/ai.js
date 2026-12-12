@@ -173,6 +173,65 @@ function ensureServer() {
     return starting;
 }
 
+// Qwen and Kitten: their servers (inca_ai.py serve --engine X) start on first use once Setup has installed them
+const ENGINES = { qwen: ['Qwen', 8005], kitten: ['Kitten', 8006] };
+const engines = {};
+function ensureEngine(id) {
+    if (engines[id]) return engines[id];
+    engines[id] = (async () => {
+        const [name, port] = ENGINES[id];
+        if (await portOpen(port)) return { ok: true };
+        const m = require('./models');
+        if (!m.installed('runtime') || !m.installed(id))
+            return { ok: false, message: name + ' is not installed - download it in Setup, Voice models' };
+        const logFile = path.join(DATA, 'temp', id + '.log');
+        const args = ['serve', '--engine', id];
+        popup.set('starting ' + name + '...', { sticky: true });
+        try {
+            fs.mkdirSync(path.dirname(logFile), { recursive: true });
+            if (isWin) {
+                const inner =
+                    'cmd.exe /c cd /d "' +
+                    TOOLS +
+                    '" && ai\\ai-env.bat ai\\inca_ai.py ' +
+                    args.join(' ') +
+                    ' > "' +
+                    logFile +
+                    '" 2>&1';
+                spawnHiddenWin(inner, TOOLS, id + '-run.vbs');
+            } else {
+                const out = fs.openSync(logFile, 'a');
+                const child = spawn(process.env.INCA_AI_PYTHON || 'python3', [path.join(AI(), 'inca_ai.py'), ...args], {
+                    cwd: TOOLS,
+                    detached: true,
+                    stdio: ['ignore', out, out],
+                    env: process.env
+                });
+                child.on('error', e => log(id + '-spawn-failed', 0, e && e.message));
+                child.unref();
+            }
+        } catch (e) {
+            popup.clear();
+            log(id + '-spawn-failed', 0, e && e.message);
+            return { ok: false, message: 'could not start ' + name };
+        }
+        const t0 = Date.now();
+        while (Date.now() - t0 < START_MS) {
+            if (await portOpen(port)) {
+                popup.clear();
+                log(id + '-start', Date.now() - t0, 'port ' + port);
+                return { ok: true };
+            }
+            await new Promise(r => setTimeout(r, 500));
+        }
+        popup.clear();
+        return { ok: false, message: name + ' did not start (see data\\temp\\' + id + '.log)' };
+    })().finally(() => {
+        delete engines[id];
+    });
+    return engines[id];
+}
+
 // inca.vbs --launch: start Chatterbox now (hidden, in the background) only if the tools are already installed.
 // Do not prompt here. After a Setup install, ensure('tts') starts it on first use and leaves it running.
 function startAtLaunch() {
@@ -217,6 +276,7 @@ module.exports = {
     ensure,
     ensureInstalled,
     ensureServer,
+    ensureEngine,
     startAtLaunch,
     ready,
     route,
