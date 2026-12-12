@@ -2725,7 +2725,7 @@ function updateContext() {
   const addCue = playing && dur,
     hasCues = !!(cues && cues.textContent.trim()) // any cue line, skinny too
   myCue.innerHTML = addCue ? 'Add Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
-  myCue.style.display = addCue || hasCues ? '' : 'none' // Show Cues only when the track has cues
+  myCue.style.visibility = addCue || hasCues ? '' : 'hidden' // Show Cues only when the track has cues (cell stays, so the grid keeps its shape)
   myCue.classList.toggle('has', !!addCue && hasCues) // red, still clickable (not .done)
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
   if (cue) myDur.innerHTML = formatTime(time) + ' - ' + formatTime(end)

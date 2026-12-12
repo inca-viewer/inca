@@ -50,18 +50,12 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
     <a id="myDelete">Delete</a>
     <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a></div>
     <div class="nav-grid"><a id="myMp4">mp4</a><a id="myMp3">mp3</a><a id="myJpg">jpg</a><a id="mySrt">srt</a><a id="myJoin">join</a><a id="myIndex">index</a></div>
-    <a id="myCue">Cue</a>
-    <a id="myCap">Caption</a>
-    <a id="myPitch">Pitch</a>
-    <a id="mySpeed"></a>
-    <a id="mySkinny"></a>
-    <a id="myFlip">Flip</a>
-    <a id='myClone'>new clone</a>
-    <a id='myLoudnorm'>fix volume</a>
+    <div class="nav-grid"><a id="mySpeed"></a><a id="mySkinny"></a><a id="myPitch">Pitch</a><a id="myCue">Cue</a><a id="myCap">Caption</a><a id='myClone'>new clone</a><a id='myLoudnorm'>fix volume</a><a id="myFlip">Flip</a><a></a></div>
   </div>
   <div class="menu editor">
     <div class="nav-grid"><a data-act="myCut">cut</a><a data-act="myCopy">copy</a><a data-act="myPaste">paste</a></div>
     <div class="nav-grid2"><a id='myBookmark'>Bookmark</a><a id='myRate'>Speed</a><a id='myVol'>Volume</a><a id='myDelay'>Delay</a></div>
+    <div class="nav-grid2"><a id='myChatterbox'>Chatterbox</a><a id='myKitten'>Kitten</a></div>
     <a id="myVoiceHeader" style="color:pink">voice:</a>
     <div id="voiceSub" class="submenu"></div>
     <a id='myEmotion'>Emotion</a>
@@ -85,9 +79,6 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
       <a data-tag='chuckle'>chuckle</a>
       <a data-tag='laugh'>laugh</a>
     </div>
-    <a id='myChatterbox'>Chatterbox</a>
-    <a id='myKitten'>Kitten</a>
-    <a id='myElevenLabs'>Elevenlabs</a>
   </div>
 </div>
 

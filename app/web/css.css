@@ -1379,6 +1379,11 @@ body[data-toggles*=Reverse] a.sorted {
   margin-top: 0.2em;
 }
 
+/* main menu: wider, so the longer labels of the third grid (Add Cue 0:00, fix volume) fit their cells */
+#myNav.context:not(.editor-mode) {
+  width: 186px;
+}
+
 .context .nav-grid a, .context .nav-grid2 a {
   display: flex;
   align-items: center;
