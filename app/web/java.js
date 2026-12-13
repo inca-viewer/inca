@@ -985,7 +985,7 @@ function Play() {
     if (!captions) myPlayer.currentTime = syncStart
     if (!dur || thumbSheet || captions) userPlay = syncPlay = 0
     else userPlay = syncPlay = !(defPause && !playlist.match('/inca/music/'))
-    if (!more && lastIndex < listSize && index > lastIndex - 9) inca('More', lastIndex)
+    if (!more && lastIndex <= listSize && index > lastIndex - 9) inca('More', lastIndex)
     if (lastClick) {
       positionMedia(0.34)
       if (lastClick != 2) myNav.style.display = null
@@ -1351,7 +1351,7 @@ function timerEvent() {
   else if (playing) el = myPlayer
   else if (overTitle) el = title
   rect = el.getBoundingClientRect()
-  if (!more && lastIndex < listSize && myContent.scrollTop > myContent.scrollHeight - 2 * innerHeight)
+  if (!more && lastIndex <= listSize && myContent.scrollTop > myContent.scrollHeight - 2 * innerHeight)
     inca('More', lastIndex)
   xm = (xPos - rect.left) / rect.width
   ym = (yPos - rect.top) / rect.height
@@ -2394,7 +2394,7 @@ function inca(command, value, select, address, newTab) {
         while (Param(lastIndex)) {
           lastIndex++
         }
-        if (lastIndex === before) lastIndex = listSize
+        if (lastIndex === before) lastIndex = listSize + 1
         Param(keep)
       } else if (type == 'address') {
         if (newTab) {
