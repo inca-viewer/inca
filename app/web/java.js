@@ -2349,7 +2349,7 @@ function inca(command, value, select, address, newTab) {
     if (select) {
       select += ','
     } else select = ''
-    if (selected && !newTab) select = selected
+    if (selected && !newTab && !(command == 'Ffmpeg' && cue)) select = selected // a cue cut is on the player's media, not the selection
     value = typeof value === 'string' ? value.replaceAll('#', '𝌇') : (value ?? '')
     if (!address) address = ''
     let messages = '#' + command + '#' + value + '#' + select + '#' + address
@@ -2759,7 +2759,7 @@ function updateContext() {
   }
   const addCue = playing && dur,
     hasCues = !!(cues && cues.textContent.trim()) // any cue line, skinny too
-  myCue.innerHTML = addCue ? 'Add Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
+  myCue.innerHTML = addCue ? 'Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
   myCue.style.visibility = addCue || hasCues ? '' : 'hidden' // Show Cues only when the track has cues (cell stays, so the grid keeps its shape)
   myCue.classList.toggle('has', !!addCue && hasCues) // red, still clickable (not .done)
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
