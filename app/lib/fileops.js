@@ -105,6 +105,44 @@ function fileCopy(src, dest, overwrite) {
         return false;
     }
 }
+// async versions for MoveFiles: a 1 GB copy must not block the server, or the page's /popup poll stalls
+async function fileMoveA(src, dest, overwrite) {
+    if (!isFile(src)) return false;
+    dest = intoDir(src, dest);
+    const s = L(src),
+        d = L(dest);
+    if (exists(dest) && !sameCI(src, dest)) {
+        if (!overwrite) return false;
+        try {
+            await fs.promises.unlink(d);
+        } catch (e) {
+            return false;
+        }
+    }
+    try {
+        await fs.promises.rename(s, d);
+        return true;
+    } catch (e) {
+        if (e.code !== 'EXDEV') return false;
+        try {
+            await fs.promises.copyFile(s, d, fs.constants.COPYFILE_EXCL);
+            await fs.promises.unlink(s);
+            return true;
+        } catch (e2) {
+            return false;
+        }
+    }
+}
+async function fileCopyA(src, dest, overwrite) {
+    if (!isFile(src)) return false;
+    dest = intoDir(src, dest);
+    try {
+        await fs.promises.copyFile(L(src), L(dest), overwrite ? 0 : fs.constants.COPYFILE_EXCL);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
 function isDir(p) {
     try {
         return fs.statSync(L(p)).isDirectory();
@@ -370,7 +408,7 @@ async function moveFiles(ctx) {
                         newMedia = m.media + ' - Copy (' + k + ')';
                         if (!exists(m.mediaPath + '\\' + newMedia + '.' + m.ext)) break;
                     }
-                    if (!fileCopy(m.src, m.mediaPath + '\\' + newMedia + '.' + m.ext, 1)) {
+                    if (!(await fileCopyA(m.src, m.mediaPath + '\\' + newMedia + '.' + m.ext, 1))) {
                         fail = 'failed';
                         popup = 'Failed ' + n;
                         continue;
@@ -415,7 +453,7 @@ async function moveFiles(ctx) {
                 }
                 let ok = false;
                 for (let t = 0; t < 4; t++) {
-                    ok = long ? fileCopy(m.src, address + z) : fileMove(m.src, address + z);
+                    ok = long ? await fileCopyA(m.src, address + z) : await fileMoveA(m.src, address + z);
                     if (ok) break;
                     await sleep(50);
                 }
