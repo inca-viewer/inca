@@ -15,6 +15,7 @@ const R = require('./render');
 const platform = require('./platform'); // Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
+const live = require('./popup');
 
 const nav = () => require('./nav'); // lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -22,6 +23,15 @@ const CHECK = String.fromCharCode(0x2713); // Chr(0x2713)
 const inca = asWin(INCA); // Inca folder with backslashes
 const cache = (...p) => path.join(DATA, ...p);
 const L = p => toLocal(p);
+
+// running count in the page's popup ("4 of 25"); the page polls /popup. Cleared shortly after the work, so the final toast is not wiped.
+function count(i, n) {
+    if (n > 1) live.set(i + ' of ' + n, { sticky: true });
+}
+function countEnd() {
+    const held = (live.current() || {}).text;
+    setTimeout(() => live.clearIf(held), 500);
+}
 
 // ---------- file helpers ----------
 function exists(p) {
@@ -344,10 +354,13 @@ async function moveFiles(ctx) {
     if (truthy(ctx.playlist) && !includesCI(address, '\\inca\\') && !long) popup = 'Use Long Click';
     else {
         const fields = String(ctx.selected || '').split(',');
+        const total = fields.filter(isNumeric).length;
+        let shown = 0;
         for (let i = 0; i < fields.length; i++) {
             const n = i + 1,
                 id = fields[i];
             if (!isNumeric(id)) continue;
+            count(++shown, total);
             let m = media(ctx.folder, id);
             if (toPlaylist) {
                 if (long && PL.read(L(address)).some(e => PL.same(e, m.src, m.seek))) {
@@ -413,6 +426,7 @@ async function moveFiles(ctx) {
             }
         }
     }
+    countEnd();
     if ((popup || done) && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
     if (!popup && done) {
         // what happened: fav/music target from a folder = added; from a playlist (fav to fav) or to a folder:
@@ -617,7 +631,13 @@ const handlers = {
                         const m = media(msg.folder, id);
                         if (m && m.ok) items.push({ n: i + 1, src: L(m.src) });
                     });
-                await recycleMany(items.map(x => x.src)); // one PowerShell for all of them
+                const srcs = items.map(x => x.src);
+                for (let i = 0; i < srcs.length; i += 5) {
+                    // a PowerShell per 5 files, so the popup can count
+                    count(Math.min(i + 5, srcs.length), srcs.length);
+                    await recycleMany(srcs.slice(i, i + 5));
+                }
+                countEnd();
                 for (const x of items) popup = (fs.existsSync(x.src) ? 'Error ' : 'Deleted ') + x.n;
             } else await deleteEntries(st.playlist, msg.folder, msg.selected);
             return refresh(msg.folder, 2, lastOfSelection(msg.selected), popup);

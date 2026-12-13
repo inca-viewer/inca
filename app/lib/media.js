@@ -21,7 +21,7 @@ const { includesCI } = require('./text');
 const { appendText, deleteFile, readText } = require('./textfile');
 const { getMedia, mediaType } = require('./mediainfo');
 const PL = require('./playlist');
-const { recycle } = require('./recycle');
+const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
 
 function mkdirp(d) {
@@ -595,6 +595,7 @@ async function join(folder, select, job) {
     if (!ids[1]) return { toast: '' };
     setProgress(job, 'joining media');
     const copied = [];
+    const srcs = [];
     let str = '';
     let last = null;
     let i = 0;
@@ -614,6 +615,7 @@ async function join(folder, select, job) {
             continue;
         }
         copied.push(fullPath);
+        srcs.push(toLocal(m.src));
         let escaped = fullPath.replace(/'/g, "'\\'");
         escaped = escaped.split('\\').join('/');
         str += "file '" + escaped + "'\r\n";
@@ -630,8 +632,9 @@ async function join(folder, select, job) {
     if (r.code) toast = 'failed';
     else {
         const inp = path.join(last.mediaPath, last.media + ' -join.' + last.ext);
-        const neu = await transcode('myMp4', inp, 0, 0, job);
-        if (neu) await index(neu, 1, 1, job);
+        const neu = await transcode('myMp4', inp, 0, 0, job); // returns nothing when the inputs were Inca encoded already
+        if (neu || fs.existsSync(outJoin)) await index(neu || inp, 1, 1, job);
+        if (fs.existsSync(outJoin) || neu) await recycleMany(srcs.filter(f => f !== outJoin)); // inputs to the Recycle Bin
     }
     for (const f of copied) deleteFile(f);
     deleteFile(listFile);

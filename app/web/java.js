@@ -31,6 +31,7 @@ let overTitle = 0 // text input fields, allow cut paste
 let overEditor = 0 // over editor panel
 let editing = 0 // 1 = over textarea 2 = editing
 let incaBusy = 0 // messaging to server
+let incaBusyAt = 0 // when it started
 let Zindex = 1 // element zIndex
 let rect // element dimensions
 let size = 0 // file size (from inca)
@@ -2326,8 +2327,9 @@ function reloadIfHeld() {
 function inca(command, value, select, address, newTab) {
   // server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
   flushPrefs() // a pref changed just before: saved before the page is rebuilt or left
-  if (incaBusy) return
+  if (incaBusy && Date.now() - incaBusyAt < 10000) return // a request with no answer after 10 s no longer blocks
   incaBusy = true
+  incaBusyAt = Date.now()
   more = 1
   if (!selected && !newTab) navPending(pendingName(command, address))
   if (

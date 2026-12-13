@@ -600,7 +600,7 @@ async function run(msg, opts) {
             st.index = 0;
             st.keepOrder = 1;
             st.onlyIfChanged = 1;
-        } else if (truthy(st.reload) && st.sort === 'Shuffle') st.reload = 1;
+        } else if (truthy(st.reload) && st.sort === 'Shuffle' && !isDownloads(st.path)) st.reload = 1;
     } else if (cmd === 'Pause') {
         st.defPause = st.value;
         await renderPage(st, 1);
