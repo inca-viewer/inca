@@ -2842,7 +2842,7 @@ function Ffmpeg(id) {
     decodeURIComponent(myPlayer.src) +
     '|' +
     myPlayer.currentTime.toFixed(2)
-  let select = playing || selected || overMedia || 0
+  let select = playing || index || overMedia || 0
   runJob(
     'Ffmpeg',
     target,
