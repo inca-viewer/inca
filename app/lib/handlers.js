@@ -503,7 +503,7 @@ const handlers = {
             if (!(tab.playlist || tab.searchTerm) && !tab.path)
                 return toast('page out of date - open the folder again');
         }
-        const snap = { folder: msg.folder, value: msg.value, selected: msg.selected, address: msg.address };
+        const snap = { folder: msg.folder, value: msg.value, selected: msg.selected, address: msg.address, fileList: media.readFileList(msg.folder) };
         const job = queue.enqueue(j => media.ffmpegJob(snap, j));
         return OUT('job|' + job.id);
     },

@@ -891,7 +891,7 @@ async function ffmpegJob(msg, job) {
     auxSrc = replaceAllCI(auxSrc, SERVER, '');
     auxSrc = auxSrc.split('/').join('\\');
 
-    const fileList = readFileList(msg.folder);
+    const fileList = msg.fileList || readFileList(msg.folder); // list as it was when queued: an earlier cut landing in the folder shifts the ids
     let sta = 0,
         end = 0;
     if (cue) {
@@ -1003,6 +1003,7 @@ function aiReadyExists() {
 }
 
 module.exports = {
+    readFileList,
     index,
     transcode,
     join,
