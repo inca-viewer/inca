@@ -2326,8 +2326,6 @@ function reloadIfHeld() {
 function inca(command, value, select, address, newTab) {
   // server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
   flushPrefs() // a pref changed just before: saved before the page is rebuilt or left
-  panelKeep = panelFromClick // only the click that started this request
-  panelFromClick = ''
   if (incaBusy) return
   incaBusy = true
   more = 1
@@ -2407,7 +2405,7 @@ function inca(command, value, select, address, newTab) {
         popCancel()
         window._incaNavGo = 1
         if (lastClick === 2) window.open(content, '_blank')
-        else window.location.href = panelKeep ? content + '#panel=' + panelKeep : content
+        else window.location.href = content
       } else if (type == 'reload') {
         if (newTab) {
           window.open(location.href, '_blank')
@@ -4455,8 +4453,6 @@ icons.forEach(a => {
   )
   a.addEventListener('mouseleave', () => clearTimeout(dwell))
 })
-let panelFromClick = '',
-  panelKeep = '' // panel entry clicked here, carried to the page it opens as #panel=<key>
 panelLoad()
 panelOpen('Fol')
 showCarriedToast() // before onload (load waits for thumbnails / posters ~1.5s)
@@ -4485,21 +4481,5 @@ myPanel.addEventListener('mousedown', e => {
     else inca(c.dataset.c, index, '', c.dataset.k, 1)
     return
   }
-  // a Fol, Music or Fav entry clicked here: the page it opens shows that section at the chunk holding it (see panelKeep)
-  panelFromClick = e.button != 1 && /^(fol|music|fav)\|/.test(c.dataset.k) ? c.dataset.k : ''
   inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k)
-})
-addEventListener('load', () => {
-  // after onload's panelOpen: show the chunk of the entry clicked in the panel, and mark it; any other load starts at the first chunk
-  const m = location.hash.match(/^#panel=((fol|music|fav)\|\d+)$/)
-  if (!m) return
-  history.replaceState(null, '', location.href.split('#')[0]) // a reload or later visit starts at the first chunk
-  const k = m[1],
-    sec = { fol: 'Fol', music: 'Music', fav: 'Fav' }[m[2]],
-    i = (pnl[sec] || []).findIndex(x => x.k == k)
-  if (i < 0 || !pnl[sec][i].on) return // not the page that entry opens
-  pnlSec = sec
-  pnlPg = Math.floor(i / PANEL)
-  panelDraw()
-  searchIcon()
 })
