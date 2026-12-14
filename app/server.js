@@ -294,7 +294,7 @@ function sendReply(res, content, fromNode) {
         res.end();
         return;
     }
-    h['Content-Type'] = 'application/text';
+    h['Content-Type'] = 'application/text; charset=utf-8';
     res.writeHead(200, h);
     res.end(content);
 }
@@ -679,7 +679,7 @@ const server = http.createServer(async (req, res) => {
                         trace(route + '-link+render', cmd, Date.now() - t0, reply);
                         return;
                     }
-                    res.writeHead(200, { 'Content-Type': 'application/text' });
+                    res.writeHead(200, { 'Content-Type': 'application/text; charset=utf-8' });
                     res.end(ahkOut);
                     trace(route + '-link', cmd, Date.now() - t0, ahkOut);
                 } catch (err) {
