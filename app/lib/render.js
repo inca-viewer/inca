@@ -918,6 +918,12 @@ function discoverSubfolders(state) {
             if (!includesCI(subfolders, win)) newSubs += win + '|';
         }
         subfolders = (newSubs + subfolders).replace(/^\|+|\|+$/g, '');
+        // one open branch: keep only entries whose parent is on the path to this folder (as if it were the only click)
+        const here = (asWin(state.path).replace(/\\+$/, '') + '\\').toLowerCase();
+        subfolders = subfolders
+            .split('|')
+            .filter(e => e && here.startsWith(e.replace(/[^\\]+\\$/, '').toLowerCase()))
+            .join('|');
     }
     if (state.playlist || state.searchTerm) subfolders = '';
     if (includesCI(state.fol, x)) showSubs = '';
