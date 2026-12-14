@@ -21,6 +21,7 @@ let mouseDown = 0 // state is cleared after mouseup
 let lastClick = 0 // state is preserved after mouseup
 let lastMedia = 0 // previous media
 let lastSeek = 0 // previous media time
+let hoverSeek = -1 // time a click on the seekbar would go to (-1 = cursor not on it)
 let start = 0 // start time
 let defStart = 0 // default start
 let longClick = 0 // state is preserved
@@ -1747,6 +1748,17 @@ function positionEditor() {
   editor.style.top = r.bottom + 24 + 'px'
 }
 
+function seekAt(x) {
+  // cursor ratio across the bar -> nearest thumbsheet sprite { k, t }; the first and last 5% are dead zones: 0 and dur
+  if (x < 0.05) return { k: 0, t: 0 }
+  if (x > 0.95) return { k: 35, t: dur }
+  const o = dur > 61 ? 20 : 0
+  const z = (((x - 0.05) / 0.9) * dur - o) / (dur - o)
+  const k = Math.min(35, Math.max(0, Math.round((200 * z - 4) / 5)))
+  const zk = (5 * k + 4) / 200
+  return { k, t: o - zk * o + dur * zk }
+}
+
 function seekbar() {
   // seekbar bar beneath player
   updateContext()
@@ -1771,25 +1783,22 @@ function seekbar() {
   mySeek.style.left = cueX + 'px'
   if (myNav.style.display || cue || (seekTimer > 3 && dur && zoom == 1 && !title.matches(':hover'))) {
     mySeek.style.background = cue ? 'red' : null
-    if (!playing && xm < 1) cueW = rect.width * xm
+    if (!playing && xm < 1) cueW = rect.width * (xm < 0.05 ? 0 : xm)
     cueW = Math.min(cueW, rect.width)
     mySeek.style.width = cueW + 'px'
     if (dur) mySeek.style.opacity = 1
-    if (xm > 0 && xm < 1 && (ym > trigger() || yw > 0.95) && ym < 1 && !thumbSheet && !sheets && delay < 30)
-      myPic.style.opacity = 1
-    else myPic.style.opacity = 0
+    const over = xm > 0 && xm < 1 && (ym > trigger() || yw > 0.95) && ym < 1 && !thumbSheet && !sheets && delay < 30
+    myPic.style.opacity = over ? 1 : 0
     const fit = playing && scaleY <= 0.4
     myPic.style.width = (fit ? rect.width : thumb.offsetWidth) + 'px'
     myPic.style.height = (fit ? rect.height : thumb.offsetHeight) + 'px'
     myPic.style.top = Math.min(rect.top + rect.height, innerHeight) - myPic.offsetHeight + 'px'
     if (playing && !fit) myPic.style.left = xPos - (skinny * myPic.offsetWidth) / 2 + 'px'
     else myPic.style.left = rect.left + rect.width / 2 - (skinny * myPic.offsetWidth) / 2 + 'px'
-    let x = (xPos - rect.left) / rect.width // set myPic sprite and set start
-    let thumbIndex = Math.ceil(x * 35)
-    let z = (5 * (thumbIndex + 1) - 1) / 200
-    let offset = dur > 61 ? 20 : 0
-    let seek = offset - z * offset + dur * z // calculate sprite timestamp
-    if (seek >= 0 && seek < dur) start = seek
+    const s = seekAt((xPos - rect.left) / rect.width) // set myPic sprite and set start
+    const thumbIndex = s.k
+    if (dur) start = s.t
+    hoverSeek = over && dur ? start : -1
     if (!thumbIndex || type != 'video') {
       myPic.style.backgroundSize = '100%'
       myPic.style.backgroundImage = thumb.poster ? 'url(\"' + thumb.poster + '\")' : ''
@@ -1802,6 +1811,7 @@ function seekbar() {
   } // media flipped
   else {
     mySeek.style.opacity = myPic.style.opacity = 0
+    hoverSeek = -1
     start = defStart
   }
 }
@@ -2764,10 +2774,11 @@ function updateContext() {
   myCue.innerHTML = addCue ? 'Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
   myCue.style.visibility = addCue || hasCues ? '' : 'hidden' // Show Cues only when the track has cues (cell stays, so the grid keeps its shape)
   myCue.classList.toggle('has', !!addCue && hasCues) // red, still clickable (not .done)
+  const hs = hoverSeek >= 0 ? ' - ' + formatTime(hoverSeek) : '' // seek position under the cursor
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
   if (cue) myDur.innerHTML = formatTime(time) + ' - ' + formatTime(end)
-  else if (dur && playing) myDur.innerHTML = formatTime(myPlayer.currentTime) + ' - ' + formatTime(dur)
-  else if (dur) myDur.innerHTML = formatTime(dur)
+  else if (dur && playing) myDur.innerHTML = formatTime(myPlayer.currentTime) + ' - ' + formatTime(dur) + hs
+  else if (dur) myDur.innerHTML = formatTime(dur) + hs
   else myDur.innerHTML = ''
 }
 

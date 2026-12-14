@@ -34,8 +34,80 @@ function exists(file) {
 // The paths go in the INCA_FILES environment variable (one per line), never inside the command text, so a name with
 // & ' $ ( ) or a quote cannot change the command.
 // A folder goes as one Recycle Bin item (clean cache sends whole folders).
-const DELETE_LIST =
-    "Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; foreach ($f in $env:INCA_FILES -split [char]10) { try { if (Test-Path -LiteralPath $f -PathType Container) { $fs::DeleteDirectory($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } } catch {} }";
+const ADD = "Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; ";
+const LOOP =
+    "foreach ($f in $list) { try { if (Test-Path -LiteralPath $f -PathType Container) { $fs::DeleteDirectory($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } } catch {} }";
+const DELETE_LIST = ADD + '$list = $env:INCA_FILES -split [char]10; ' + LOOP;
+
+// One PowerShell is kept running (starting one and loading Add-Type costs about a second per delete). Each job is a
+// line on its stdin: the paths as base64 (no quoting problems), answered by INCA_DONE. It stops after a minute idle.
+// If it does not answer, or cannot start, we fall back to a PowerShell per call.
+let worker = null;
+let workerBad = false;
+let workerChain = Promise.resolve();
+
+function startWorker() {
+    const p = spawnFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], { windowsHide: true });
+    if (!p.stdin || !p.stdout) throw new Error('no pipes');
+    const w = { p, buf: '', done: null, used: false, timer: null };
+    const end = ok => {
+        if (worker === w) worker = null;
+        clearTimeout(w.timer);
+        if (w.done) w.done(ok);
+        w.done = null;
+    };
+    p.stdout.on('data', d => {
+        w.buf += d;
+        if (w.buf.includes('INCA_DONE')) {
+            w.used = true;
+            if (w.done) w.done(true);
+            w.done = null;
+        }
+    });
+    p.on('error', () => end(false));
+    p.on('close', () => end(false));
+    p.stdin.on('error', () => {});
+    p.stdin.write(ADD + '\n');
+    if (p.unref) p.unref();
+    w.kill = () => {
+        try {
+            p.kill();
+        } catch (e) {}
+        end(false);
+    };
+    return w;
+}
+
+function viaWorker(files) {
+    const job = async () => {
+        if (workerBad || platform !== 'win32') return false;
+        let w;
+        try {
+            w = worker || (worker = startWorker());
+        } catch (e) {
+            workerBad = true;
+            return false;
+        }
+        clearTimeout(w.timer);
+        w.buf = '';
+        const b64 = Buffer.from(files.join('\n'), 'utf8').toString('base64');
+        const ok = await new Promise(resolve => {
+            const t = setTimeout(() => w.kill(), w.used ? 120000 : 15000); // a new one must answer quickly
+            w.done = ok => {
+                clearTimeout(t);
+                resolve(ok);
+            };
+            const get = "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64 + "'))";
+            w.p.stdin.write('$list = ' + get + ' -split [char]10; ' + LOOP + "; 'INCA_DONE'\n");
+        });
+        if (!ok && !w.used) workerBad = true;
+        if (ok) w.timer = setTimeout(() => w.kill(), 60000);
+        return ok;
+    };
+    const run = workerChain.then(job, job);
+    workerChain = run.catch(() => {});
+    return run;
+}
 
 // A missing file is a no-op.
 async function recycle(file) {
@@ -61,16 +133,19 @@ async function recycleMany(files) {
         let n = 0,
             len = 0;
         while (i + n < files.length && (n === 0 || len + files[i + n].length < 20000)) len += files[i + n++].length + 1;
+        const part = files.slice(i, i + n);
         try {
-            await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 120000, {
-                INCA_FILES: files.slice(i, i + n).join('\n')
-            });
+            if (!(await viaWorker(part)))
+                await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 120000, {
+                    INCA_FILES: part.join('\n')
+                });
         } catch (e) {}
         i += n;
     }
 }
 
-function recycleWindows(file) {
+async function recycleWindows(file) {
+    if (await viaWorker([String(file)])) return true;
     return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DELETE_LIST], 0, {
         INCA_FILES: String(file)
     });
