@@ -823,7 +823,8 @@ async function clickEvent(e) {
     }
     if (overTitle && (longClick || overTitle == 2)) {
       if (overTitle != 2) {
-        const c = Math.max(0, title.selectionStart - 1) // one before where the click put the caret: setting value would move it to the end
+        const v = title.value
+        const c = Math.max(0, title.selectionStart - (v.length - v.trimStart().length)) // keep the caret where clicked
         title.value = title.defaultValue.trim()
         title.setSelectionRange(c, c)
       }

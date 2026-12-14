@@ -139,8 +139,7 @@ const ROW = `<div id='entry%j%' class='entry-row' data-params='%type%,%start%,%d
  onmouseout="thumb%j%.style.opacity=0"><div class="thumb-wrap"><video id='thumb%j%' class='thumb2' onwheel='if (zoom > 1) wheelEvent(event)'
  %poster% preload=%preload% muted loop disableRemotePlayback type="video/mp4"></video><video id="vid%j%" style='display: none'
  src=%src% preload='none' type='video/mp4'></video>
- </div><div>%j%</div><div>%size%</div><div>%ext%</div><div>%date%</div><div>%durT%</div><div id='myFavicon%j%' class='favicon %favj%' style='position: relative; text-align: right; translate:1.6em 0.4em'>%favicon%</div><div class='title-cell'><textarea id="title%j%" class='title' style='top:0.1em' autocomplete='off' onmouseenter='Param(%j%)'>
- %media_s%</textarea></div>%fo%</div>
+ </div><div>%j%</div><div>%size%</div><div>%ext%</div><div>%date%</div><div>%durT%</div><div id='myFavicon%j%' class='favicon %favj%' style='position: relative; text-align: right; translate:1.6em 0.4em'>%favicon%</div><div class='title-cell'><textarea id="title%j%" class='title' style='top:0.1em' autocomplete='off' onmouseenter='Param(%j%)'>%media_s%</textarea></div>%fo%</div>
  %caption%<span id='cues%j%' style='display: none'>%cues%</span>
 
 `;
@@ -163,8 +162,7 @@ const GRID = `<div id="entry%j%" class='entry' data-params='%type%,%start%,%dur%
 // One track in the music view (music.js). Only the number, title, folder and length show; the hidden part keeps the
 // ids java.js's Param() reads (thumb, vid, title, favicon, cues), so the context menu still knows the hovered track.
 const MUSIC_ROW = `<div id='entry%j%' class='music-row' data-params='%type%,%start%,%dur%,%size%' data-m3u-start='%m3uStart%' data-src=%src%>
- <img class='mr-thumb' %posterSrc% alt="" draggable="false"><span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>
- %media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
+ <img class='mr-thumb' %posterSrc% alt="" draggable="false"><span class='mr-hide'><video id='thumb%j%' preload='none' muted></video><video id='vid%j%' preload='none'></video><textarea id='title%j%' tabindex='-1'>%media_s%</textarea><span id='myFavicon%j%' class='favicon %favj%'>%favicon%</span><span id='cues%j%'>%cues%</span></span>
  <span class='mr-num'>%j%</span><span class='mr-title'>%media_t%</span><span class='mr-fold'>%fold_t%</span><span class='mr-dur'>%durM%</span><span class='mr-cue'>%cueM%</span><span class='mr-pos'></span><span class='mr-eq'></span></div>
 `;
 
