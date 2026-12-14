@@ -2869,6 +2869,7 @@ function Ffmpeg(id) {
 function runJob(command, value, select, address, reloadTo, queuedToast) {
   lastJobId = 0
   inca(command, value, select, address).then(() => {
+    if (command === 'Ffmpeg') clearSelection() // the job has its own copy of the selection
     const id = lastJobId
     if (!id) return
     if (queuedToast) toast(queuedToast)
