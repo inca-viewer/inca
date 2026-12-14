@@ -822,7 +822,11 @@ async function clickEvent(e) {
       return
     }
     if (overTitle && (longClick || overTitle == 2)) {
-      if (overTitle != 2) title.value = title.defaultValue.trim()
+      if (overTitle != 2) {
+        const c = title.selectionStart // where the click put the caret: setting value would move it to the end
+        title.value = title.defaultValue.trim()
+        title.setSelectionRange(c, c)
+      }
       overTitle = 2
       lastMedia = index
       return
