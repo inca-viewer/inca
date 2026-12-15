@@ -1794,7 +1794,7 @@ function seekbar() {
     if (dur) mySeek.style.opacity = 1
     const over = xm > 0 && xm < 1 && (ym > trigger() || yw > 0.95) && ym < 1 && !thumbSheet && !sheets && delay < 30
     myPic.style.opacity = over ? 1 : 0
-    const fit = playing && scaleY <= 0.4
+    const fit = playing && (myPlayerWrap._z || scaleY) <= 0.4 // the player's real scale (editor shrinks it to 0.3x)
     myPic.style.width = (fit ? rect.width : thumb.offsetWidth) + 'px'
     myPic.style.height = (fit ? rect.height : thumb.offsetHeight) + 'px'
     myPic.style.top = Math.min(rect.top + rect.height, innerHeight) - myPic.offsetHeight + 'px'
