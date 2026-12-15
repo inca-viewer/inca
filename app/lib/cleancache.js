@@ -2,6 +2,7 @@
 // Thumbs, posters and durations are rebuilt on demand, so they are deleted outright (recycling thousands loads Explorer).
 //   thumbs, posters, durations, json, srt, cues, speech   all named after the media file without its extension (poster: "name 24.0.jpg" too)
 //   old leftovers (data\html, node-trace.old.log, settings.bad.json, temp\chatterbox.log)
+//   fav\*.m3u, music\*.m3u entries whose file is gone (drive reachable) are removed, listed in Downloads\orphan links.txt
 //   settings.json page prefs of folders / playlists that no longer exist (settings.json is copied to the Recycle Bin first)
 // A name counts as "still there" when a file with it exists under any media folder Inca knows (settings.ini MediaFolders and Fol,
 // Downloads, Pictures, every folder in settings.json) or when any playlist (fav, music, temp, saved pages) lists it. The per-media
@@ -10,7 +11,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { INCA, DATA, LOGS, toLocal, splitWinPath } = require('./paths');
+const { INCA, DATA, LOGS, P, toLocal, splitWinPath } = require('./paths');
 const R = require('./render');
 const PL = require('./playlist');
 const S = require('./settings');
@@ -80,6 +81,24 @@ function addPlaylist(file, names) {
     for (const e of PL.read(file)) names.add(nameOf(e.path));
 }
 
+// fav / music playlist entries whose file is surely gone (History has its own start-up trim; duplicates are kept)
+function orphans() {
+    const out = [];
+    for (const d of [path.join(INCA, 'fav'), path.join(INCA, 'music')]) {
+        let names = [];
+        try {
+            names = fs.readdirSync(d).filter(f => /\.m3u$/i.test(f) && lc(f) !== 'history.m3u');
+        } catch (e) {}
+        for (const f of names) {
+            const file = path.join(d, f);
+            const list = PL.read(file);
+            const lost = list.filter(e => gone(e.path));
+            if (lost.length) out.push({ file, keep: list.filter(e => !lost.includes(e)), lost: lost.map(e => e.path) });
+        }
+    }
+    return out;
+}
+
 // the file name that keys a data entry, and the names it could belong to
 function keysOf(cat, name, ext) {
     const stem = name.slice(0, name.length - ext.length);
@@ -89,7 +108,7 @@ function keysOf(cat, name, ext) {
 }
 
 async function scan() {
-    const out = { cats: {}, left: [], prune: { ids: [], pages: [] }, blocked: [], htmlFiles: 0 };
+    const out = { cats: {}, left: [], prune: { ids: [], pages: [] }, blocked: [], htmlFiles: 0, orphans: orphans() };
     const st = S.read();
     const ini = R.loadSettings();
     const known = (list, hard) => list.map(r => ({ r, hard }));
@@ -171,7 +190,8 @@ async function scan() {
 }
 
 const files = out => Object.values(out.cats).flat().concat(out.left);
-const total = out => files(out).length + out.prune.ids.length + out.prune.pages.length;
+const lost = out => out.orphans.reduce((a, o) => a + o.lost.length, 0);
+const total = out => files(out).length + out.prune.ids.length + out.prune.pages.length + lost(out);
 const n = x => x.toLocaleString('en-US');
 
 function describe(out, did) {
@@ -189,6 +209,7 @@ function describe(out, did) {
     const p = out.prune;
     if (p.ids.length || p.pages.length) lines.push('page settings ' + n(p.ids.length + p.pages.length));
     const parts = [];
+    if (lost(out)) hard.push('playlist entries ' + n(lost(out)) + ' (listed in Downloads\\orphan links.txt)');
     if (hard.length) parts.push((did ? 'Deleted: ' : 'Would delete: ') + hard.join(', '));
     if (lines.length) parts.push((did ? 'Moved to the Recycle Bin: ' : 'Would move to the Recycle Bin: ') + lines.join(', '));
     let text = total(out) ? parts.join('. ') : 'Nothing to clean';
@@ -209,6 +230,19 @@ async function clean(go) {
     try {
         const out = await scan();
         if (!go) return { total: total(out), text: describe(out, 0) };
+        const dropped = [];
+        for (const o of out.orphans)
+            try {
+                if (PL.write(o.file, o.keep)) dropped.push(o.file, ...o.lost.map(x => '    ' + x), '');
+            } catch (e) {}
+        if (dropped.length)
+            try {
+                fs.appendFileSync(
+                    P.downloads('orphan links.txt'),
+                    new Date().toLocaleString('sv') + '  removed from playlists\r\n' + dropped.join('\r\n') + '\r\n'
+                );
+            } catch (e) {}
+        out.orphans = out.orphans.filter(o => dropped.includes(o.file));
         const all = files(out);
         const hard = new Set([...HARD].flatMap(c => out.cats[c] || []));
         for (const f of hard)
