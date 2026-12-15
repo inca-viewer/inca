@@ -1,4 +1,3 @@
-const autoTiming = 1 // batch 117 timing rules (out-of-sequence ends, auto repair, start-end readout): 0 = old behaviour
 const VIEW_MIN = 8,
   VIEW_MAX = 300,
   WIDTH_MIN = 40,
@@ -323,7 +322,7 @@ const caret = b => {
 }
 const fitRate = b => {
   const v = b?._voice?.src && myVoice.duration / (b._rate || 1) + (b._delay || 0)
-  const e = +b?.dataset.end || (autoTiming && b ? natEnd(b) : +b?.nextElementSibling?.dataset.start || b?._end)
+  const e = +b?.dataset.end || (b ? natEnd(b) : +b?.nextElementSibling?.dataset.start || b?._end)
   const r = (e - b?.dataset.start) / v
   return r > 0 ? Math.min(rate * 1.4, Math.max(rate * 0.6, r)) : rate
 }
@@ -350,12 +349,12 @@ const natEnd = b => {
   const n = b.nextElementSibling,
     s = +b.dataset.start,
     nx = n ? +n.dataset.start || 0 : dur || Infinity
-  if (!autoTiming || !n || nx > s) return Math.max(s, nx)
+  if (!n || nx > s) return Math.max(s, nx)
   return Math.max(s, Math.min(s + ((b === editingBlock && voiceLen(b)) || 4), dur || Infinity)) // out of sequence: voice length, else 4s
 }
 const fixSpan = (b, v) => {
   // own end that is zero, negative or under 60% of the voice: reset by rule 1 (starts untouched)
-  if (!autoTiming || b?.dataset.end === undefined) return
+  if (b?.dataset.end === undefined) return
   const s = +b.dataset.start,
     e = +b.dataset.end,
     nx = +b.nextElementSibling?.dataset.start
@@ -372,7 +371,7 @@ const repairTiming = b => {
 }
 myVoice.addEventListener('loadedmetadata', () => {
   const b = editingBlock
-  if (!autoTiming || !b) return
+  if (!b) return
   if (!b.dataset.end) b._end = natEnd(b) // out of sequence: voice length now known
   repairTiming(b)
 })
@@ -1553,7 +1552,7 @@ function timerEvent() {
 function playerTimes() {
   // start / end under myPlayer on hover, red while nudged
   const eb = editingBlock,
-    show = autoTiming && editing && captions == 2 && eb && playing && !thumbSheet && /^(video|audio)$/.test(type)
+    show = editing && captions == 2 && eb && playing && !thumbSheet && /^(video|audio)$/.test(type)
   myRange.classList.toggle('on', !!show)
   if (show) {
     const r = myPlayer.getBoundingClientRect()
@@ -3988,7 +3987,8 @@ function splitIfNeeded(e) {
   const nextSibling = block.nextSibling
   const idx = blocks.indexOf(block)
   block.textContent = part1
-  const end = +block.nextElementSibling?.dataset.start || dur || startSec + 4 // time split by text length
+  const v = voiceLen(block)
+  const end = +block.dataset.end || (v ? startSec + v : natEnd(block)) // this block's own end: Enter at the end follows on from it
   const newBlock = createBlock(
     null,
     +(startSec + ((end - startSec) * part1.length) / ((part1 + part2).length || 1)).toFixed(2),
