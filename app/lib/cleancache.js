@@ -1,7 +1,7 @@
 // Clean cache (Setup > Maintenance). Finds files in data\ whose media is gone and sends them to the Recycle Bin.
 // Thumbs, posters and durations are rebuilt on demand, so they are deleted outright (recycling thousands loads Explorer).
 //   thumbs, posters, durations, json, srt, cues, speech   all named after the media file without its extension (poster: "name 24.0.jpg" too)
-//   old leftovers (data\html, node-trace.old.log, settings.bad.json, temp\chatterbox.log)
+//   old leftovers (data\html, node-trace.old.log, settings.bad.json)
 //   fav\*.m3u, music\*.m3u entries whose file is gone (drive reachable) are removed, listed in Downloads\orphan links.txt
 //   settings.json page prefs of folders / playlists that no longer exist (settings.json is copied to the Recycle Bin first)
 // A name counts as "still there" when a file with it exists under any media folder Inca knows (settings.ini MediaFolders and Fol,
@@ -178,8 +178,7 @@ async function scan() {
     for (const f of [
         html,
         path.join(LOGS, 'node-trace.old.log'),
-        path.join(DATA, 'settings.bad.json'),
-        path.join(DATA, 'temp', 'chatterbox.log')
+        path.join(DATA, 'settings.bad.json') // not temp\chatterbox.log: the voice server holds it open, and each start overwrites it
     ])
         if (exists(f)) out.left.push(f);
 
