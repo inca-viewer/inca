@@ -81,21 +81,27 @@ function addPlaylist(file, names) {
     for (const e of PL.read(file)) names.add(nameOf(e.path));
 }
 
-// fav / music playlist entries whose file is surely gone (History has its own start-up trim; duplicates are kept)
+// fav / music playlist entries whose file is surely gone, subfolders too
+// (not History, which has its own start-up trim, nor the built 'all fav.m3u'; duplicates are kept)
 function orphans() {
     const out = [];
-    for (const d of [path.join(INCA, 'fav'), path.join(INCA, 'music')]) {
-        let names = [];
+    const walk = d => {
+        let list = [];
         try {
-            names = fs.readdirSync(d).filter(f => /\.m3u$/i.test(f) && lc(f) !== 'history.m3u');
+            list = fs.readdirSync(d, { withFileTypes: true });
         } catch (e) {}
-        for (const f of names) {
-            const file = path.join(d, f);
-            const list = PL.read(file);
-            const lost = list.filter(e => gone(e.path));
-            if (lost.length) out.push({ file, keep: list.filter(e => !lost.includes(e)), lost: lost.map(e => e.path) });
+        for (const x of list) {
+            const file = path.join(d, x.name);
+            if (x.isDirectory()) walk(file);
+            else if (/\.m3u$/i.test(x.name) && !['history.m3u', 'all fav.m3u'].includes(lc(x.name))) {
+                const all = PL.read(file);
+                const lost = all.filter(e => gone(e.path));
+                if (lost.length) out.push({ file, keep: all.filter(e => !lost.includes(e)), lost: lost.map(e => e.path) });
+            }
         }
-    }
+    };
+    walk(path.join(INCA, 'fav'));
+    walk(path.join(INCA, 'music'));
     return out;
 }
 
