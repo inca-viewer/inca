@@ -2298,6 +2298,7 @@ function watchPopup() {
         if (toast._carry) return // residual / saved hold and its 1s fade: do not clear, re-show, or re-arm the 2.5s clock
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
+        if (j.text && (playing || Number(myMask.style.opacity) > 0)) return // no popups over the player or mask
         if (j.text) {
           if (j.sticky && /^\d+$/.test(j.text)) countNote(j.text)
           else toast(j.text, j.sticky ? 0 : 2000)
@@ -2686,13 +2687,18 @@ function getSrt(scroll = 1) {
   lastBlock = scroll
   const src = document.getElementById('dat' + index)?.getAttribute('data')
   if (editor.style.display === 'flex') editor.style.opacity = 1 // resume visible after Play()
-  if (!src || editor.style.display === 'flex') {
+  if (editor.style.display === 'flex') {
     openAtTime = null
     return
   }
   editor.style.display = 'flex'
   captions = captions ? captions : 2
   undo = []
+  if (!src) {
+    openAtTime = null
+    openEditor('new caption') // no srt or json yet
+    return
+  }
   fetch(src, { cache: 'no-store' })
     .then(response => {
       return response.text()
@@ -3266,6 +3272,7 @@ async function closePlayer() {
   const i = playing || lastMedia
   if (i && !thumbSheet) saveResume(mediaSrc(i), t)
   let savedOk = 0
+  if (editing && !blocks.length) editing = 0 // editor never opened: nothing to save
   if (editing) {
     editing = 0
     const json = makeJSON().replaceAll('#', '𝌇')
