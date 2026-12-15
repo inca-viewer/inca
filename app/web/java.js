@@ -1,3 +1,4 @@
+const autoTiming = 1 // batch 117 timing rules (out-of-sequence ends, auto repair, start-end readout): 0 = old behaviour
 const VIEW_MIN = 8,
   VIEW_MAX = 300,
   WIDTH_MIN = 40,
@@ -133,6 +134,8 @@ const myUndo = Object.assign(document.createElement('div'), {
 myCancel.after(myUndo) // undo dropdown, rows built on hover
 const myTimes = Object.assign(document.createElement('div'), { id: 'myTimes', innerHTML: '<span></span><span></span>' })
 document.body.append(myTimes) // start / end under myPlayer
+const myRange = Object.assign(document.createElement('div'), { id: 'myRange' })
+document.body.append(myRange) // editing block start - end, centred under myPlayer
 const searchOv = Object.assign(document.createElement('div'), { id: 'search-ov' }) // replace mode colours
 searchInput.after(searchOv)
 searchOv.style.font = getComputedStyle(searchInput).font
@@ -320,7 +323,8 @@ const caret = b => {
 }
 const fitRate = b => {
   const v = b?._voice?.src && myVoice.duration / (b._rate || 1) + (b._delay || 0)
-  const r = ((+b?.dataset.end || +b?.nextElementSibling?.dataset.start || b?._end) - b?.dataset.start) / v
+  const e = +b?.dataset.end || (autoTiming && b ? natEnd(b) : +b?.nextElementSibling?.dataset.start || b?._end)
+  const r = (e - b?.dataset.start) / v
   return r > 0 ? Math.min(rate * 1.4, Math.max(rate * 0.6, r)) : rate
 }
 const trigger = () => {
@@ -343,9 +347,35 @@ const myCrop = Object.assign(document.createElement('div'), {
   style: 'position:fixed;display:none;border:1px dashed red;pointer-events:none;z-index:9999'
 })
 const natEnd = b => {
-  const n = b.nextElementSibling
-  return Math.max(+b.dataset.start, n ? +n.dataset.start || 0 : dur || Infinity)
+  const n = b.nextElementSibling,
+    s = +b.dataset.start,
+    nx = n ? +n.dataset.start || 0 : dur || Infinity
+  if (!autoTiming || !n || nx > s) return Math.max(s, nx)
+  return Math.max(s, Math.min(s + ((b === editingBlock && voiceLen(b)) || 4), dur || Infinity)) // out of sequence: voice length, else 4s
 }
+const fixSpan = (b, v) => {
+  // own end that is zero, negative or under 60% of the voice: reset by rule 1 (starts untouched)
+  if (!autoTiming || b?.dataset.end === undefined) return
+  const s = +b.dataset.start,
+    e = +b.dataset.end,
+    nx = +b.nextElementSibling?.dataset.start
+  if (!isFinite(s) || !isFinite(e) || (e > s && !(v && e - s < v * 0.6))) return
+  const t = Math.min(s + (v || (nx > s ? nx - s : 4)), dur || Infinity)
+  if (!(t > s)) return
+  b.dataset.end = b._end = +t.toFixed(2)
+  editing = 1
+}
+const repairTiming = b => {
+  // active block and the one before it
+  fixSpan(b, b === editingBlock ? voiceLen(b) : 0)
+  fixSpan(b?.previousElementSibling, 0)
+}
+myVoice.addEventListener('loadedmetadata', () => {
+  const b = editingBlock
+  if (!autoTiming || !b) return
+  if (!b.dataset.end) b._end = natEnd(b) // out of sequence: voice length now known
+  repairTiming(b)
+})
 const join = (p, n) => {
   // boundary p|n: drop p's json end, n starts where p's voice ends
   delete p.dataset.end
@@ -921,6 +951,7 @@ function getStart(id) {
       b.dataset.start = s
       if (voiceLen(b)) setEnd(b, +(s + voiceLen(b)).toFixed(2))
       editing = 1
+      repairTiming(b)
     }
     return
   }
@@ -1521,6 +1552,16 @@ function timerEvent() {
 
 function playerTimes() {
   // start / end under myPlayer on hover, red while nudged
+  const eb = editingBlock,
+    show = autoTiming && editing && captions == 2 && eb && playing && !thumbSheet && /^(video|audio)$/.test(type)
+  myRange.classList.toggle('on', !!show)
+  if (show) {
+    const r = myPlayer.getBoundingClientRect()
+    myRange.style.left = r.left + 'px'
+    myRange.style.top = r.bottom + 'px'
+    myRange.style.width = r.width + 'px'
+    myRange.textContent = mmss(+eb.dataset.start || 0, 1) + ' – ' + mmss(isFinite(eb._end) ? eb._end : dur, 1)
+  }
   const on = (captions == 2 || (!captions && ym > 0.8)) && playing && overMedia && !thumbSheet
   myTimes.classList.toggle('on', !!on)
   if (!on) return
@@ -3467,6 +3508,7 @@ const activateBlock = (block, play, force) => {
     block.style.outline = ''
   }
   block.dataset.hasMedia = !!block._voice?.src || hasMedia() ? '1' : '0'
+  repairTiming(block)
   updateBlockAlignments()
   setFade()
   updateFaceHighlights()

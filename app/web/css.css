@@ -1270,6 +1270,25 @@ body[data-toggles*=Reverse] a.sorted {
   color: red;
 }
 
+/* editing block start - end, centred under myPlayer */
+#myRange {
+  position: fixed;
+  z-index: 5004;
+  margin-top: -0.5em;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: #ffc0cb59;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+#myRange.on {
+  opacity: 1;
+}
+
 ::placeholder {
   color: pink;
 }
