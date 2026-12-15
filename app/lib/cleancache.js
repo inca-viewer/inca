@@ -1,4 +1,5 @@
-// Clean cache (Setup > Maintenance). Finds files in data\ whose media is gone and sends them to the Recycle Bin. Nothing is ever deleted.
+// Clean cache (Setup > Maintenance). Finds files in data\ whose media is gone and sends them to the Recycle Bin.
+// Thumbs, posters and durations are rebuilt on demand, so they are deleted outright (recycling thousands loads Explorer).
 //   thumbs, posters, durations, json, srt, cues, speech   all named after the media file without its extension (poster: "name 24.0.jpg" too)
 //   old leftovers (data\html, node-trace.old.log, settings.bad.json, temp\chatterbox.log)
 //   settings.json page prefs of folders / playlists that no longer exist (settings.json is copied to the Recycle Bin first)
@@ -26,6 +27,7 @@ const CATS = [
     ['cues', 'cues', '.txt'],
     ['speech', 'speech folders', '']
 ];
+const HARD = new Set(['thumbs', 'posters', 'durations']); // deleted, not recycled
 const dep = { rootOf: p => path.parse(p).root, recycleMany: files => recycle.recycleMany(files) }; // tests replace these
 const tick = () => new Promise(r => setImmediate(r));
 const exists = p => fs.existsSync(p);
@@ -173,9 +175,10 @@ const total = out => files(out).length + out.prune.ids.length + out.prune.pages.
 const n = x => x.toLocaleString('en-US');
 
 function describe(out, did) {
-    const lines = [];
+    const lines = [],
+        hard = [];
     for (const [cat, label] of CATS)
-        if (out.cats[cat] && out.cats[cat].length) lines.push(label + ' ' + n(out.cats[cat].length));
+        if (out.cats[cat] && out.cats[cat].length) (HARD.has(cat) ? hard : lines).push(label + ' ' + n(out.cats[cat].length));
     if (out.left.length)
         lines.push(
             'old leftovers ' +
@@ -185,9 +188,10 @@ function describe(out, did) {
         );
     const p = out.prune;
     if (p.ids.length || p.pages.length) lines.push('page settings ' + n(p.ids.length + p.pages.length));
-    let text = total(out)
-        ? (did ? 'Moved to the Recycle Bin: ' : 'Would move to the Recycle Bin: ') + lines.join(', ')
-        : 'Nothing to clean';
+    const parts = [];
+    if (hard.length) parts.push((did ? 'Deleted: ' : 'Would delete: ') + hard.join(', '));
+    if (lines.length) parts.push((did ? 'Moved to the Recycle Bin: ' : 'Would move to the Recycle Bin: ') + lines.join(', '));
+    let text = total(out) ? parts.join('. ') : 'Nothing to clean';
     if (out.blocked.length)
         text +=
             '. Orphan thumbs, posters, captions, cues and speech were skipped: ' +
@@ -206,11 +210,16 @@ async function clean(go) {
         const out = await scan();
         if (!go) return { total: total(out), text: describe(out, 0) };
         const all = files(out);
-        await dep.recycleMany(all);
+        const hard = new Set([...HARD].flatMap(c => out.cats[c] || []));
+        for (const f of hard)
+            try {
+                fs.unlinkSync(f);
+            } catch (e) {}
+        await dep.recycleMany(all.filter(f => !hard.has(f)));
         const stuck = new Set(all.filter(exists));
         for (const k of Object.keys(out.cats)) out.cats[k] = out.cats[k].filter(f => !stuck.has(f));
         out.left = out.left.filter(f => !stuck.has(f));
-        let note = stuck.size ? '. ' + n(stuck.size) + ' could not be moved (in use)' : '';
+        let note = stuck.size ? '. ' + n(stuck.size) + ' could not be removed (in use)' : '';
         if (out.prune.ids.length || out.prune.pages.length) {
             const copy = path.join(DATA, 'temp', 'settings-before-clean-' + Date.now() + '.json');
             try {

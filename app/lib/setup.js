@@ -372,8 +372,8 @@ $('clean').addEventListener('click', async () => {			// Clean cache: look first,
     m.textContent = 'Looking ...';
     let r = await (await fetch('/setup/clean?scan', { method: 'POST' })).json();
     m.textContent = r.text;
-    if (r.total && confirm(r.text + '.\\n\\nMove all of this to the Recycle Bin? You can restore it from there.')) {
-      m.textContent = 'Moving to the Recycle Bin ...';
+    if (r.total && confirm(r.text + '.\\n\\nGo ahead? Recycled items can be restored from the Recycle Bin.')) {
+      m.textContent = 'Cleaning ...';
       r = await (await fetch('/setup/clean?go', { method: 'POST' })).json();
       m.textContent = r.text;
     }
