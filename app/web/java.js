@@ -3954,7 +3954,21 @@ function splitIfNeeded(e) {
     '0',
     {}
   )
-  if (part2 === '' || part2 === '\u200B') newBlock.innerHTML = ' '
+  if (part2 === '' || part2 === '\u200B') {
+    newBlock.innerHTML = ' ' // keeps the empty block alive; dropped on the first keystroke
+    newBlock.addEventListener(
+      'input',
+      () => {
+        const t = newBlock.firstChild
+        if (!t || t.nodeType !== 3 || t.data[0] !== ' ' || t.data.length < 2) return
+        const s = getSelection()
+        const at = s.anchorNode === t ? s.anchorOffset : t.data.length
+        t.deleteData(0, 1)
+        s.collapse(t, Math.max(0, at - 1))
+      },
+      { once: true }
+    )
+  }
   if (block._voice) {
     newBlock._voice = Object.assign({}, block._voice)
     newBlock.dataset.voiceName = block.dataset.voiceName || ''
