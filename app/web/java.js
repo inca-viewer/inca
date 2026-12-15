@@ -956,7 +956,7 @@ function Play() {
   if (!thumbSheet) {
     if (favicon.matches(':hover')) getSrt(0)
     else if (overTitle && mouseDown) {
-      if (favicon.innerText.includes('©')) previewMode ? getSrt(lastBlock) : getSrt(1)
+      previewMode ? getSrt(lastBlock) : getSrt(1) // no srt or json: opens with 'new caption'
     } else if (captions || type == 'document') getSrt()
   }
   document.querySelector('.current')?.classList.remove('current')
@@ -2296,9 +2296,16 @@ function watchPopup() {
           return
         } // first poll on a new page: Node's /popup still holds the previous page's final count; never repaint it (it re-showed the residual after its fade)
         if (toast._carry) return // residual / saved hold and its 1s fade: do not clear, re-show, or re-arm the 2.5s clock
+        if (playing || Number(myMask.style.opacity) > 0) {
+          // no popups over the player or mask; one already up is cleared
+          if (watchPopup._shown) toast('')
+          watchPopup._shown = 0
+          if (j) watchPopup._gen = j.gen
+          return
+        }
         if (!j || j.gen === watchPopup._gen) return
         watchPopup._gen = j.gen
-        if (j.text && (playing || Number(myMask.style.opacity) > 0)) return // no popups over the player or mask
+        watchPopup._shown = !!j.text
         if (j.text) {
           if (j.sticky && /^\d+$/.test(j.text)) countNote(j.text)
           else toast(j.text, j.sticky ? 0 : 2000)
