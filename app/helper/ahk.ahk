@@ -725,7 +725,7 @@
     CoordMode, Mouse, Screen
     Gui, background:+lastfound -Caption +ToolWindow -DPIScale
     Gui, background:Color, Black
-    h := A_ScreenHeight - 1						; not exactly screen-sized: Windows treats an exact full-screen window as a fullscreen app and locks the taskbar on first launch
+    h := A_ScreenHeight						; full screen (was -1 to stop Windows treating it as a fullscreen app; trying without)
     Gui, background:Show, x0 y0 w%A_ScreenWidth% h%h% NA
     WinSet, Transparent, 0
     WinSet, ExStyle, +0x20
