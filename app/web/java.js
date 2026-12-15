@@ -133,8 +133,6 @@ const myUndo = Object.assign(document.createElement('div'), {
 myCancel.after(myUndo) // undo dropdown, rows built on hover
 const myTimes = Object.assign(document.createElement('div'), { id: 'myTimes', innerHTML: '<span></span><span></span>' })
 document.body.append(myTimes) // start / end under myPlayer
-const myRange = Object.assign(document.createElement('div'), { id: 'myRange' })
-document.body.append(myRange) // editing block start - end, centred under myPlayer
 const searchOv = Object.assign(document.createElement('div'), { id: 'search-ov' }) // replace mode colours
 searchInput.after(searchOv)
 searchOv.style.font = getComputedStyle(searchInput).font
@@ -1550,18 +1548,9 @@ function timerEvent() {
 }
 
 function playerTimes() {
-  // start / end under myPlayer on hover, red while nudged
-  const eb = editingBlock,
-    show = editing && captions == 2 && eb && playing && !thumbSheet && /^(video|audio)$/.test(type)
-  myRange.classList.toggle('on', !!show)
-  if (show) {
-    const r = myPlayer.getBoundingClientRect()
-    myRange.style.left = r.left + 'px'
-    myRange.style.top = r.bottom + 'px'
-    myRange.style.width = r.width + 'px'
-    myRange.textContent = mmss(+eb.dataset.start || 0, 1) + ' – ' + mmss(isFinite(eb._end) ? eb._end : dur, 1)
-  }
-  const on = (captions == 2 || (!captions && ym > 0.8)) && playing && overMedia && !thumbSheet
+  // start / end under myPlayer on hover (always while editing video or audio), red while nudged
+  const edit = captions == 2 && editing && editingBlock && /^(video|audio)$/.test(type)
+  const on = ((captions == 2 && (overMedia || edit)) || (!captions && ym > 0.8 && overMedia)) && playing && !thumbSheet
   myTimes.classList.toggle('on', !!on)
   if (!on) return
   const r = myPlayer.getBoundingClientRect(),
