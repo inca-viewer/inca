@@ -986,7 +986,7 @@ body.top #z2 {
 }
 
 body.top .myPanel {
-  top: calc(25px + 10mm);
+  top: calc(25px + 15mm);
   bottom: auto;
   flex-direction: column;
   gap: 9px;
@@ -1047,7 +1047,6 @@ body.top #myRibbon2 {
   grid-template-rows: repeat(3, 0.62em); /* always 3 lines */
   grid-auto-flow: column; /* fill down each column */
   grid-auto-columns: minmax(0, max-content);
-  padding: 0.4em 0;
 }
 
 .innerPanel.grid .p2 {
