@@ -986,7 +986,7 @@ body.top #z2 {
 }
 
 body.top .myPanel {
-  top: calc(25px + 15mm);
+  top: calc(25px + 5mm);
   bottom: auto;
   flex-direction: column;
   gap: 9px;
@@ -1086,7 +1086,6 @@ body.top .myPanel:has(.grid) {
   border-radius: 1.3em;
   line-height: 1.6em;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   transition: opacity 0.2s;
   box-shadow: inset 0 1.8em 1em -1em var(--bg),  /* top */
