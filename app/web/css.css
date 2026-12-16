@@ -1035,6 +1035,23 @@ body.top #myRibbon2 {
   width: auto;
 }
 
+/* mock-up: whole section over 3 tight lines */
+.panel:has(.grid) {
+  height: auto;
+}
+
+.innerPanel.grid {
+  display: grid;
+  justify-content: center;
+  column-gap: 0.75em;
+  padding: 0.2em 0;
+}
+
+.innerPanel.grid .p2 {
+  line-height: 1.2em;
+  font-size: 0.85em;
+}
+
 /* large red alpha letter */
 #mySearch.letter {
   color: red !important;

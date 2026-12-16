@@ -1926,6 +1926,8 @@ function panelDraw() {
     box = myPanel.querySelector('.innerPanel')
   pnlPg = Math.max(0, Math.min(Math.ceil(items.length / PANEL) - 1, pnlPg))
   box.replaceChildren()
+  box.classList.add('grid') // mock-up: 3 lines, qty / 3 per line, centred
+  box.style.gridTemplateColumns = 'repeat(' + Math.ceil(Math.min(items.length, PANEL) / 3) + ', minmax(0, max-content))'
   for (const e of items.slice(pnlPg * PANEL, (pnlPg + 1) * PANEL)) {
     const c = document.createElement('c')
     c.className = 'p2'
@@ -4531,7 +4533,7 @@ function playerEnded() {
 }
 
 let dwell // top panel
-const PANEL = 6 // entries per page
+const PANEL = 999 // entries per page (mock-up: whole section in 3 lines)
 let pnl = {},
   pnlSec = '',
   pnlPg = 0,
