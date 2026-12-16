@@ -145,12 +145,14 @@
     backLong := 0
     backHeld := 1
     backPhys := GetKeyState("XButton1", "P")	; a real press reads as held right now; an injected one never does
-    SetTimer, Timer_up, -350
+    backAt := A_TickCount
+    SetTimer, Timer_up, -500
     return
   Timer_up:					; long back key press
     if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
       return
     backLong := 1
+    NodeLog("LONGBACK-CRITICAL", A_TickCount - backAt, "physAtPress=" . backPhys . " physNow=" . GetKeyState("XButton1", "P") . " logicalNow=" . GetKeyState("XButton1") . " held=" . backHeld . " LONGBACK-CRITICAL")
     IfWinActive, ahk_group Browsers
       send, ^w					; close tab
     else send, {F4}				; or close app
