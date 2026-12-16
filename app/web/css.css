@@ -954,11 +954,6 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   transition: 0.2s;
 }
 
-.favicon:hover::after {
-  scale: 0.54;
-  transform-origin: 2.77em 2.5em;
-}
-
 /* ---------- Bottom panel ---------- */
 
 .myPanel {
