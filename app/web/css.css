@@ -1045,6 +1045,8 @@ body.top #myRibbon2 {
   justify-content: center;
   column-gap: 0.75em;
   grid-template-rows: repeat(3, 0.62em); /* always 3 lines */
+  grid-auto-flow: column; /* fill down each column */
+  grid-auto-columns: minmax(0, max-content);
   padding: 0.4em 0;
 }
 
@@ -1060,7 +1062,6 @@ body.top #myRibbon2 {
 }
 
 #mySearch:hover {
-  transform: translateY(-0.4em);
   font-size: 1.5em;
 }
 
