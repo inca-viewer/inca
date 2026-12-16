@@ -218,8 +218,8 @@
             send, {F23}
           else if (!gesture && !longClick)
             send, {RButton}
-          else if (down22 && longClick)
-            send, {F23}							; F22 went out but this area sends no F23: release the page's button state
+          else if (down22)
+            send, {F23}							; F22 went out: always release the page's button state (a quick drag here used to send nothing)
         break
         }
       }
