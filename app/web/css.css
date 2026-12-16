@@ -1054,17 +1054,26 @@ body.top #myRibbon2 {
   line-height: 0.72em;
   font-size: 0.85em;
   text-align: center;
-  margin: -1em -0.95em; /* side space 25% less than the strip's */
+  padding: 0.5em 1.7em; /* hover zone sized to the tight lines */
+  margin: -0.5em -0.95em; /* side space 25% less than the strip's */
+  box-shadow: inset 0 0.9em 0.5em -0.5em var(--bg),
+    inset 0 -0.9em 0.5em -0.5em var(--bg),
+    inset 1.8em 0 1em -1em var(--bg),
+    inset -1.8em 0 1em -1em var(--bg);
+}
+
+.innerPanel.grid .p2:hover {
+  background: #ffc0cb2e; /* stronger glow for the smaller target */
+}
+
+body.top .myPanel:has(.grid) {
+  translate: 0 -0.6em; /* ribbons lifted by the taller panel, so its bottom stays where the thumbs fade under it */
 }
 
 /* large red alpha letter */
 #mySearch.letter {
   color: red !important;
   font-size: 1.3em;
-}
-
-#mySearch:hover {
-  font-size: 1.5em;
 }
 
 /* panel entries: pill buttons */
