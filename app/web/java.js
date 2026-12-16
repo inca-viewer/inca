@@ -704,7 +704,7 @@ async function clickEvent(e) {
         editor.style.pointerEvents = pe
       }
       ctxBlock = overBlock || null // the block the menu was opened on (Bookmark acts on this one)
-      if (longClick && overBlock) Chatterbox()
+      if (longClick && (overBlock || document.elementFromPoint(xPos, yPos) !== myMask)) Chatterbox() // over a block or the editor, never myMask
       else {
         populateVoices()
         if (overBlock) {
