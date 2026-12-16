@@ -943,6 +943,10 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   transform: scale(2);
 }
 
+.entry-row .favicon::after {
+  inset: -0.3em -1.5em -1.6em -2.5em; /* list view: hover area no taller than the row */
+}
+
 .favicon:empty {
   display: none;
 }
