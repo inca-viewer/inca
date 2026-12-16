@@ -1044,11 +1044,12 @@ body.top #myRibbon2 {
   display: grid;
   justify-content: center;
   column-gap: 0.75em;
-  padding: 0.2em 0;
+  grid-template-rows: repeat(3, 0.62em); /* always 3 lines */
+  padding: 0.4em 0;
 }
 
 .innerPanel.grid .p2 {
-  line-height: 1.2em;
+  line-height: 0.72em;
   font-size: 0.85em;
 }
 
