@@ -1378,6 +1378,16 @@ function wheelEvent(e) {
 
 function timerEvent() {
   // every 94mS
+  const st = document.hasFocus() ? (playing || captions ? 2 : 1) : 0
+  if (st !== timerEvent.sent) {
+    timerEvent.sent = st // tell inca.exe when the focused tab's player or editor opens or closes: a long back then only closes the player
+    if (st)
+      fetch(server + 'generate-html', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder) },
+        body: '#Playing#' + (st - 1) + '##'
+      }).catch(() => {})
+  }
   xw = xPos / innerWidth
   yw = yPos / innerHeight
   if (overTitle != 2) {

@@ -43,6 +43,7 @@
   Global value					; message 1st value (selected is 2nd value)
   Global address				; message 3rd value (can be extended eg. ,,,)
   Global longClick
+  Global incaPlaying				; page: player or editor open (long back then only closes the player)
   Global fullscreen
   Global ctime					; last current time
   Global server := "http://localhost:3000/"
@@ -152,8 +153,10 @@
     if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
       return
     backLong := 1
-    NodeLog("LONGBACK-CRITICAL", A_TickCount - backAt, "physAtPress=" . backPhys . " physNow=" . GetKeyState("XButton1", "P") . " logicalNow=" . GetKeyState("XButton1") . " held=" . backHeld . " LONGBACK-CRITICAL")
-    IfWinActive, ahk_group Browsers
+    NodeLog("LONGBACK-CRITICAL", A_TickCount - backAt, "physAtPress=" . backPhys . " physNow=" . GetKeyState("XButton1", "P") . " logicalNow=" . GetKeyState("XButton1") . " held=" . backHeld . " playing=" . incaPlaying . " LONGBACK-CRITICAL")
+    if (incaTab && incaPlaying)
+      send, {F24}				; player or editor open: only close the player
+    else IfWinActive, ahk_group Browsers
       send, ^w					; close tab
     else send, {F4}				; or close app
     return
@@ -161,7 +164,10 @@
     SetTimer, Timer_up, Off
     backHeld := 0
     if backLong					; longClick already done ^
+      {
+      NodeLog("LONGBACK-UP-LATE", A_TickCount - backAt, "release arrived after the long back fired LONGBACK-UP-LATE")
       return
+      }
     IfWinExist, ahk_class OSKMainClass
       WinClose, ahk_class OSKMainClass		; close onscreen keyboard
     else if WinActive("ahk_class Notepad")
@@ -254,6 +260,8 @@
       CutCopyPaste()
     else if (command == "Osk")
       OskCmd()
+    else if (command == "Playing")
+      incaPlaying := value
     else if (command == "Restart")
       {
       AhkReply("done")
