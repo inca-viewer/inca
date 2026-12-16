@@ -1930,7 +1930,7 @@ function panelDraw() {
   for (const e of items.slice(pnlPg * PANEL, (pnlPg + 1) * PANEL)) {
     const c = document.createElement('c')
     c.className = 'p2'
-    c.textContent = e.t
+    c.append(Object.assign(document.createElement('span'), { textContent: e.t })) // span clips the name at its column
     c.dataset.c = e.c
     c.dataset.k = e.k
     c.dataset.on = e.on ? 1 : ''
