@@ -1563,9 +1563,8 @@ function timerEvent() {
 }
 
 function playerTimes() {
-  // start / end under myPlayer on hover (always while editing video or audio), red while nudged
-  const edit = captions == 2 && editing && editingBlock && /^(video|audio)$/.test(type)
-  const on = ((captions == 2 && (overMedia || edit)) || (!captions && ym > 0.8 && overMedia)) && playing && !thumbSheet
+  // start / end under myPlayer on hover, red while nudged
+  const on = (captions == 2 || (!captions && ym > 0.8)) && playing && overMedia && !thumbSheet
   myTimes.classList.toggle('on', !!on)
   if (!on) return
   const r = myPlayer.getBoundingClientRect(),
