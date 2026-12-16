@@ -185,6 +185,8 @@
     {
     Critical								; pause timed events
     longClick := gesture := 0
+    if (command == "cancelFind")					; left from an earlier press: this press's own one comes after
+      command :=
     timer := A_TickCount + 300						; set future timout 300mS
     MouseGetPos, xRef, yRef, winId, ctrl
     WinGet, ctrlList, ControlList, ahk_id %winId%
@@ -345,7 +347,13 @@
     send, {Lbutton up}
     if (address && WinActive("ahk_group Browsers"))
       {
-      if (command == "cancelFind" || StrLen(address) < 3)
+      if (command == "cancelFind")					; page: selected caption text, no word search (used once)
+        {
+        command :=
+        click =
+        return
+        }
+      if (StrLen(address) < 3)
         return
       click =
       PopUp(address, 1500, 0, 0)					; show the term at once (works over any tab; page toast cannot)

@@ -398,6 +398,12 @@ function Click(e) {
   xRef = xPos
   yRef = yPos
   oskDown = e.target.closest?.('#osk') ? 1 : 0
+  if (mouseDown == 1 && overEditor && !getSelection().isCollapsed)
+    fetch(server + 'generate-html', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder) },
+      body: '#cancelFind###'
+    }).catch(() => {}) // tell inca.exe on the press, well before its 300 ms long click: no word search on selected caption text
   if (underBar()) overMedia = 0 // thumb under the bar: click as empty space
   clickMedia = overMedia
   const field = e.target.closest?.('input,textarea')
@@ -804,7 +810,6 @@ async function clickEvent(e) {
       if (longClick && !gesture && overEditor && xm < 0.95) {
         syncPlay = userPlay = 0
         osk()
-        if (!getSelection().isCollapsed) inca('cancelFind')
       }
       if (overBlock && !gesture && overBlock !== editingBlock) {
         lastBlock = block.dataset.num
