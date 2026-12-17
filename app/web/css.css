@@ -972,6 +972,15 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   background: var(--bg);
 }
 
+/* menu at the bottom: 2mm more space above and below the panel; the block grows downward, so the icons stay put */
+body:not(.top) .myPanel {
+  bottom: calc(111px - 4mm);
+}
+
+body:not(.top) .panel {
+  padding-block: 2mm;
+}
+
 /* Default: the menu is at the top (setup "Menu at bottom" off). The panel becomes one column, top to bottom:
    sound ribbon (music pages, in the gap above), sort ribbon (#myRibbon2), folder strip (.panel), icon ribbon (#myRibbon1), then the thumbs */
 body.top #z1 {
