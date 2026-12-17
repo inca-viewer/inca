@@ -213,18 +213,7 @@ window.addEventListener('beforeunload', e => {
 myNav.addEventListener('wheel', wheelEvent, { passive: false })
 myNav.addEventListener('mouseleave', closeContext)
 
-myPanel.querySelector('.panel').addEventListener(
-  'wheel',
-  e => {
-    e.preventDefault()
-    wheel += Math.ceil(Math.abs(e.deltaY))
-    if (wheel < delay) return
-    panelStep(Math.sign(e.deltaY))
-    wheel = 0
-    delay = 150
-  },
-  { passive: false }
-)
+myPanel.querySelector('.panel').addEventListener('wheel', e => e.preventDefault(), { passive: false })
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState == 'visible') refreshDownloads()
   else {
@@ -1182,7 +1171,7 @@ function wheelEvent(e) {
   if (id == 'mySearch') {
     searchWheel(wheelUp)
     delay = 90
-  } // all pages of a letter, then the next letter
+  } // next or previous search letter
   else if (['myType', 'myAlpha', 'myDate', 'mySize', 'myLength'].includes(id)) {
     if (wheelUp) filt++
     else if (filt) filt-- // filter
@@ -1191,9 +1180,8 @@ function wheelEvent(e) {
     filter(id)
     delay = 90
   } else if (['myMusic', 'mySub', 'myFol', 'myFav'].includes(id)) {
-    // page through top panel
-    panelOpen(id.slice(2), 1)
-    panelStep(wheelUp ? 1 : -1)
+    // show that section of the top panel
+    panelOpen(id.slice(2))
     delay = 150
   } else if (id == 'mySpeed') {
     // rate
@@ -1921,13 +1909,10 @@ function panelLoad() {
 }
 
 function panelDraw() {
-  // one page of up to 8 centered entries
-  const items = pnl[pnlSec] || [],
-    box = myPanel.querySelector('.innerPanel')
-  pnlPg = Math.max(0, Math.min(Math.ceil(items.length / PANEL) - 1, pnlPg))
+  // whole section, 3 lines filled by column
+  const box = myPanel.querySelector('.innerPanel')
   box.replaceChildren()
-  box.classList.add('grid') // mock-up: 3 lines filled by column, centred
-  for (const e of items.slice(pnlPg * PANEL, (pnlPg + 1) * PANEL)) {
+  for (const e of pnl[pnlSec] || []) {
     const c = document.createElement('c')
     c.className = 'p2'
     c.append(Object.assign(document.createElement('span'), { textContent: e.t })) // span clips the name at its column
@@ -1935,19 +1920,17 @@ function panelDraw() {
     c.dataset.k = e.k
     c.dataset.on = e.on ? 1 : ''
     if (e.on) c.style.color = 'pink'
-    if (e.t.length < 12) c.style.flexShrink = 0 // short entries never shrink
     box.append(c)
   }
 }
 
-function panelOpen(id, keep) {
+function panelOpen(id) {
   // Music, Sub, Fol, Fav or myA (search letter A)
   const s = id.startsWith('my') ? id.slice(2) : id
   if (!pnl[s]?.length) {
     if (!pnlSec && s != 'Fol') panelOpen('Fol')
     return
   }
-  if (s != pnlSec || !keep) pnlPg = 0
   pnlSec = s
   panelDraw()
   if (/^[A-Z]$/.test(s)) sLet = s.charCodeAt(0) - 65
@@ -1961,33 +1944,12 @@ function searchIcon() {
 }
 
 function searchWheel(up) {
-  // wheel over the search letter: step through the letter's pages first
-  const sec = String.fromCharCode(sLet + 65)
-  const pages = Math.ceil((pnl[sec]?.length || 0) / PANEL)
-  if (pnlSec == sec && pages > 1 && (up ? pnlPg + 1 < pages : pnlPg > 0)) {
-    pnlPg += up ? 1 : -1
-    panelDraw()
-    return
-  }
+  // wheel over the search letter: next or previous letter
   if (up) sLet++
   else if (sLet) sLet--
   else return
   if (sLet > 25) sLet = 25
   filter('mySearch')
-  const s2 = String.fromCharCode(sLet + 65)
-  if (!up && pnlSec == s2) {
-    pnlPg = Math.max(0, Math.ceil((pnl[s2]?.length || 0) / PANEL) - 1)
-    panelDraw()
-  }
-} // going back lands on the previous letter's last page
-
-function panelStep(d) {
-  // next or previous page, stops at section end
-  const n = pnlPg + d
-  if (n >= 0 && n * PANEL < (pnl[pnlSec] || []).length) {
-    pnlPg = n
-    panelDraw()
-  }
 }
 
 const FILT = {
@@ -4532,11 +4494,9 @@ function playerEnded() {
 }
 
 let dwell // top panel
-const PANEL = 999 // entries per page (mock-up: whole section in 3 lines)
 let pnl = {},
   pnlSec = '',
-  pnlPg = 0,
-  primed = 0 // sections, current section, page
+  primed = 0 // sections, current section
 const icons = [...document.querySelectorAll('#myMusic, #myFav, #myFol, #mySub, #mySearch')]
 
 icons.forEach(a => {
