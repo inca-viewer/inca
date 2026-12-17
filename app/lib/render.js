@@ -157,6 +157,7 @@ function loadSettings() {
     let search = pick('Search');
     let fav = pick('Fav');
     let music = pick('Music');
+    let folHome = pick('FolHome'); // folder the Fol icon opens (long click on it sets it)
     fav = String(fav)
         .split('|')
         .join('|' + INCA + '\\');
@@ -167,6 +168,7 @@ function loadSettings() {
     music = INCA + '\\' + music;
     fol = folDefaults(String(fol), iniPath);
     const prof = PROFILE || '';
+    folHome = /^%profile%/i.test(folHome) ? prof + folHome.slice(9) : folHome;
     fol = fol
         .split('|')
         .map(v => (/^%profile%/i.test(v) ? prof + v.slice(9) : v))
@@ -175,6 +177,7 @@ function loadSettings() {
         config,
         mediaFolders,
         fol,
+        folHome,
         search,
         fav,
         music,

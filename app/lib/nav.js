@@ -295,6 +295,26 @@ function panelAddress(st) {
     else if (y === 'search') st.address = pick(st.search);
 }
 
+// Fol icon: opens FolHome, else %profile%\\Downloads\\; never a list position
+function folHomePath() {
+    const home = R.loadSettings().folHome;
+    return home && isDir(home) ? home : asWin(PROFILE) + '\\Downloads\\';
+}
+
+// long click on the Fol icon: the folder being viewed becomes FolHome
+function folHomeSet(msg) {
+    const fo = require('./fileops');
+    const st = loadTab(msg, R.loadSettings());
+    if (!st.known || st.playlist || st.searchTerm || !st.path) return 'toast|Fol icon: open a folder first';
+    if (!fo.iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
+    let p = asWin(st.path);
+    if (!p.endsWith('\\')) p += '\\';
+    const prof = asWin(PROFILE);
+    const stored = prof && lowerAscii(p).startsWith(lowerAscii(prof) + '\\') ? '%profile%' + p.slice(prof.length) : p;
+    fo.iniWrite('Settings', 'FolHome', stored);
+    return 'toast|Fol icon opens ' + p.replace(/[\\]+$/, '').split('\\').pop();
+}
+
 // Path: returns false to decline.
 function doPath(st) {
     const address = st.address;
@@ -675,6 +695,10 @@ function handle(msg, req) {
     if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd)))
         return Promise.resolve(''); // right click: nothing
     if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req); // MoveFiles (always Node)
+    if (cmd === 'Path' && lowerAscii(String(msg.address || '')) === 'folhome') {
+        if (long) return Promise.resolve(folHomeSet(msg));
+        msg = Object.assign({}, msg, { address: folHomePath() });
+    }
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
         navGen++; // a long follow-up cancels the short render still in flight
         if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports); // Always Node (Explorer / file manager)
