@@ -1923,10 +1923,12 @@ function panelLoad() {
 }
 
 function panelDraw() {
-  // whole section, 3 lines filled by column
-  const box = myPanel.querySelector('.innerPanel')
+  // whole section, 3 lines filled by row
+  const box = myPanel.querySelector('.innerPanel'),
+    items = pnl[pnlSec] || []
   box.replaceChildren()
-  for (const e of pnl[pnlSec] || []) {
+  box.style.setProperty('--cols', Math.max(1, Math.ceil(items.length / 3)))
+  for (const e of items) {
     const c = document.createElement('c')
     c.className = 'p2'
     c.append(Object.assign(document.createElement('span'), { textContent: e.t })) // span clips the name at its column
