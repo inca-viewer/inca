@@ -472,17 +472,44 @@ function checkPlaylist(st) {
     const list = PL.read(file);
     let flag = false;
     const space = String(st.mediaFolders);
+    let subs = null; // lowercase file name -> full path, every subfolder under each MediaFolders root
+    const indexSubs = () => {
+        subs = new Map();
+        const walk = (d, top) => {
+            let ents;
+            try {
+                ents = fs.readdirSync(d, { withFileTypes: true });
+            } catch (e) {
+                return; // unreadable folder: skip it
+            }
+            for (const x of ents) {
+                const full = path.join(d, x.name);
+                if (x.isDirectory()) walk(full, false);
+                else if (!top && x.isFile() && !subs.has(x.name.toLowerCase()))
+                    subs.set(x.name.toLowerCase(), asWin(full));
+            }
+        };
+        for (const f of space.split('|')) if (f) walk(toLocal(f), true);
+    };
     for (const e of list) {
         const source = e.path;
         if (exists(source)) continue;
         const sp = splitWinPath(source);
+        const name = sp.nameNoExt + '.' + sp.ext;
         for (const f of space.split('|')) {
-            const y = f + sp.nameNoExt + '.' + sp.ext;
-            const local = f ? toLocal(y) : path.join(INCA, sp.nameNoExt + '.' + sp.ext); // "" -> working dir (inca)
+            const y = f + name;
+            const local = f ? toLocal(y) : path.join(INCA, name); // "" -> working dir (inca)
             if (fs.existsSync(local)) {
                 flag = true;
                 e.path = y;
             }
+        }
+        if (exists(e.path)) continue;
+        if (!subs) indexSubs();
+        const hit = subs.get(name.toLowerCase());
+        if (hit) {
+            flag = true;
+            e.path = hit;
         }
     }
     if (flag) PL.write(file, list);
