@@ -60,6 +60,74 @@ const escHtml = s =>
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
+// Fol: Pictures and Downloads are stored as %profile%\\Pictures\\ and %profile%\\Downloads\\. Downloads is always in the
+// list (put back at the front when missing); Pictures only comes with it once, when FolDefaults is not yet set.
+function folDefaults(fol, iniPath) {
+    const items = fol ? fol.split('|') : [];
+    const is = (v, name) =>
+        ['%profile%\\' + name, (PROFILE || '') + '\\' + name].map(x => lowerAscii(x).replace(/[\\\/]+$/, '').split('/').join('\\')).includes(
+            lowerAscii(v.trim())
+                .replace(/[\\/]+$/, '')
+                .split('/')
+                .join('\\')
+        );
+    let raw = '';
+    try {
+        raw = fs.readFileSync(iniPath, 'latin1');
+    } catch (e) {}
+    const done = /^FolDefaults=/im.test(raw);
+    const add = [];
+    if (!done && !items.some(v => is(v, 'Pictures'))) add.push('%profile%\\Pictures\\');
+    if (!items.some(v => is(v, 'Downloads'))) add.push('%profile%\\Downloads\\');
+    if (!add.length && done) return fol;
+    fol = add.concat(items).join('|');
+    try {
+        const fo = require('./fileops');
+        if (raw && fo.iniWritable()) {
+            if (add.length) fo.iniWrite('Settings', 'Fol', fol);
+            if (!done) fo.iniWrite('Settings', 'FolDefaults', '1');
+        }
+    } catch (e) {}
+    return fol;
+}
+
+// Fol entries as stored in the ini, by position (placeholders kept)
+function folRaw() {
+    let raw = '';
+    try {
+        raw = fs.readFileSync(ensureSettings(), 'latin1');
+    } catch (e) {}
+    const m = raw.match(/^Fol=([^\r\n]*)/im);
+    return m ? m[1] : '';
+}
+
+// panel / setup entries (profile expanded) back to their stored form: an entry that is still at its place, or was
+// moved, keeps what the ini had there (%profile% or a literal path); a new entry is stored as given
+function folStore(list) {
+    const raw = folRaw().split('|');
+    const key = v =>
+        lowerAscii(String(v).trim())
+            .replace(/[\\/]+$/, '')
+            .split('/')
+            .join('\\');
+    const same = (r, v) => key(/^%profile%/i.test(r.trim()) ? (PROFILE || '') + r.trim().slice(9) : r) === key(v);
+    const used = raw.map(() => false);
+    const out = list.map((v, i) => {
+        if (i < raw.length && !used[i] && same(raw[i], v)) {
+            used[i] = true;
+            return raw[i];
+        }
+        return null;
+    });
+    return out.map((r, i) => {
+        if (r !== null) return r;
+        const j = raw.findIndex((x, k) => !used[k] && x && same(x, list[i]));
+        if (j < 0) return list[i];
+        used[j] = true;
+        return raw[j];
+    });
+}
+
 function loadSettings() {
     const iniPath = ensureSettings();
     let raw = '';
@@ -97,8 +165,12 @@ function loadSettings() {
         .split('|')
         .join('|' + INCA + '\\');
     music = INCA + '\\' + music;
+    fol = folDefaults(String(fol), iniPath);
     const prof = PROFILE || '';
-    fol = prof + '\\Pictures\\|' + prof + '\\Downloads\\|' + fol;
+    fol = fol
+        .split('|')
+        .map(v => (/^%profile%/i.test(v) ? prof + v.slice(9) : v))
+        .join('|');
     return {
         config,
         mediaFolders,
@@ -1117,6 +1189,7 @@ function jsonScript(o) {
 
 module.exports = {
     loadSettings,
+    folStore,
     setting,
     readAllFav,
     htmlText,

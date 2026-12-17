@@ -120,8 +120,7 @@ async function scan() {
     const known = (list, hard) => list.map(r => ({ r, hard }));
     const fol = String(ini.fol || '').split('|');
     let roots = known(parts(ini.mediaFolders), 1).concat(
-        known(parts(fol.slice(2).join('|')), 1), // the ini's own Fol
-        known(parts(fol.slice(0, 2).join('|')), 0) // Pictures, Downloads
+        known(parts(fol.join('|')), 1) // every Fol entry, Pictures and Downloads included
     );
     const lists = new Set();
     for (const id of Object.keys(st.folders)) {

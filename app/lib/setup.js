@@ -163,7 +163,7 @@ function apply(f) {
     if (list) {
         const v = list.map(x => x + '\\').join('|');
         w('MediaFolders', v);
-        w('Fol', favs.map(x => x + '\\').join('|'));
+        w('Fol', R.folStore(favs.map(x => x + '\\')).join('|'));
     } else if (fresh) {
         w('MediaFolders', '');
     }
@@ -556,10 +556,7 @@ function view(fields) {
             .map(y => y.trim().replace(/\\+$/, ''))
             .filter(Boolean)
             .join('\n');
-    const fol = String(s.fol || '')
-        .split('|')
-        .slice(2)
-        .join('|'); // loadSettings puts Pictures and Downloads in front; only the ini's own Fol is edited here
+    const fol = String(s.fol || ''); // the ini's Fol, Pictures and Downloads included
     const v = {
         vals,
         first,
