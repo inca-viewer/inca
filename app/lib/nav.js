@@ -375,6 +375,7 @@ function doPath(st) {
         st.toast = 'cannot open ' + (st.folder || 'folder');
         return true;
     }
+    st.searchTerm = ''; // leaving a search: name the page as a folder, not "<folder> (search)"
     st.folder = uniqueFolder(st); // same bare name, different path: "new (music)" not the other "new.htm"
     getTabSettings(st, 0);
     st.searchTerm = '';
