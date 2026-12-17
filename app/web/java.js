@@ -774,8 +774,12 @@ async function clickEvent(e) {
       return
     }
     if (longClick && overTitle == 2 && title.matches(':hover')) {
-      closeOsk() // long click on a title being edited: end editing, as a click elsewhere does
-      overTitle = 0 // no return: the long click goes on (e.g. its search)
+      // long click on a title being edited: end editing, after the helper's ^c (300ms) has copied any selected word for its search
+      setTimeout(() => {
+        closeOsk()
+        overTitle = 0
+      }, 400)
+      return
     }
     if (longClick && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
     if (id.includes('search-input')) return
