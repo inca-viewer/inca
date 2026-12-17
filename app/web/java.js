@@ -1050,8 +1050,11 @@ function mouseMove(e) {
     pDrag.on = 1 // panel entry drag
     myPanel.querySelector('.innerPanel').classList.add('dragging')
     gesture = 1 // the release is no page click
+    pDrag.tag = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'dragTag', textContent: pDrag.c.textContent }))
   }
   if (pDrag?.on) {
+    pDrag.tag.style.left = e.clientX + 14 + 'px' // the dragged name follows the cursor
+    pDrag.tag.style.top = e.clientY + 10 + 'px'
     const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('c')
     myPanel.querySelector('.drop')?.classList.remove('drop')
     if (t && t != pDrag.c) t.classList.add('drop')
@@ -4570,6 +4573,7 @@ addEventListener('mouseup', e => {
   if (!pDrag || e.button != 0) return
   const d = pDrag
   pDrag = null
+  d.tag?.remove()
   myPanel.querySelector('.innerPanel').classList.remove('dragging')
   myPanel.querySelector('.drop')?.classList.remove('drop')
   if (!d.on) {

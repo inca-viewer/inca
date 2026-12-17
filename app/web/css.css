@@ -1064,6 +1064,18 @@ body.top #myRibbon2 {
   cursor: grabbing;
 }
 
+.dragTag {
+  position: fixed;
+  z-index: 99;
+  pointer-events: none; /* never the drop target itself */
+  padding: 0.2em 0.6em;
+  font-size: 0.85em;
+  color: pink;
+  background: var(--bg);
+  border-radius: 0.4em;
+  white-space: nowrap;
+}
+
 .innerPanel .p2.drop {
   background: #ffc0cb2e; /* drop target of a drag, same glow as hover */
 }
