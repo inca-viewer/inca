@@ -97,7 +97,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
     <a id='mySub' onwheel="wheelEvent(event)" onmousedown="inca('Recurse')">%subs%</a>
     <a id='myFol' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','folhome')">&#x1F4BB;&#xFE0E;</a>
     <a id='myFav' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','favhome')">&#10084;</a>
-    <a id='mySearch' onwheel="wheelEvent(event)" onmousedown="inca('SearchBox','','','searchhome|'+myInput.value)">&#x1F50D;&#xFE0E;</a>
+    <a id='mySearch' onwheel="wheelEvent(event)" onmousedown="inca('SearchBox','','',myInput.value)">&#x1F50D;&#xFE0E;</a>
     <input id='myInput' class='searchbox' type='search' autocomplete='off' placeholder='%heading%' value='%st%' onclick="if (this.value=='%st%') {this.value='%lastSearch%'; this.select()}" onmouseover="overText=1; this.focus()" onmouseout='overText=0'>
     <a id='Add' onmousedown="inca('Add','','',myInput.value)">%add%</a>
     <a id='myList'>%listSize%</a>

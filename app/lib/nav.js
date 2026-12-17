@@ -315,7 +315,7 @@ function folHomeSet(msg) {
     return 'toast|Default - ' + p.replace(/[\\]+$/, '').split('\\').pop();
 }
 
-// Fav / Music / Search icons: open their saved default, else what the icon opened before
+// Fav / Music icons: open their saved default, else what the icon opened before
 function listHomePath(kind) {
     let h = String(R.loadSettings().homes[kind + 'Home'] || '');
     if (h) {
@@ -329,26 +329,21 @@ function listHomePath(kind) {
     return kind + '|1'; // first entry of the list, as before
 }
 
-// long click on a Fav / Music / Search icon: what is being viewed becomes its default
+// long click on a Fav / Music icon: what is being viewed becomes its default
 function listHomeSet(msg, kind) {
     const fo = require('./fileops');
     const st = loadTab(msg, R.loadSettings());
     const key = kind[0].toUpperCase() + kind.slice(1) + 'Home';
     let stored, name;
-    if (kind === 'search') {
-        if (!st.known || !st.searchTerm) return 'toast|Default: do a search first';
-        stored = name = String(st.searchTerm);
-    } else {
-        const pl = asWin(st.playlist || '');
-        const dir = asWin(INCA) + '\\' + kind + '\\';
-        const fits = st.known && pl && lowerAscii(splitWinPath(pl).dir + '\\').startsWith(lowerAscii(dir));
-        if (!fits) return 'toast|Default: open a ' + kind + ' playlist first';
-        name = splitWinPath(pl).nameNoExt;
-        const prof = asWin(PROFILE);
-        if (lowerAscii(splitWinPath(pl).dir + '\\') === lowerAscii(dir)) stored = splitWinPath(pl).name;
-        else if (lowerAscii(pl).startsWith(lowerAscii(asWin(INCA)) + '\\')) stored = pl.slice(asWin(INCA).length + 1); // e.g. fav\\sub\\x.m3u
-        else stored = prof && lowerAscii(pl).startsWith(lowerAscii(prof) + '\\') ? '%profile%' + pl.slice(prof.length) : pl;
-    }
+    const pl = asWin(st.playlist || '');
+    const dir = asWin(INCA) + '\\' + kind + '\\';
+    const fits = st.known && pl && lowerAscii(splitWinPath(pl).dir + '\\').startsWith(lowerAscii(dir));
+    if (!fits) return 'toast|Default: open a ' + kind + ' playlist first';
+    name = splitWinPath(pl).nameNoExt;
+    const prof = asWin(PROFILE);
+    if (lowerAscii(splitWinPath(pl).dir + '\\') === lowerAscii(dir)) stored = splitWinPath(pl).name;
+    else if (lowerAscii(pl).startsWith(lowerAscii(asWin(INCA)) + '\\')) stored = pl.slice(asWin(INCA).length + 1); // e.g. fav\\sub\\x.m3u
+    else stored = prof && lowerAscii(pl).startsWith(lowerAscii(prof) + '\\') ? '%profile%' + pl.slice(prof.length) : pl;
     if (!fo.iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
     fo.iniWrite('Settings', key, stored);
     return 'toast|Default - ' + name;
@@ -743,13 +738,6 @@ function handle(msg, req) {
         const kind = icon.slice(0, -4);
         if (long) return Promise.resolve(listHomeSet(msg, kind));
         msg = Object.assign({}, msg, { address: listHomePath(kind) });
-    }
-    if (cmd === 'SearchBox' && String(msg.address || '').startsWith('searchhome|')) {
-        if (long) return Promise.resolve(listHomeSet(msg, 'search'));
-        const typed = String(msg.address).slice(11);
-        const home = R.loadSettings().homes.searchHome;
-        // saved default: load it in this tab, like a Search panel entry; none: box text in a new tab, as before
-        msg = Object.assign({}, msg, home ? { command: 'Search', address: home } : { address: typed });
     }
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
         navGen++; // a long follow-up cancels the short render still in flight
