@@ -1056,6 +1056,14 @@ body.top #myRibbon2 {
   background: #ffc0cb2e; /* stronger glow for the smaller target */
 }
 
+.innerPanel.dragging {
+  cursor: grabbing;
+}
+
+.innerPanel .p2.drop {
+  background: #ffc0cb2e; /* drop target of a drag, same glow as hover */
+}
+
 .innerPanel .p2 span {
   display: block;
   overflow: hidden; /* long names stop at their own column, not the next one */

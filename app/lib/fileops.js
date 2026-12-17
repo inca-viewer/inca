@@ -626,6 +626,33 @@ const handlers = {
         });
     },
 
+    // panel drag: move entry <selected> to position <address> of the Fol / Fav / Music / Search list (panel indexes), save it, return the panel lists
+    async Reorder(msg) {
+        const key = { fol: 'Fol', fav: 'Fav', music: 'Music', search: 'Search' }[msg.value];
+        const skip = msg.value === 'fol' ? 2 : 0; // Pictures and Downloads are put in front of Fol: fixed
+        let from = Number(msg.selected) - skip,
+            to = Number(String(msg.address).replace(/,$/, '')) - skip;
+        if (!key || !(from > 0 && to > 0) || from === to) return 'done';
+        if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
+        return serial(async () => {
+            let s = String(R.loadSettings()[msg.value] || ''); // as the panel shows it
+            if (skip) s = s.split('|').slice(skip).join('|'); // Fol without Pictures and Downloads
+            if (msg.value === 'fav' || msg.value === 'music')
+                s = s
+                    .split('|')
+                    .map(v => (v.startsWith(INCA + '\\') ? v.slice(INCA.length + 1) : v))
+                    .join('|'); // stored names only
+            const trailing = s.endsWith('|');
+            const items = (trailing ? s.slice(0, -1) : s).split('|');
+            if (from > items.length || to > items.length) return 'done';
+            items.splice(to - 1, 0, items.splice(from - 1, 1)[0]);
+            iniWrite('Settings', key, items.join('|') + (trailing ? '|' : ''));
+            const n = R.loadSettings();
+            const u = v => String(v ?? '').split('\\').join('/'); // as the page gets them (render.js)
+            return 'panel|' + JSON.stringify({ music: u(n.music), fol: u(n.fol), fav: u(n.fav), search: u(n.search) });
+        });
+    },
+
     // src and its time to fav\new.m3u, poster at that time, AllFav. No reload.
     async Favorite(msg) {
         const m = media(msg.folder, msg.address);

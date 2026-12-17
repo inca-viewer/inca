@@ -1046,6 +1046,17 @@ function mouseMove(e) {
   cursor = overMedia ? 12 : 4
   seekbar()
   if (oskDown && mouseDown && !gesture && x + y > 15) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
+  if (pDrag && mouseDown && !pDrag.on && !pDrag.sent && x + y > 4) {
+    pDrag.on = 1 // panel entry drag
+    myPanel.querySelector('.innerPanel').classList.add('dragging')
+    gesture = 1 // the release is no page click
+  }
+  if (pDrag?.on) {
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('c')
+    myPanel.querySelector('.drop')?.classList.remove('drop')
+    if (t && t != pDrag.c) t.classList.add('drop')
+    return
+  }
   if (x + y > 4 && !gesture && mouseDown && !oskDown) {
     gesture = longClick ? 4 : 1
     if (!playing && overMedia && zoom > 1) popThumb()
@@ -4534,5 +4545,52 @@ myPanel.addEventListener('mousedown', e => {
     else inca(c.dataset.c, index, '', c.dataset.k, 1)
     return
   }
+  if (e.button != 0 || c.dataset.k.startsWith('subs|'))
+    return inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k)
+  e.preventDefault() // no text selection while dragging
+  pDrag = { c }
+  setTimeout(() => {
+    if (pDrag?.c == c && mouseDown == 1 && !pDrag.on) {
+      pDrag.sent = 1 // held 300 ms without moving: long click, as before
+      panelSend(c, 1)
+    }
+  }, 300)
+})
+
+let pDrag
+
+function panelSend(c, long) {
+  const was = longClick
+  longClick = long
   inca(c.dataset.c, c.dataset.c == 'Path' && c.dataset.on ? '' : index, '', c.dataset.k)
+  longClick = was
+}
+
+addEventListener('mouseup', e => {
+  if (!pDrag || e.button != 0) return
+  const d = pDrag
+  pDrag = null
+  myPanel.querySelector('.innerPanel').classList.remove('dragging')
+  myPanel.querySelector('.drop')?.classList.remove('drop')
+  if (!d.on) {
+    if (!d.sent) panelSend(d.c, 0) // plain click
+    return
+  }
+  const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('c')
+  if (!t || t == d.c) return
+  const [list, from] = d.c.dataset.k.split('|'),
+    to = t.dataset.k.split('|')[1]
+  fetch(server + 'generate-html', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', 'X-Inca-Folder': encodeURIComponent(folder) },
+    body: '#Reorder#' + list + '#' + from + '#' + to
+  })
+    .then(r => r.text())
+    .then(r => {
+      if (!r.startsWith('panel|')) return r && toast(r.replace(/^toast\|/, ''))
+      Object.assign(myPanel.dataset, JSON.parse(r.slice(6)))
+      panelLoad()
+      panelDraw()
+    })
+    .catch(() => {})
 })
