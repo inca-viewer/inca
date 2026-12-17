@@ -773,6 +773,11 @@ async function clickEvent(e) {
       editing = 1
       return
     }
+    if (longClick && overTitle == 2 && title.matches(':hover')) {
+      closeOsk() // long click on a title being edited: end editing, as a click elsewhere does
+      overTitle = 0
+      return
+    }
     if (longClick && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
     if (id.includes('search-input')) return
     if (id == 'myCap') {
@@ -2038,7 +2043,7 @@ function popPlace(box) {
   // just under the bottom ribbon, kept on screen
   const r = typeof myRibbon2 !== 'undefined' && myRibbon2 ? myRibbon2.getBoundingClientRect() : null
   const top = r && r.height ? r.bottom + 9 : innerHeight - 30
-  if (document.body.classList.contains('top')) return void (box.style.top = '10mm') // top layout: 10mm from the window top
+  if (document.body.classList.contains('top')) return void (box.style.top = 'calc(10mm - 4px)') // top layout: 10mm from the window top, raised 4px
   box.style.top = Math.max(4, Math.min(innerHeight - 30, top)) + 'px'
 }
 
