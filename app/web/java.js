@@ -433,7 +433,7 @@ function keyDown(e) {
   } else if (e.key == 'Enter' && !playing) {
     if (overTitle == 2)
       inca('Rename', title.value, lastMedia) // rename title
-    else inca('SearchBox', '', '', myInput.value)
+    else if (myInput.value.trim()) inca('SearchBox', '', '', myInput.value) // empty box: no search (it reopened the folder in list view)
   } // search for media
   else if (e.key == 'F22')
     Click(e) // R click down
