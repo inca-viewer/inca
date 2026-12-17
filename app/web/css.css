@@ -1067,6 +1067,7 @@ body.top #myRibbon2 {
 .dragTag {
   position: fixed;
   z-index: 99;
+  translate: -50% -100%; /* centred just above the cursor */
   pointer-events: none; /* never the drop target itself */
   padding: 0.2em 0.6em;
   font-size: 0.85em;

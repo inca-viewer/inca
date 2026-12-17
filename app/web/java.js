@@ -1053,8 +1053,8 @@ function mouseMove(e) {
     pDrag.tag = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'dragTag', textContent: pDrag.c.textContent }))
   }
   if (pDrag?.on) {
-    pDrag.tag.style.left = e.clientX + 14 + 'px' // the dragged name follows the cursor
-    pDrag.tag.style.top = e.clientY + 10 + 'px'
+    pDrag.tag.style.left = e.clientX + 'px' // the dragged name follows the cursor
+    pDrag.tag.style.top = e.clientY - 6 + 'px'
     const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('c')
     myPanel.querySelector('.drop')?.classList.remove('drop')
     if (t && t != pDrag.c) t.classList.add('drop')
