@@ -747,7 +747,9 @@ function handle(msg, req) {
     if (cmd === 'SearchBox' && String(msg.address || '').startsWith('searchhome|')) {
         if (long) return Promise.resolve(listHomeSet(msg, 'search'));
         const typed = String(msg.address).slice(11);
-        msg = Object.assign({}, msg, { address: R.loadSettings().homes.searchHome || typed });
+        const home = R.loadSettings().homes.searchHome;
+        // saved default: load it in this tab, like a Search panel entry; none: box text in a new tab, as before
+        msg = Object.assign({}, msg, home ? { command: 'Search', address: home } : { address: typed });
     }
     if (long && (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox')) {
         navGen++; // a long follow-up cancels the short render still in flight
