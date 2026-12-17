@@ -964,17 +964,12 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 111px;
+  bottom: 90px;
   display: flex;
   flex-direction: column-reverse;  /* icons above panel strip */
   width: 65%;
   max-width: 54.5em;
   background: var(--bg);
-}
-
-/* menu at the bottom: 2mm more space above and below the panel; the block grows downward, so the icons stay put */
-body:not(.top) .myPanel {
-  bottom: calc(111px - 4mm);
 }
 
 body:not(.top) .panel {
