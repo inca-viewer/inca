@@ -26,6 +26,7 @@ let start = 0 // start time
 let defStart = 0 // default start
 let longClick = 0 // state is preserved
 let gesture = 0 // click and slide event
+let titleEnd = 0 // a title long click ends editing on release
 let selected = '' // list of selected media in page
 let overMedia = 0 // over thumb or myPlayer
 let overTitle = 0 // text input fields, allow cut paste
@@ -380,7 +381,7 @@ const join = (p, n) => {
 }
 
 function Click(e) {
-  longClick = gesture = faceWheeled = 0
+  longClick = gesture = faceWheeled = titleEnd = 0
   if (e.key == 'F22') mouseDown = lastClick = 3
   else if (e.button != 2) mouseDown = lastClick = e.button + 1
   if (mouseDown == 2) e.preventDefault() // forward and back mouse buttons
@@ -411,6 +412,12 @@ function mouseUp(e) {
     return
   }
   if (!longClick) clickEvent(e)
+  if (titleEnd && !gesture)
+    setTimeout(() => {
+      closeOsk()
+      overTitle = 0
+    }, 150) // after the helper's ^c (300ms) has copied any selected word for its search
+  titleEnd = 0
   if (window.navHold) {
     window.navHold()
     window.navHold = null
@@ -774,11 +781,7 @@ async function clickEvent(e) {
       return
     }
     if (longClick && overTitle == 2 && title.matches(':hover')) {
-      // long click on a title being edited: end editing, after the helper's ^c (300ms) has copied any selected word for its search
-      setTimeout(() => {
-        closeOsk()
-        overTitle = 0
-      }, 400)
+      titleEnd = 1 // long click on a title being edited: end editing on release, unless it became a gesture
       return
     }
     if (longClick && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
@@ -1035,7 +1038,7 @@ function Play() {
 function releaseMouse() {
   // a press whose release never came (tab closed, focus lost, key event lost): nothing stays held, no thumb keeps selecting
   clearTimeout(timeout)
-  longClick = gesture = mouseDown = oskDown = 0
+  longClick = gesture = mouseDown = oskDown = titleEnd = 0
 }
 
 function mouseMove(e) {
