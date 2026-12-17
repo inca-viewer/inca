@@ -1060,6 +1060,16 @@ body.top #myRibbon2 {
   background: #ffc0cb2e; /* stronger glow for the smaller target */
 }
 
+.dragTag.pTip {
+  translate: -50% -50%; /* centred on the entry */
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.dragTag.pTip.on {
+  opacity: 1;
+}
+
 .innerPanel.dragging {
   cursor: grabbing;
 }

@@ -1048,6 +1048,7 @@ function mouseMove(e) {
   if (oskDown && mouseDown && !gesture && x + y > 15) gesture = 3 // keyboard drag: decided by where the press began, not by what is under the pointer now (keys have no id, and a quick drag leaves the keyboard)
   if (pDrag && mouseDown && !pDrag.on && !pDrag.sent && x + y > 4) {
     pDrag.on = 1 // panel entry drag
+    pTipHide()
     myPanel.querySelector('.innerPanel').classList.add('dragging')
     gesture = 1 // the release is no page click
     pDrag.tag = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'dragTag', textContent: pDrag.c.textContent }))
@@ -1922,10 +1923,27 @@ function panelLoad() {
     (pnl[v[0].toUpperCase()] ||= []).push({ t: v, k: 'search|' + n, c: 'Search', on: v == d.term })
 }
 
+let pTip
+function pTipHide() {
+  pTip?.classList.remove('on')
+}
+function pTipShow(c) {
+  // clipped panel entry: its full name, centred over it
+  const s = c.firstElementChild
+  if (pDrag?.on || !s || s.scrollWidth <= s.clientWidth) return pTipHide()
+  pTip ||= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'dragTag pTip' }))
+  const r = c.getBoundingClientRect()
+  pTip.textContent = s.textContent
+  pTip.style.left = r.left + r.width / 2 + 'px'
+  pTip.style.top = r.top + r.height / 2 + 'px'
+  pTip.classList.add('on')
+}
+
 function panelDraw() {
   // whole section, 3 lines filled by column
   const box = myPanel.querySelector('.innerPanel')
   box.replaceChildren()
+  pTipHide() // redraw: the hovered entry is gone
   for (const e of pnl[pnlSec] || []) {
     const c = document.createElement('c')
     c.className = 'p2'
@@ -4535,6 +4553,15 @@ for (const ev of ['input', 'click'])
     searchIcon()
     fit()
   })
+
+myPanel.addEventListener('mouseover', e => {
+  const c = e.target.closest('.innerPanel .p2')
+  if (c) pTipShow(c)
+})
+myPanel.addEventListener('mouseout', e => {
+  const c = e.target.closest('.innerPanel .p2')
+  if (c && !c.contains(e.relatedTarget)) pTipHide()
+})
 
 myPanel.addEventListener('mousedown', e => {
   // top panel entry click
