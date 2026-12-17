@@ -158,6 +158,7 @@ function loadSettings() {
     let fav = pick('Fav');
     let music = pick('Music');
     let folHome = pick('FolHome'); // folder the Fol icon opens (long click on it sets it)
+    const homes = { favHome: pick('FavHome'), musicHome: pick('MusicHome'), searchHome: pick('SearchHome') };
     fav = String(fav)
         .split('|')
         .join('|' + INCA + '\\');
@@ -178,6 +179,7 @@ function loadSettings() {
         mediaFolders,
         fol,
         folHome,
+        homes,
         search,
         fav,
         music,
