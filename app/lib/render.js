@@ -968,15 +968,32 @@ function mediaList(state, j, input, start, fold) {
 }
 
 function discoverSubfolders(state) {
-    let subfolders = state.subfolders || '';
-    let showSubs = '';
-    const x = (state.folder || '') + '\\';
-    if (includesCI(state.fol, x) || state.playlist) showSubs = '';
-    if (includesCI(subfolders, x)) showSubs = 'true';
-    if (includesCI(state.fol, x) || includesCI(subfolders, x)) {
-        if (!showSubs) subfolders = '';
-        let newSubs = '';
-        const dir = toLocal(state.path);
+    if (state.playlist || state.searchTerm) {
+        state.subfolders = '';
+        state.showSubs = '';
+        return;
+    }
+    const here = asWin(state.path).replace(/\\+$/, '') + '\\';
+    const hereL = here.toLowerCase();
+    // deepest Fol root that contains (or is) the current folder
+    let root = '';
+    for (const raw of (state.fol || '').split('|')) {
+        if (!raw) continue;
+        const f = raw.replace(/\\+$/, '') + '\\';
+        if (hereL.startsWith(f.toLowerCase()) && f.length > root.length) root = f;
+    }
+    if (!root) {
+        state.subfolders = '';
+        state.showSubs = '';
+        return;
+    }
+    // rebuild the open branch fresh from disk (deepest first) so reload picks up added, renamed, or deleted subfolders
+    const rel = here.slice(root.length).split('\\').filter(Boolean);
+    const chain = [root];
+    for (const seg of rel) chain.push(chain[chain.length - 1] + seg + '\\');
+    const subs = [];
+    for (let i = chain.length - 1; i >= 0; i--) {
+        const dir = toLocal(chain[i]);
         let names = [];
         try {
             names = fs.readdirSync(dir);
@@ -984,28 +1001,18 @@ function discoverSubfolders(state) {
             names = [];
         }
         for (const name of names) {
+            if (name[0] === '.') continue;
             const full = path.join(dir, name);
             try {
                 if (!fs.statSync(full).isDirectory()) continue;
             } catch (e) {
                 continue;
             }
-            if (name[0] === '.') continue;
-            const win = asWin(full) + '\\';
-            if (!includesCI(subfolders, win)) newSubs += win + '|';
+            subs.push(asWin(full) + '\\');
         }
-        subfolders = (newSubs + subfolders).replace(/^\|+|\|+$/g, '');
-        // one open branch: keep only entries whose parent is on the path to this folder (as if it were the only click)
-        const here = (asWin(state.path).replace(/\\+$/, '') + '\\').toLowerCase();
-        subfolders = subfolders
-            .split('|')
-            .filter(e => e && here.startsWith(e.replace(/[^\\]+\\$/, '').toLowerCase()))
-            .join('|');
     }
-    if (state.playlist || state.searchTerm) subfolders = '';
-    if (includesCI(state.fol, x)) showSubs = '';
-    state.subfolders = subfolders;
-    state.showSubs = showSubs;
+    state.subfolders = subs.join('|');
+    state.showSubs = rel.length ? 'true' : '';
 }
 
 function renderPage(state, list) {
