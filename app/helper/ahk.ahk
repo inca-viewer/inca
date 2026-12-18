@@ -946,10 +946,11 @@
     AhkLink()							; Phase 9: always poll Node over http (no node-cmds.txt line)
     Gui, background:+LastFound
     Gui, background:Color, Black
-    if (incaTab && !fullscreen && !WinActive("ahk_exe chrome.exe") && !maskFixed && WinExist("ahk_exe chrome.exe"))
+    if (incaTab && !maskFixed)
       {
       maskFixed := 1
-      WinActivate, ahk_exe chrome.exe			; startup: Chrome opened by Node is not foreground yet
+      if (!fullscreen && !WinActive("ahk_group Browsers") && WinExist("ahk_exe chrome.exe"))
+        WinActivate, ahk_exe chrome.exe			; startup: Chrome opened by Node is not foreground yet
       }
     if (incaTab && !fullscreen)
       {
