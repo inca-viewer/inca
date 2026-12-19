@@ -948,7 +948,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 }
 
 .entry-row .favicon:hover::after {
-  inset: -0.15em -0.5em -0.8em -0.2em;
+  inset: 0.35em -0.2em -1.3em -0.1em;
 }
 
 .favicon:empty {
@@ -963,7 +963,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 }
 
 .favicon:hover::after {
-  inset: -0.4em -0.5em -0.9em -0.2em;
+  inset: 0.1em -0.2em -1.4em -0.1em;
 }
 
 /* ---------- Bottom panel ---------- */
