@@ -944,7 +944,11 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 }
 
 .entry-row .favicon::after {
-  inset: -0.3em -1.5em -1.6em -2.5em; /* list view: hover area no taller than the row */
+  inset: -0.3em -1em -1.6em -0.4em; /* list view: hover area no taller than the row */
+}
+
+.entry-row .favicon:hover::after {
+  inset: -0.15em -0.5em -0.8em -0.2em;
 }
 
 .favicon:empty {
@@ -954,8 +958,12 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 .favicon::after {
   content: '';
   position: absolute;
-  inset: -1.5em -1.5em -2.7em -2.5em;
+  inset: -0.8em -1em -1.8em -0.4em;
   transition: 0.2s;
+}
+
+.favicon:hover::after {
+  inset: -0.4em -0.5em -0.9em -0.2em;
 }
 
 /* ---------- Bottom panel ---------- */
