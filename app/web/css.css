@@ -1443,8 +1443,8 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 .context .nav-grid a:hover, .context .nav-grid2 a:hover {
-  background: color-mix(in srgb, var(--fg-70) 25%, transparent); /* quarter of the original hover background */
-  color: color-mix(in srgb, var(--fg) 45%, white); /* full opacity / brighter text under the mouse */
+  background: color-mix(in srgb, var(--fg-70) 16%, transparent);
+  color: pink;
 }
 
 .context .nav-grid a:hover[style*="red"], .context .nav-grid2 a:hover[style*="red"],
@@ -1539,8 +1539,8 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 .subcell > .submenu > div:hover, .subcell > .submenu > a:hover {
-  background: color-mix(in srgb, var(--fg-70) 50%, transparent);
-  color: color-mix(in srgb, var(--fg) 45%, white);
+  background: color-mix(in srgb, var(--fg-70) 16%, transparent);
+  color: pink;
 }
 
 .subcell:hover > .submenu,
