@@ -1540,6 +1540,7 @@ body[data-toggles*=Reverse] a.sorted {
 
 .subcell > .submenu > div:hover, .subcell > .submenu > a:hover {
   background: var(--fg-70);
+  color: color-mix(in srgb, var(--fg) 45%, white);
 }
 
 .subcell:hover > .submenu,

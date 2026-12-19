@@ -1144,6 +1144,15 @@ function wheelEvent(e) {
   }
   if (overEditor) {
     if (e.target.closest('#voiceSub, #emotionSub')) return
+    const subCell = myNav.style.display && e.target.closest('.subcell')
+    if (subCell) {
+      const sub = subCell.querySelector('.submenu')
+      if (sub) {
+        e.preventDefault()
+        sub.scrollTop += e.deltaY
+        return
+      }
+    }
     if (e.target.closest('.dropdown-content')) return
     if (xm > 0.1 && !face && !myNav.style.display) return
   }
@@ -3997,7 +4006,9 @@ function splitIfNeeded(e) {
   const idx = blocks.indexOf(block)
   block.textContent = part1
   const v = voiceLen(block)
-  const end = +block.dataset.end || (v ? startSec + v : natEnd(block)) // this block's own end: Enter at the end follows on from it
+  const end =
+    +block.dataset.end ||
+    (v ? startSec + v : !block.nextElementSibling ? Math.min(startSec + 4, dur || Infinity) : natEnd(block)) // this block's own end: Enter at the end follows on from it
   const newBlock = createBlock(
     null,
     +(startSec + ((end - startSec) * part1.length) / ((part1 + part2).length || 1)).toFixed(2),
