@@ -784,7 +784,7 @@ async function clickEvent(e) {
       titleEnd = 1 // long click on a title being edited: end editing on release, unless it became a gesture
       return
     }
-    if (longClick && !gesture && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
+    if (longClick && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
     if (id.includes('search-input')) return
     if (id == 'myCap') {
       capButton()
@@ -853,7 +853,7 @@ async function clickEvent(e) {
       overTitle = 0
       return
     }
-    if (overTitle && ((longClick && !gesture) || overTitle == 2)) {
+    if (overTitle && (longClick || overTitle == 2)) {
       if (overTitle != 2) {
         const v = title.value
         const c = Math.max(0, title.selectionStart - (v.length - v.trimStart().length)) // keep the caret where clicked
