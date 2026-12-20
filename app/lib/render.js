@@ -1085,8 +1085,8 @@ function renderPage(state, list) {
     else if (includesCI(state.toggles, 'Video')) typ = 'Video';
     let lit = '';
     if (state.searchTerm) lit += 'Search ';
-    if (includesCI(state.toggles, 'Recurse')) lit += 'Sub ';
-    if (!state.playlist && includesCI(state.fol, state.folder)) lit += 'Fol ';
+    if (includesCI(state.toggles, 'Recurse') || state.showSubs) lit += 'Sub ';
+    if (!state.playlist && !state.showSubs && includesCI(state.fol, state.folder)) lit += 'Fol ';
     else if (state.playlist && includesCI(state.path, '\\music\\')) lit += 'Music ';
     else if (state.playlist && includesCI(state.path, '\\fav\\')) lit += 'Fav ';
     const pl = !state.playlist ? '' : includesCI(state.path, '\\music\\') ? '&#x266B;' : '&#10084;';
