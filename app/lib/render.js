@@ -599,6 +599,9 @@ function spool(state, input, count, start, fold) {
     if (includesCI(toggles, 'Video') && med !== 'video') return '';
     if (includesCI(toggles, 'Image') && med !== 'image') return '';
     if (includesCI(toggles, 'Audio') && med !== 'audio') return '';
+    if (includesCI(toggles, 'Fav')) {
+        if (state._favNames ? !state._favNames.has(lowerAscii(filen)) : !includesCI(allFav, filen)) return '';
+    }
     if (searchTerm) {
         const parts = String(searchTerm).split('+');
         for (const term of parts) {
@@ -644,7 +647,6 @@ function spool(state, input, count, start, fold) {
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 < f) return '';
         else if (includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 > f) return '';
     }
-    if (includesCI(toggles, 'Fav') && !includesCI(allFav, filen)) return '';
     state.listSize += 1;
     if (state.onScan) scanTick(state, state.listSize); // every page rebuild (search, shuffle, sort, filter, type, folder open): live count, throttled
     let st = start;
@@ -679,6 +681,9 @@ function createList(state) {
     }
     let list = '';
     state.listSize = 0;
+    state._favNames = includesCI(state.toggles, 'Fav')
+        ? new Set(PL.parse(state.allFav || '').map(e => lowerAscii(splitWinPath(e.path).nameNoExt)))
+        : null;
     const recurse = includesCI(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
@@ -760,6 +765,9 @@ async function createListAsync(state) {
     }
     let list = '';
     state.listSize = 0;
+    state._favNames = includesCI(state.toggles, 'Fav')
+        ? new Set(PL.parse(state.allFav || '').map(e => lowerAscii(splitWinPath(e.path).nameNoExt)))
+        : null;
     const recurse = includesCI(state.toggles, 'Recurse') || state.searchTerm;
     if (state.playlist) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
