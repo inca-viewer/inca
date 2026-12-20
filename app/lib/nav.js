@@ -549,6 +549,7 @@ function keepOrder(fresh, oldList, shuffle) {
 async function createList(st) {
     if (truthy(st.playlist)) checkPlaylist(st);
     if (!truthy(st.searchPath)) st.searchPath = st.path;
+    st.allFav = R.readAllFav();
     R._clearWalkCache(); // real render: never use a cached walk
     const id = pageIdentity(st);
     const before = st.keepOrder ? pages.getList(id) : null;
