@@ -749,7 +749,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 .entry-row .thumb-wrap {
   pointer-events: none;
   position: absolute;
-  bottom: 0;
+  bottom: 100%;
   translate: 280px 0;
   z-index: 2;
   opacity: 0;
@@ -764,10 +764,6 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   position: relative;
   overflow: visible;
   font-size: 1.2em !important;
-}
-
-.entry-row:hover .title-cell {
-  z-index: 3;
 }
 
 #myDur {
