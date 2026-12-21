@@ -283,13 +283,14 @@ document.addEventListener('pointermove', e => {
   oskX = e.clientX; oskY = e.clientY;
 }, true);
 document.addEventListener('pointerup', () => { oskDrag = 0; setTimeout(() => (gesture = 0)); }, true);
-// back click: the helper sends F24 on an Inca tab (the mouse's own back button is button 3)
-document.addEventListener('keydown', e => {
-  if ((e.key == 'F24' || e.key == 'BrowserBack') && typeof closeOsk == 'function' && closeOsk()) e.preventDefault();
-}, true);
-document.addEventListener('mousedown', e => {
-  if (e.button == 3 && typeof closeOsk == 'function' && closeOsk()) e.preventDefault();
-}, true);
+// back click: close OSK if open, otherwise return to the previous Inca page
+function backClick(e) {
+  e.preventDefault();
+  if (typeof closeOsk == 'function' && closeOsk()) return;
+  goBack();
+}
+document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack') backClick(e); }, true);
+document.addEventListener('mousedown', e => { if (e.button == 3) backClick(e); }, true);
 const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };
 function paint() {
