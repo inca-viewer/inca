@@ -298,6 +298,14 @@ document.addEventListener('pointerdown', e => {
 }, true);
 document.addEventListener('pointerup', () => clearTimeout(oskTimer), true);
 document.addEventListener('pointercancel', () => clearTimeout(oskTimer), true);
+// back click: close OSK if open, otherwise return to the previous Inca page
+function backClick(e) {
+  e.preventDefault();
+  if (typeof closeOsk == 'function' && closeOsk()) return;
+  goBack();
+}
+document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack') backClick(e); }, true);
+document.addEventListener('mousedown', e => { if (e.button == 3) backClick(e); }, true);
 `;
 
 function render() {
