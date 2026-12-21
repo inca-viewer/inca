@@ -8,6 +8,7 @@ const group = (title, extra) => '<h3 class="group' + (extra || '') + '">' + titl
 
 const BODY =
     group('Not playing') +
+    '<div class="lead-row">\n' +
     art('Click', [
         'over thumb, play media',
         'over title, open captions editor from player start',
@@ -22,6 +23,7 @@ const BODY =
         'right click, open context menu (leave it, menu closes and saves)',
         'YouTube page, Share, copy, download the clip'
     ]) +
+    '<div class="mouse-box"><img class="logo" src="/inca/cache/icons/mouse.png" alt="mouse" onerror="this.parentElement.hidden=true"></div>\n</div>\n' +
     art('Long click', [
         'over thumb, pop thumb out of page flow',
         'and wheel, zoom',
@@ -176,7 +178,11 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}
 #help {position: fixed; left: 50%; transform: translateX(-50%); width: min(52em, 94vw); box-sizing: border-box;
   padding: 0.65em 1.15em 0.45em; border: 1px solid #ffc0cb2a; border-radius: 1em; background: #ffc0cb05;
   overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ddc0cb24 transparent}
-#help .logo {display: block; margin: .3em auto .6em; width: 14%; max-width: 9em; height: auto}
+#list .lead-row {grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: .55em .9em; align-items: stretch}
+#list .lead-row[hidden] {display: none}
+@media (max-width: 36em) {#list .lead-row {grid-template-columns: 1fr}}
+#help .mouse-box {display: flex; align-items: center; justify-content: center; background: #0e0c05; border-radius: .7em; padding: .5em}
+#help .logo {display: block; width: 11em; max-width: 100%; height: auto}
 #help h3.group {text-align: center; margin: .9em 0 .35em; font-size: .7em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
 #help h3.features {margin-top: 1.8em}
 #list {display: grid; grid-template-columns: 1fr; gap: .55em .9em}
@@ -238,13 +244,15 @@ function apply() {
     el.hidden = !show;
     if (show) n++;
   });
+  const lead = document.querySelector('#list .lead-row');
+  if (lead) lead.hidden = lead.querySelector('article').hidden;
   heads.forEach(h => {
     const box = h.parentElement.tagName === 'SECTION' ? h.parentElement : null;
     if (box) h.hidden = box.querySelector('article').hidden;
     else {
       let n2 = h.nextElementSibling, any = false;
       while (n2 && n2.tagName !== 'H3' && !n2.classList.contains('pair')) {
-        if (n2.tagName === 'ARTICLE' && !n2.hidden) any = true;
+        if ((n2.tagName === 'ARTICLE' || n2.classList.contains('lead-row')) && !n2.hidden) any = true;
         n2 = n2.nextElementSibling;
       }
       h.hidden = !any;
@@ -274,7 +282,7 @@ function placeHelp() {
   const r = $('helpBar'), p = $('help'); if (!r || !p) return;
   const top = r.getBoundingClientRect().top, gap = 20;
   p.style.bottom = (innerHeight - top + gap) + 'px';
-  p.style.maxHeight = Math.max(80, top - gap - 8) + 'px';
+  p.style.maxHeight = Math.max(80, top - gap - 38) + 'px';
 }
 placeHelp(); addEventListener('resize', placeHelp);
 // long-click the search box: open the page keyboard (osk.js), as on /setup
@@ -303,7 +311,7 @@ function render() {
         STYLE +
         '</style></head>' +
         '<body id="myBody" class="myBody setup" onload="myBody.style.opacity=1">' +
-        '<div id="help"><img class="logo" src="/inca/cache/icons/mouse.png" alt="mouse" onerror="this.hidden=true">' +
+        '<div id="help">' +
         '<div id="list">\n' +
         BODY +
         '<p class="empty" id="empty" hidden>nothing on this page</p>\n</div></div>' +
