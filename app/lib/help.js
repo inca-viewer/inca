@@ -182,7 +182,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}
 #list .lead-row[hidden] {display: none}
 @media (max-width: 36em) {#list .lead-row {grid-template-columns: 1fr}}
 #help .mouse-box {display: flex; align-items: center; justify-content: center; background: #0e0c05; border-radius: .7em; padding: .5em}
-#help .logo {display: block; width: 11em; max-width: 100%; height: auto}
+#help .logo {display: block; width: 16.5em; max-width: 100%; height: auto}
 #help h3.group {text-align: center; margin: .9em 0 .35em; font-size: .7em; font-weight: bold; letter-spacing: .22em; text-transform: uppercase; color: #ffc0cb70}
 #help h3.features {margin-top: 1.8em}
 #list {display: grid; grid-template-columns: 1fr; gap: .55em .9em}
