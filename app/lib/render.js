@@ -995,12 +995,12 @@ function discoverSubfolders(state) {
         state.showSubs = '';
         return;
     }
-    // rebuild the open branch fresh from disk (deepest first) so reload picks up added, renamed, or deleted subfolders
+    // rebuild the open branch fresh from disk (root first, deeper subfolders appended at the end)
     const rel = here.slice(root.length).split('\\').filter(Boolean);
     const chain = [root];
     for (const seg of rel) chain.push(chain[chain.length - 1] + seg + '\\');
     const subs = [];
-    for (let i = chain.length - 1; i >= 0; i--) {
+    for (let i = 0; i < chain.length; i++) {
         const dir = toLocal(chain[i]);
         let names = [];
         try {

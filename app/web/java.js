@@ -598,10 +598,15 @@ async function clickEvent(e) {
   if (id == 'myDelete')
     if (selected || type) {
       const n = selected ? String(selected).split(',').filter(Boolean).length : 1
+      const target = index
       myNav.style.display = null // close the menu at once
       if (!incaBusy) {
+        if (playing) {
+          await closePlayer()
+          if (playing) return
+        }
         toast('Deleting ' + n, 60000) // feedback until the page reloads or the reply arrives
-        Promise.resolve(inca('Delete', '', index)).then(() => {
+        Promise.resolve(inca('Delete', '', target)).then(() => {
           const el = document.getElementById('incaToast')
           if (el && /^Deleting/.test(el.textContent)) toastHide(el)
         })
