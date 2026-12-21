@@ -16,7 +16,6 @@ const {
     asWin,
     folderFromHeader,
     DATA,
-    LOGS,
     splitWinPath
 } = require('./paths');
 const { includesCI, isNumeric, looseEquals, looseEqualsCase, lowerAscii, truthy } = require('./text');
@@ -112,26 +111,6 @@ function uniqueFolder(st) {
     return bare + ' (' + suffix + ' ' + Date.now() + ')';
 }
 
-const TRACE_FILE = path.join(LOGS, 'node-trace.log');
-function tlog(what, ms, extra) {
-    // startup timing lines for node-trace.log (same format as server.js trace)
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            TRACE_FILE,
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\tstartup\t' +
-                what +
-                '\t' +
-                ms +
-                'ms\t' +
-                JSON.stringify(extra || '') +
-                '\r\n'
-        );
-    } catch (e) {}
-}
 const scanFile = path.join(DATA, 'temp', 'scan.txt'); // batch 79: was data\html\scan.txt, so data\html can be deleted
 function scanProgress(msg) {
     const s = String(msg == null ? '' : msg);
@@ -192,7 +171,7 @@ const lastSearchOf = html => {
 };
 
 // lastSearch lives across tabs: kept in settings.json (global lastSearch), read once after a start
-const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0, warned: new Set() };
+const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0 };
 function syncGlobals() {
     if (mem.file) return; // already recovered; doSearch keeps our copy current
     mem.file = 'settings.json';
@@ -617,10 +596,6 @@ async function renderPage(st, silent, serve) {
     // (and Node recovered it from the last htm after a restart, so it never cleared). Keep it for View only.
     st.keepSelected = st.command === 'View' ? st.selected || '' : '';
     st.safeTitle = true; // Titles always on (tab title is the folder name, literally)
-    if (st.safeTitle && !R.titleRoundTrips(st.folder) && !mem.warned.has(st.folder)) {
-        mem.warned.add(st.folder);
-        tlog('title-warning', 0, 'GetBrowser() would read this tab title back as a different folder: ' + st.folder);
-    }
     const out = R.renderPage(st, list);
     if (more) return { more: true, mediaList: String(out.mediaList || '').replace(/(?<!\r)\n/g, '\r\n') };
     if (!out.htm) return { skipped: true };
@@ -692,17 +667,12 @@ async function run(msg, opts) {
     if (st.toast) return 'toast|' + st.toast;
     const scanning = looseEqualsCase(st.reload, 2) || looseEqualsCase(st.reload, 3);
     if (scanning) startScan(st);
-    const T0 = Date.now(),
-        tr = !!(opts && opts.open);
-    if (tr) tlog('node-recv', 0, cmd + ' ' + st.folder);
     try {
         if (scanning) await createList(st);
         if (st.onlyIfChanged && !st.changed) return 'done';
-        if (tr) tlog('list-done', Date.now() - T0, 'walk=' + (st.walkMs || 0) + 'ms files=' + (st.listSize || 0));
         if (truthy(st.reload)) {
             if (scanning && st.listSize >= 2) scanProgress(st.listSize);
             const r = await renderPage(st, 0);
-            if (tr) tlog('render-done', Date.now() - T0, st.folder);
             if (r.more) return 'html|' + r.mediaList;
             if (r.skipped) return ''; // no path: no page, no reply
             if (opts && opts.open) return 'open|' + st.folder; // inca.exe RenderPage: Node wrote <folder>.htm, Keith's open/F5 code runs it
@@ -773,19 +743,8 @@ function handle(msg, req) {
         if (cmd === 'Path') return require('./host').pathOpen(msg, module.exports); // Always Node (Explorer / file manager)
     }
     const gen = navGen;
-    return serial(() => run(msg, { long, open }).then(reply => (gen !== navGen ? '' : reply))).catch(err => {
-        try {
-            fs.appendFileSync(
-                path.join(LOGS, 'node-nav-error.log'),
-                new Date().toLocaleString('sv') +
-                    '\t' +
-                    cmd +
-                    '\t' +
-                    String((err && err.stack) || err).replace(/\r?\n/g, ' | ') +
-                    '\r\n'
-            );
-        } catch (e) {}
-        return 'toast|page error - see data\\logs\\node-nav-error.log';
+    return serial(() => run(msg, { long, open }).then(reply => (gen !== navGen ? '' : reply))).catch(() => {
+        return 'toast|page error';
     });
 }
 

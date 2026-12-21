@@ -12,7 +12,7 @@
 // else every 5 min).
 const fs = require('fs');
 const path = require('path');
-const { INCA, P, toLocal, asWin, DATA, LOGS, APP, splitWinPath } = require('./paths');
+const { INCA, P, toLocal, asWin, DATA, APP, splitWinPath } = require('./paths');
 const { includesCI } = require('./text');
 const { readText } = require('./textfile');
 const { mediaType } = require('./mediainfo');
@@ -28,24 +28,6 @@ const CHECK = Number(process.env.INCA_WATCH_SWITCH_MS) || 5000; // how often the
 const POLL_OK = Number(process.env.INCA_WATCH_POLL_OK_MS) || 300000; // recursive poll when fs.watch works
 const MAXDIRS = Number(process.env.INCA_WATCH_MAX_DIRS) || 50000; // folder walk limit per index folder
 const IGNORE = new Set(['cache', 'temp', '$recycle.bin', 'system volume information', 'node_modules', 'lost+found']);
-const TRACE = path.join(LOGS, 'node-trace.log');
-function log(what, extra) {
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            TRACE,
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\twatch\t' +
-                what +
-                '\t0ms\t' +
-                JSON.stringify(String(extra || '')) +
-                '\r\n'
-        );
-    } catch (e) {}
-}
-
 let running = false,
     switchTimer = null,
     pollTimer = null;
@@ -53,7 +35,7 @@ const watchers = new Map(); // dir -> { w, timer, sig, downloads }
 const baseline = new Map(); // file -> "mtime/size" seen when the watcher started (left alone)
 const done = new Map(); // file -> "mtime/size" already handled
 let chain = Promise.resolve();
-const serial = fn => (chain = chain.then(fn, fn).catch(e => log('error', (e && e.stack) || e)));
+const serial = fn => (chain = chain.then(fn, fn).catch(e => {}));
 const yieldTick = () => new Promise(resolve => setImmediate(resolve));
 
 function folders() {
@@ -131,7 +113,6 @@ async function scan(entry) {
             if (!includesCI(history, f.name)) {
                 PL.append(P.history, { path: src });
                 await media.index(src, 1);
-                log('history+index', f.full);
             }
             done.set(f.full, f.key);
             continue;
@@ -147,7 +128,6 @@ async function scan(entry) {
                 popup.set(msgWebm, { sticky: true });
                 const out = await media.transcode('myMp4', src, 0, 0);
                 popup.clearIf(msgWebm);
-                log('webm->mp4', f.full + ' -> ' + (out || 'failed'));
                 if (out) popup.set('converted to mp4 - ' + splitWinPath(src).nameNoExt, { ms: 2500 }); // labelled so the popup clips the name
             }
             done.set(f.full, f.key);
@@ -155,7 +135,6 @@ async function scan(entry) {
         }
         if (type === 'video' || type === 'audio') {
             await media.index(src, 0);
-            log('index', f.full);
         }
         done.set(f.full, f.key);
     }
@@ -190,7 +169,6 @@ async function walk(entry, fn) {
         if (++n > MAXDIRS) {
             if (!entry.capped) {
                 entry.capped = true;
-                log('too many folders, rest not polled', entry.dir);
             }
             break;
         }
@@ -253,7 +231,6 @@ async function checkPath(entry, full) {
     } // still copying
     await media.index(asWin(full), 0);
     done.set(full, key);
-    log('index', full);
 }
 
 async function pollTree(entry) {
@@ -299,7 +276,6 @@ async function start() {
                 });
                 entry.watchOk = true;
             } catch (e) {
-                log('fs.watch failed, polling', x.dir);
             }
             watchers.set(x.dir, entry);
             await yieldTick();
@@ -311,7 +287,6 @@ async function start() {
             entry.w = fs.watch(x.dir, { persistent: false }, () => schedule(entry));
             entry.w.on('error', () => {});
         } catch (e) {
-            log('fs.watch failed, polling', x.dir);
         }
         watchers.set(x.dir, entry);
         await yieldTick();
@@ -329,7 +304,6 @@ async function start() {
         }
     }, POLL);
     pollTimer.unref();
-    log('on', [...watchers.keys()].join(' | '));
 }
 function stop() {
     if (!running) return;
@@ -344,11 +318,10 @@ function stop() {
     }
     watchers.clear();
     baseline.clear();
-    log('off', '');
 }
 function init() {
     // Always on (inca.exe no longer watches Downloads)
-    start().catch(e => log('error', (e && e.stack) || e)); // async tree walk; must not block listen
+    start().catch(e => {}); // async tree walk; must not block listen
     require('./indexall').schedule(); // AutoIndex on: full folder scan, delayed so startup stays quick
 }
 

@@ -6,7 +6,7 @@
 // Replies may use toast|<message> so java.js shows an in-page message.
 const fs = require('fs');
 const path = require('path');
-const { P, INCA, urlToPath, stripServer, DATA, LOGS, splitWinPath } = require('./paths');
+const { P, INCA, urlToPath, stripServer, DATA, splitWinPath } = require('./paths');
 const { firstSelected, includesCI, isNumeric, looseEquals, toNumber } = require('./text');
 const { BOM, appendText, deleteFile, readText } = require('./textfile');
 const { getMedia } = require('./mediainfo');
@@ -145,37 +145,6 @@ function pruneSpeechLater(media, jsonFile) {
 function round1(n) {
     // one decimal, kept as text: 24.0
     return Math.round((Number(n) + Number.EPSILON) * 10) / 10;
-}
-
-const TRACE_FILE = path.join(LOGS, 'node-trace.log');
-function saveTrace(what, info) {
-    // every Edited leaves its exact target path and byte count in node-trace.log
-    try {
-        const d = new Date(),
-            z = (n, w) => String(n).padStart(w || 2, '0');
-        const st =
-            d.getFullYear() +
-            '-' +
-            z(d.getMonth() + 1) +
-            '-' +
-            z(d.getDate()) +
-            ' ' +
-            z(d.getHours()) +
-            ':' +
-            z(d.getMinutes()) +
-            ':' +
-            z(d.getSeconds()) +
-            '.' +
-            z(d.getMilliseconds(), 3);
-        fs.appendFileSync(TRACE_FILE, st + '\tnode\t' + what + '\t0ms\t' + JSON.stringify(info) + '\r\n');
-    } catch (e) {}
-}
-function diskBytes(f) {
-    try {
-        return fs.statSync(f).size;
-    } catch (e) {
-        return -1;
-    }
 }
 
 function srtTime(sec) {
@@ -341,7 +310,6 @@ const handlers = {
         const srcInJson =
             (parsed && parsed.defaultMedia && parsed.defaultMedia.src) || (/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1];
         if (!srcInJson) {
-            saveTrace('EditedSave', 'FAILED no src in json, bytes=' + String(json || '').length);
             return toast('NOT saved - no source in the captions');
         }
         const jsonSrcWin = editedSrcPath(srcInJson);
@@ -349,7 +317,6 @@ const handlers = {
         const media = sp.nameNoExt,
             ext = sp.ext;
         if (!media || !ext || looseEquals(ext, 'htm')) {
-            saveTrace('EditedSave', 'FAILED bad src=' + srcInJson);
             return toast('NOT saved - cannot save captions for this page');
         }
         const jsonFile = P.json(media);
@@ -360,25 +327,6 @@ const handlers = {
         const reload = !existed; // first json of this media: the page is rebuilt so its data= points at it
         if (json) {
             let err = saveKeepingOld(jsonFile, json);
-            const want = Buffer.byteLength(BOM + String(json).replace(/(?<!\r)\n/g, '\r\n'), 'utf8');
-            saveTrace(
-                'EditedSave',
-                (err ? 'FAILED ' + err + ' ' : 'ok ') +
-                    'file=' +
-                    jsonFile +
-                    ' wanted=' +
-                    want +
-                    ' ondisk=' +
-                    diskBytes(jsonFile) +
-                    ' src=' +
-                    srcInJson +
-                    ' folder=' +
-                    msg.folder +
-                    ' index=' +
-                    firstSelected(msg.selected) +
-                    ' new=' +
-                    (!existed ? 1 : 0)
-            );
             if (err) {
                 return toast('NOT saved - ' + err);
             }
@@ -415,7 +363,6 @@ const handlers = {
             } catch (e) {
                 rr = 'error';
             }
-            saveTrace('EditedRender', 'folder=' + msg.folder + ' index=' + index + ' reply=' + String(rr).slice(0, 60));
         }
         return OUT(reply);
     },

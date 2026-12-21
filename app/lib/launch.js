@@ -6,11 +6,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { INCA, DATA, TOOLS, LOGS, HELPER } = require('./paths');
+const { INCA, DATA, TOOLS, HELPER } = require('./paths');
 const platform = require('./platform');
 const host = require('./host');
 
-const TRACE = path.join(LOGS, 'node-trace.log');
 const PID_FILE = path.join(DATA, 'ahk-helper.pid');
 const flagLaunch = process.argv.includes('--launch') || process.env.INCA_LAUNCH === '1';
 const noHelper = process.argv.includes('--no-helper') || process.env.INCA_NO_HELPER === '1';
@@ -25,23 +24,6 @@ const HELPER_IMAGES = [
 ];
 
 let launchDone = false; // afterListen once per process (listen retry must not open the page twice)
-
-function log(what, extra) {
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            TRACE,
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\tlaunch\t' +
-                what +
-                '\t0ms\t' +
-                JSON.stringify(String(extra || '')) +
-                '\r\n'
-        );
-    } catch (e) {}
-}
 
 function ahk2exe() {
     // same path Compile() uses
@@ -161,7 +143,6 @@ function closeStaleHelpers() {
             if (r && r.status === 0) killed.push(name);
         }
     }
-    if (killed.length) log('helper-closed-stale', killed.join(','));
 }
 
 function winQuote(s) {
@@ -268,22 +249,16 @@ function spawnDirect(cmd, args) {
 
 async function startHelper() {
     if (noHelper) {
-        log('helper-skip', 'no-helper');
         return { ok: false, why: 'no-helper' };
     }
     closeStaleHelpers();
     const ahk = path.join(HELPER, 'ahk.ahk');
     const exe = findAutoHotkey();
     if (!exe) {
-        log(
-            'helper-no-autohotkey',
-            'looked for inca.exe / ahk.exe in ' + HELPER + ' and AutoHotkey next to ' + ahk2exe()
-        );
         return { ok: false, why: 'no-autohotkey' };
     }
     const compiled = isCompiledHelper(exe);
     if (!compiled && !/\.js$/i.test(exe) && !existsFile(ahk)) {
-        log('helper-missing', ahk);
         return { ok: false, why: 'no-ahk.ahk' };
     }
     const isJs = /\.js$/i.test(exe);
@@ -293,22 +268,14 @@ async function startHelper() {
             ? await startViaShell(exe, args)
             : await spawnDirect(isJs ? process.execPath : exe, isJs ? args : args);
     if (!r.ok) {
-        log(
-            'helper-spawn-failed',
-            r.how === 'shell-start' && r.why === 'no-pid'
-                ? 'start issued but ' + path.basename(exe) + ' not seen in tasklist'
-                : r.error || r.why || 'spawn-failed'
-        );
         return { ok: false, why: r.why || 'spawn-failed', exe };
     }
     if (!r.pid) {
-        log('helper-spawn-failed', 'no pid');
         return { ok: false, why: 'spawn-failed', exe };
     }
     try {
         fs.writeFileSync(PID_FILE, String(r.pid));
     } catch (e) {}
-    log('helper-start', compiled ? exe + ' helper pid=' + r.pid : exe + ' ' + ahk + ' helper pid=' + r.pid);
     return { ok: true, why: 'started', exe, pid: r.pid, compiled, args, how: r.how };
 }
 
@@ -316,7 +283,6 @@ async function afterListen(nav) {
     // inca.exe starts Node with --launch --no-helper (it is the helper itself); bare `node server.js` stays a server
     if (!flagLaunch) return null;
     if (launchDone) {
-        log('launch-skip', 'already');
         return { skipped: true };
     }
     launchDone = true;
@@ -325,7 +291,6 @@ async function afterListen(nav) {
     try {
         require('./ai').startAtLaunch();
     } catch (e) {
-        log('chatterbox-launch', e && e.message);
     } // ready file only; do not wait (model load)
     return { url, helper };
 }

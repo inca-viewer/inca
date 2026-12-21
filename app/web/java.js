@@ -658,7 +658,7 @@ async function clickEvent(e) {
     return
   }
   if (id == 'myHelp') {
-    window.open('/inca/cache/icons/help.htm')
+    location.href = server + 'help' // same tab: the help page has a back button
     return
   }
   if (id == 'myWidth' && lastClick == 1 && !longClick && !playing) {
@@ -2177,16 +2177,6 @@ function afterPageVisible(fn) {
   else go()
 }
 
-function popDbg(event, extra) {
-  // optional: localStorage.incaPopDebug = '1' then watch the console (paint / hold / re-arm / fade)
-  try {
-    if (localStorage.getItem('incaPopDebug') !== '1') return
-  } catch (e) {
-    return
-  }
-  const t = typeof performance !== 'undefined' && performance.now ? Math.round(performance.now()) : Date.now()
-  console.log('incaPop', event, t + 'ms', extra || '')
-}
 
 function isTransferNote(msg) {
   // moveFiles popup: "added", "moved", "copied", "3 moved"
@@ -2209,13 +2199,11 @@ function toastHold(message, ms) {
   toast(message, 0) // paint now; the hold clock starts here (or was already running)
   const el = document.getElementById('incaToast')
   if (armed && toast._t) {
-    popDbg('hold re-arm skipped', message)
     return
   } // globals/onload and leftover /popup must not restart the 2.5s clock
   const remain = Math.max(0, hold - (from > 0 && from <= Date.now() ? Date.now() - from : 0))
   clearTimeout(toast._t)
   toast._t = setTimeout(() => toastHide(el), remain)
-  popDbg('hold start', { message: String(message), hold, remain, from })
 }
 
 function goReload(msg, saved) {
@@ -3250,7 +3238,6 @@ function showCarriedToast() {
       sessionStorage.removeItem('incaToast')
       toastHold(t, isTransferNote(t) ? 2500 : 800)
     } // 2.5s from first paint (minus time already shown on the old page during reload)
-    popDbg('carried paint', { saved: saved || '', c: c || '', t: t || '' })
   } catch (e) {}
 }
 

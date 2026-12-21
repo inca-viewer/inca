@@ -12,34 +12,15 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 const { spawn } = require('child_process');
-const { INCA, DATA, TOOLS, LOGS } = require('./paths');
+const { INCA, DATA, TOOLS } = require('./paths');
 const popup = require('./popup');
 
 const AI = () => path.join(TOOLS, 'ai');
 const PORT = () => Number(process.env.INCA_AI_PORT) || 8004;
 const ANSWER_MS = Number(process.env.INCA_AI_ANSWER_MS) || 10 * 60 * 1000; // nobody answers the confirm: treated as No (not remembered)
 const START_MS = Number(process.env.INCA_AI_START_MS) || 180000; // model load can take a while
-const TRACE = path.join(LOGS, 'node-trace.log');
 const isWin = process.platform === 'win32';
 
-function log(what, ms, extra) {
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            TRACE,
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\tai\t' +
-                what +
-                '\t' +
-                (ms || 0) +
-                'ms\t' +
-                JSON.stringify(String(extra || '')) +
-                '\r\n'
-        );
-    } catch (e) {}
-}
 const ready = () => require('./models').installed('runtime') && require('./models').installed('chatterbox');
 
 // ---------- the in-page Yes / No ----------
@@ -124,7 +105,6 @@ function ensureServer() {
     starting = (async () => {
         const port = PORT();
         if (await portOpen(port)) {
-            log('already-running', 0, 'port ' + port);
             return { ok: true, why: 'running' };
         }
         const cwd = path.join(TOOLS);
@@ -148,24 +128,21 @@ function ensureServer() {
                     stdio: ['ignore', out, out],
                     env: process.env
                 });
-                child.on('error', e => log('server-spawn-failed', 0, e && e.message));
+                child.on('error', e => {});
                 child.unref();
             }
         } catch (e) {
             popup.clear();
-            log('server-spawn-failed', 0, e && e.message);
             return { ok: false, why: 'spawn-failed', message: 'could not start the voice server' };
         }
         while (Date.now() - t0 < START_MS) {
             if (await portOpen(port)) {
                 popup.clear();
-                log('server-start', Date.now() - t0, 'port ' + port);
                 return { ok: true, why: 'started' };
             }
             await new Promise(r => setTimeout(r, 500));
         }
         popup.clear();
-        log('server-timeout', Date.now() - t0, 'port ' + port);
         return { ok: false, why: 'timeout', message: 'voice server did not start (see data\\temp\\chatterbox.log)' };
     })().finally(() => {
         starting = null;
@@ -207,19 +184,17 @@ function ensureEngine(id) {
                     stdio: ['ignore', out, out],
                     env: process.env
                 });
-                child.on('error', e => log(id + '-spawn-failed', 0, e && e.message));
+                child.on('error', e => {});
                 child.unref();
             }
         } catch (e) {
             popup.clear();
-            log(id + '-spawn-failed', 0, e && e.message);
             return { ok: false, message: 'could not start ' + name };
         }
         const t0 = Date.now();
         while (Date.now() - t0 < START_MS) {
             if (await portOpen(port)) {
                 popup.clear();
-                log(id + '-start', Date.now() - t0, 'port ' + port);
                 return { ok: true };
             }
             await new Promise(r => setTimeout(r, 500));
@@ -236,10 +211,8 @@ function ensureEngine(id) {
 // Do not prompt here. After a Setup install, ensure('tts') starts it on first use and leaves it running.
 function startAtLaunch() {
     if (!ready()) {
-        log('launch-skip', 0, 'not installed');
         return Promise.resolve({ ok: false, why: 'not-ready' });
     }
-    log('launch', 0, 'Chatterbox (installed)');
     return ensureServer();
 }
 

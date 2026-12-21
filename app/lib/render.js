@@ -10,7 +10,6 @@ const {
     toLocal,
     asWin,
     DATA,
-    LOGS,
     ensureSettings,
     splitWinPath
 } = require('./paths');
@@ -1062,22 +1061,7 @@ function renderPage(state, list) {
         // shadow: do not Index() and do not append -history.m3u / History()
         try {
             mediaList(state, n, src, seek, fold);
-        } catch (e) {
-            // one odd entry (a 5000-line playlist has them) must not blank the page
-            try {
-                fs.appendFileSync(
-                    path.join(LOGS, 'node-nav-error.log'),
-                    new Date().toLocaleString('sv') +
-                        '\trender entry ' +
-                        n +
-                        '\t' +
-                        String(src) +
-                        '\t' +
-                        String((e && e.stack) || e).replace(/\r?\n/g, ' | ') +
-                        '\r\n'
-                );
-            } catch (e2) {}
-        }
+        } catch (e) {}
     }
     if (state.command === 'More') {
         if (lastIndex + page >= state.listSize || !state.mediaList) {

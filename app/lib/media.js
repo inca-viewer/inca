@@ -14,7 +14,6 @@ const {
     replaceAllCI,
     DATA,
     TOOLS,
-    LOGS,
     splitWinPath
 } = require('./paths');
 const { includesCI } = require('./text');
@@ -763,21 +762,6 @@ function srtCommand(wav, srt, log, win) {
 }
 
 function srtFail(med, why, extra) {
-    // one line in cache\apps\node-trace.log, then the message the page shows
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            path.join(LOGS, 'node-trace.log'),
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\tsrt-error\t' +
-                med +
-                '\t0ms\t' +
-                JSON.stringify(String(why + (extra ? ' | ' + extra : '')).slice(0, 600)) +
-                '\r\n'
-        );
-    } catch (e) {}
     return new Error('captions failed: ' + why);
 }
 const tail = (file, n) => {

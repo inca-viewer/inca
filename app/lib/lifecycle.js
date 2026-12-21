@@ -5,28 +5,10 @@
 // Both need the X-Inca-Local: 1 header: a web page from another site cannot send it without a CORS preflight,
 // which this server never allows.
 const fs = require('fs');
-const path = require('path');
 const { spawn } = require('child_process');
-const { INCA, P, LOGS } = require('./paths');
+const { INCA, P } = require('./paths');
 const platform = require('./platform');
 
-const TRACE = path.join(LOGS, 'node-trace.log');
-function log(what, extra) {
-    try {
-        const d = new Date();
-        fs.appendFileSync(
-            TRACE,
-            d.toLocaleString('sv') +
-                '.' +
-                String(d.getMilliseconds()).padStart(3, '0') +
-                '\tlife\t' +
-                what +
-                '\t0ms\t' +
-                JSON.stringify(String(extra || '')) +
-                '\r\n'
-        );
-    } catch (e) {}
-}
 const local = req => req.headers['x-inca-local'] === '1';
 
 function ytdlp(url) {
@@ -43,24 +25,20 @@ function ytdlp(url) {
             windowsHide: true,
             cwd: P.downloads()
         });
-        p.on('error', e => log('yt-dlp failed', e.message));
+        p.on('error', e => {});
         p.unref();
     } catch (e) {
-        log('yt-dlp failed', e.message);
         return 'toast|yt-dlp failed';
     }
-    log('yt-dlp', url);
     return 'toast|downloading';
 }
 
 async function quit(server) {
-    log('quit', '');
     const killed = [];
     for (const port of [8004, 8005, 8006, 8007])
         for (const pid of platform.portPids(port)) {
             if (platform.killPid(pid)) killed.push(pid);
         }
-    if (killed.length) log('quit ai', killed.join(' '));
     if (platform.incaRunning()) platform.closeInca();
     return killed;
 }

@@ -4,23 +4,16 @@
 //                                       "sort": "Alpha", "toggles": "Reverse", "listView": 1, "defPause": 0, "filt": 0, "at": 1765500000000 } } }
 // The page identity is nav.js pageIdentity(): dir:<path> | pl:<playlist> | q:<search term>, so two folders with the same name never share.
 // Robust by design: a missing, unreadable or damaged file (or a damaged value) is never an error. Every value is checked and
-// clamped when it is read; anything missing or bad falls back to the page default, and the damage is logged once
-// (data\logs\node-settings.log). A damaged file is copied to settings.bad.json before the next save replaces it.
+// clamped when it is read; anything missing or bad falls back to the page default. A damaged file is copied to settings.bad.json before the next save replaces it.
 // Saves are atomic: the whole file goes to settings.json.tmp, then is renamed over settings.json.
 // Batch 78 adds "pages": { "<lower-case folder name>": { name, path, playlist, searchPath, searchTerm, subfolders, at } }
 // (how to rebuild each tab page) and global lastPage (start page) and lastSearch.
 const fs = require('fs');
 const path = require('path');
-const { DATA, LOGS } = require('./paths');
+const { DATA } = require('./paths');
 
 const FILE = path.join(DATA, 'settings.json');
 let warned = '';
-
-function log(msg) {
-    try {
-        fs.appendFileSync(path.join(LOGS, 'node-settings.log'), new Date().toLocaleString('sv') + '\t' + msg + '\r\n');
-    } catch (e) {}
-}
 
 const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const num = (min, max) => v => {
@@ -86,7 +79,7 @@ function read() {
     try {
         text = fs.readFileSync(FILE, 'utf8');
     } catch (e) {
-        if (e.code !== 'ENOENT' && warned !== e.message) log('cannot read settings.json, using defaults: ' + (warned = e.message));
+        if (e.code !== 'ENOENT') warned = e.message;
         return { global: {}, folders: {}, pages: {}, damaged: e.code !== 'ENOENT' };
     }
     try {
@@ -100,7 +93,7 @@ function read() {
             damaged: false
         };
     } catch (e) {
-        if (warned !== e.message) log('settings.json is damaged, using defaults: ' + (warned = e.message));
+        warned = e.message;
         return { global: {}, folders: {}, pages: {}, damaged: true };
     }
 }
@@ -134,7 +127,6 @@ function write(d) {
         fs.renameSync(tmp, FILE);
         return true;
     } catch (e) {
-        log('cannot save settings.json: ' + e.message);
         try {
             fs.unlinkSync(tmp);
         } catch (e2) {}

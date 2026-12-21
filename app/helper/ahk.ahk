@@ -81,10 +81,8 @@
   if WinExist("ahk_exe chrome.exe")
     WinActivate, ahk_exe chrome.exe	; leftover Firefox must not come to the front
   GetBrowser()					; incaTab detection
-  NodeLog("helper-info", 0, "ver=" . A_AhkVersion . " path=" . A_AhkPath . " admin=" . A_IsAdmin . " compiled=" . A_IsCompiled . " ptr=" . A_PtrSize . " unicode=" . A_IsUnicode . " script=" . A_ScriptFullPath)
   WinGetTitle, helperTitle, A
   WinGet, helperProc, ProcessName, A
-  NodeLog("helper-browser", 0, "incaTab=" . incaTab . " active=" . helperProc . " title=" . helperTitle . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " hotkeys=global #UseHook On; suppress RButton XButton1 XButton1 up; pass ~LButton ~MButton ~WheelUp ~WheelDown; quit ^Esc up")
   if !A_IsCompiled					; compiled inca.exe / ahk.exe: keep the load-time stacked RButton
     {
     Hotkey, RButton, Off, UseErrorLevel
@@ -92,9 +90,7 @@
     Hotkey, RButton, HelperRButton, UseErrorLevel
     downErr := ErrorLevel
     Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
-    NodeLog("helper-rbutton-bind", 0, "uncompiled rebound offErr=" . offErr . " downErr=" . downErr . " upErr=" . ErrorLevel)
     }
-  else NodeLog("helper-rbutton-bind", 0, "compiled=" . A_ScriptName . " keeping load-time RButton")
   SetTimer, FastTimer, 49			; every 49mS - process server requests
   return
 
@@ -153,7 +149,6 @@
     if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
       return
     backLong := 1
-    NodeLog("LONGBACK-CRITICAL", A_TickCount - backAt, "physAtPress=" . backPhys . " physNow=" . GetKeyState("XButton1", "P") . " logicalNow=" . GetKeyState("XButton1") . " held=" . backHeld . " playing=" . incaPlaying . " LONGBACK-CRITICAL")
     if (incaTab && incaPlaying)
       send, {F24}				; player or editor open: only close the player
     else IfWinActive, ahk_group Browsers
@@ -165,7 +160,6 @@
     backHeld := 0
     if backLong					; longClick already done ^
       {
-      NodeLog("LONGBACK-UP-LATE", A_TickCount - backAt, "release arrived after the long back fired LONGBACK-UP-LATE")
       return
       }
     IfWinExist, ahk_class OSKMainClass
@@ -782,7 +776,6 @@
   NodePost(input, fldr, long := 0, async := 0)			; POST to server.js (Node builds the page), return its reply
     {
     t0 := A_TickCount
-    NodeLog("ahk-post", 0)
     Loop, 50
       {
       try
@@ -804,19 +797,13 @@
             sleep 50
           }
         reply := http.ResponseText
-        NodeLog("node-reply", A_TickCount - t0)
         return RegExReplace(reply, "^\x{FEFF}+")
         }
       sleep 100
       }
-    NodeLog("node-failed", A_TickCount - t0)
     }
 
 
-  NodeLog(what, ms, detail := "")					; timing line in data\logs\node-trace.log (send it if startup is slow)
-    {
-    FileAppend, %A_YYYY%-%A_MM%-%A_DD% %A_Hour%:%A_Min%:%A_Sec%.%A_MSec%`tahk`t%what%`t%ms%ms`t"%detail%"`r`n, %incaData%\logs\node-trace.log, UTF-8-RAW
-    }
 
 
   NodeAsk(route, body)							; Phase 7b: short POST to Node (yt-dlp, AhkLink reply), its reply or ""
@@ -972,11 +959,9 @@
 
   HelperRButton:						; Phase 9 helper: log context, then the same MouseDown as main
     MouseGetPos, helperRx, helperRy
-    NodeLog("helper-rbutton", 0, "down hotkey=" . A_ThisHotkey . " incaTab=" . incaTab . " fullscreen=" . fullscreen . " browsers=" . (WinActive("ahk_group Browsers") ? "yes" : "no") . " x=" . helperRx . " y=" . helperRy . " region=" . ((incaTab && (helperRx > A_ScreenWidth - 400 || helperRy > 400 || fullscreen)) ? "F22" : "pass"))
     MouseDown()
     return
 
   HelperRButtonUp:
-    NodeLog("helper-rbutton", 0, "up swallowed incaTab=" . incaTab . " fullscreen=" . fullscreen)
     return
 

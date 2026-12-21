@@ -177,6 +177,8 @@ async function scan() {
     for (const f of [
         html,
         path.join(LOGS, 'node-trace.old.log'),
+        path.join(LOGS, 'node-trace.log'),
+        path.join(LOGS, 'node-boot.log'),
         path.join(DATA, 'settings.bad.json') // not temp\chatterbox.log: the voice server holds it open, and each start overwrites it
     ])
         if (exists(f)) out.left.push(f);
@@ -274,12 +276,6 @@ async function clean(go) {
             }
         }
         const text = describe(out, 1) + note;
-        try {
-            fs.appendFileSync(
-                path.join(LOGS, 'node-clean.log'),
-                new Date().toLocaleString('sv') + '\t' + text + '\r\n'
-            );
-        } catch (e) {}
         popup.set('clean cache: ' + text, { ms: 8000 });
         return { total: total(out), text };
     } catch (e) {
