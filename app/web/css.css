@@ -766,6 +766,10 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
   font-size: 1.2em !important;
 }
 
+.entry-row:hover .title-cell {
+  z-index: 3;
+}
+
 #myDur {
   display: inline-block;
   transform: translate(0, -1.65em);

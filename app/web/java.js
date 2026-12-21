@@ -1413,7 +1413,6 @@ function timerEvent() {
   }
   xw = xPos / innerWidth
   yw = yPos / innerHeight
-  if (overTitle == 2 && document.activeElement !== title && !document.getElementById('osk')) overTitle = 0
   if (overTitle != 2) {
     overTitle = title.matches(':hover') && !underBar() ? 1 : 0
     if (!overTitle) previewMode = 0
