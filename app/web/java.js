@@ -2437,7 +2437,7 @@ function inca(command, value, select, address, newTab) {
     if (select) {
       select += ','
     } else select = ''
-    if (selected && !newTab && !(command == 'Ffmpeg' && cue)) select = selected // a cue cut is on the player's media, not the selection
+    if (selected && !newTab && !(command == 'Ffmpeg' && cue) && command != 'addCue' && command != 'Goto') select = selected // cue writes/cuts act on the current media, not the selection
     value = typeof value === 'string' ? value.replaceAll('#', '𝌇') : (value ?? '')
     if (!address) address = ''
     let messages = '#' + command + '#' + value + '#' + select + '#' + address
