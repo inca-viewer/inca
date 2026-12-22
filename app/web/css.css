@@ -177,20 +177,36 @@ c:active {
   outline-offset: -2px;
 }
 
-/* caption previews */
-.title.preview {
-  overflow-wrap: break-word;
+/* cc icon caption popup: fixed ~30 chars by 9 lines, the cc icon stays in its top-left corner */
+#ccPop {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  width: 30ch;
+  height: 12em;
+  padding: 1.4em 0.5em 0.3em;
+  overflow-y: auto;
   scrollbar-width: thin;
-  word-break: keep-all;
-  line-height: 1.25;
-  max-height: 4em !important;
-  z-index: 999 !important;
-  opacity: 1 !important;
-  transition: 0.6s !important;
-  color: pink;
+  border-radius: 0.6em;
   background: var(--bg-h);
-  width: 15em;
-  min-width: 15em !important;
+  color: pink;
+  font-size: 0.9em;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+#ccPop div {
+  padding: 0.1em 0.2em;
+  border-radius: 0.3em;
+}
+
+#ccPop div:hover {
+  background: #ffc0cb22;
+}
+
+.favicon.cc-open {
+  z-index: 7;
 }
 
 /* ---------- Editor ---------- */
@@ -749,7 +765,7 @@ body:not(:has(#myThumbs:hover)) .entry-row:not(:hover) .thumb-wrap {
 .entry-row .thumb-wrap {
   pointer-events: none;
   position: absolute;
-  bottom: 100%;
+  top: 100%;
   translate: 280px 0;
   z-index: 2;
   opacity: 0;

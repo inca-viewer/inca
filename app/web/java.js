@@ -79,8 +79,7 @@ let blocks = []
 let lastBlock = 0
 let openAtTime = null // Caption from the context menu while playing: open the editor at the caption showing now
 let lastVoice = ''
-let lastText = ''
-let previewMode = 0
+let ccTimer = 0, ccFav = null, ccPop = null // cc icon caption popup
 let editingBlock = null
 let ctxBlock = null // block under the last right click (context menu target)
 let originalPlayerSrc = ''
@@ -157,7 +156,10 @@ document.addEventListener('mousemove', mouseMove)
 addEventListener('blur', releaseMouse)
 addEventListener('pagehide', releaseMouse)
 document.addEventListener('keydown', keyDown)
-myContent.addEventListener('scroll', () => (seekTimer = cursor = 0))
+myContent.addEventListener('scroll', () => {
+  seekTimer = cursor = 0
+  closeCcPop()
+})
 const flip = myBody.classList.contains('top') // the menu is at the top unless setup "Menu at bottom" is on
 function padTop() {
   const bottom = id => document.getElementById(id)?.getBoundingClientRect().bottom || 0
@@ -431,7 +433,8 @@ function mouseUp(e) {
 
 function keyDown(e) {
   // keyboard events
-  if (e.key == 'Escape' && !e.ctrlKey) toast('Ctrl Escape to Quit', 2000) // the hint; Esc itself still does what it did
+  if (e.key == 'Escape' && !e.ctrlKey) toast('Ctrl Escape to Quit', 2000)
+  if (e.key == 'Escape') closeCcPop() // the hint; Esc itself still does what it did
   if (captions && editingBlock && !/^F2[234]$/.test(e.key)) userPlay = syncPlay = 0
   if (e.key == 'Enter' && captions) {
     e.preventDefault()
@@ -511,6 +514,16 @@ function keyDown(e) {
 
 async function clickEvent(e) {
   delay = 80 // 80 max
+  const ccItem = e.target.closest?.('#ccPop .cc-item')
+  if (ccItem && lastClick == 1) {
+    const i = +ccPop.dataset.i
+    closeCcPop()
+    Param(i)
+    Play()
+    getSrt(+ccItem.dataset.n) // editor opens at this caption
+    return
+  }
+  if (e.target.closest?.('#ccPop')) return
   let id = e.target.id // id under cursor
   let emotion = '[' + e.target.dataset.tag + '] '
   overBlock = document.elementFromPoint(xPos, yPos)?.closest('.text-block') || 0
@@ -994,7 +1007,7 @@ function Play() {
   if (!thumbSheet) {
     if (favicon.matches(':hover')) getSrt(0)
     else if (overTitle && mouseDown) {
-      previewMode ? getSrt(lastBlock) : getSrt(1) // no srt or json: opens with 'new caption'
+      getSrt(1) // no srt or json: opens with 'new caption'
     } else if (captions || type == 'document') getSrt()
   }
   document.querySelector('.current')?.classList.remove('current')
@@ -1016,7 +1029,7 @@ function Play() {
   playing = index
   seekTimer = 0
   zoom = 1
-  previewMode = 0
+  closeCcPop()
   lastMedia = index
   myPic.style.top = '-999px'
   let syncStart = captions ? 0 : start // because seekbar overwrites start
@@ -1420,9 +1433,7 @@ function timerEvent() {
   yw = yPos / innerHeight
   if (overTitle != 2) {
     overTitle = title.matches(':hover') && !underBar() ? 1 : 0
-    if (!overTitle) previewMode = 0
   }
-  if (overTitle == 1 && seekTimer > 2) title.classList.add('preview')
   let top = 0
   let el = thumb
   if (overEditor && !overMedia && !myNav.style.display) el = editor
@@ -1497,11 +1508,10 @@ function timerEvent() {
   myPitch2.innerHTML = pitch ? '♪' : ''
   mySelect.style.color = (',' + selected).includes(',' + index + ',') ? 'red' : ''
   seekTimer =
-    (overMedia && (ym > trigger() || yw > 0.95)) || overTitle == 1
+    (overMedia && (ym > trigger() || yw > 0.95))
       ? Math.min(seekTimer + 1, 5)
       : Math.max(seekTimer - 1, 0)
   if (playing || !overTitle) {
-    title.classList.remove('preview')
     title.value = title.defaultValue
     title.style.height = ''
   }
@@ -1556,29 +1566,16 @@ function timerEvent() {
     if (myPlayer.duration) dur = myPlayer.duration
     if (cues.innerHTML && !thumbSheet && type != 'image' && dur && !myNav.style.display) myCues(myPlayer.currentTime)
   } else {
-    if (!overTitle) blocks = []
-    if (overTitle == 1 && favicon.innerText.includes('©') && !blocks.length) getPreview()
-    if (seekTimer > 3 && blocks.length && overTitle && overTitle != 2) {
-      let idx = Math.floor(xm * blocks.length)
-      const block = blocks[Math.min(idx, blocks.length - 1)]
-      previewMode = xm > 0.6 && !previewMode ? 1 : previewMode
-      previewMode = xm < 0.6 && previewMode ? 2 : previewMode
-      if (!previewMode) title.value = title.defaultValue
-      else if (previewMode == 1) title.value = lastText
-      else {
-        title.value = block.innerText.trim()
-        lastBlock = block.dataset.num
-      }
-    }
     if (cursor && type == 'video' && zoom == 1 && !sheets && thumb.matches(':hover')) {
       if (!thumb.readyState) {
+        if (thumb.poster && !thumb.dataset.pw && !listView) thumb.dataset.pw = Math.round(thumb.clientWidth) // poster width, kept on play
         thumb.load()
         thumb.currentTime = dur < 200 && !playlist ? 0 : defStart + 0.04
       }
       if (thumb.readyState === 4 && thumb.paused && !overTitle) thumb.play()
     }
-    title.style.height = overTitle == 2 || (previewMode && !listView) ? '4em' : ''
-    title.style.overflowY = previewMode || overTitle == 2 ? 'auto' : ''
+    title.style.height = overTitle == 2 ? '4em' : ''
+    title.style.overflowY = overTitle == 2 ? 'auto' : ''
     title.style.width = listView ? '100%' : ''
     myMask.style.pointerEvents = null
     if (zoom > 1 && overMedia)
@@ -1772,6 +1769,10 @@ addEventListener('pagehide', flushPrefs)
 
 function setThumbSize() {
   myView.style.setProperty('--max-size', +settings.view * (sheets ? 3 : 1) + 'em')
+  document.querySelectorAll('.thumb[data-pw]').forEach(t => {
+    delete t.dataset.pw // new size: measure the poster again
+    if (t.videoWidth) fitThumb(t)
+  })
 }
 
 function thumbHover(e) {
@@ -1790,10 +1791,11 @@ function sheetTime(xm, ym, dur, skinny) {
 }
 
 function fitThumb(e) {
-  const t = e.target
+  const t = e.target || e
   if (!t.classList.contains('thumb') || !t.videoHeight) return
   const ratio = t.videoWidth / t.videoHeight
-  t.style.width = `min(var(--max-size), calc(var(--max-size) * ${ratio}))`
+  const fit = `min(var(--max-size), calc(var(--max-size) * ${ratio}))`
+  t.style.width = t.dataset.pw ? `min(${t.dataset.pw}px, ${fit})` : fit // never wider than the poster it replaced
   requestAnimationFrame(() => thumbInfo(t))
 } // label follows the new size
 
@@ -2564,7 +2566,6 @@ function inca(command, value, select, address, newTab) {
 function Param(i) {
   // get media parameters
   i = i || index
-  if (previewMode && i === index) return
   index = i
   if (zoom == 1) thumb.removeAttribute('src') // release media from server
   if (!playing) {
@@ -2575,7 +2576,6 @@ function Param(i) {
   if (!(favicon = document.getElementById('myFavicon' + i))) favicon = '' // fav or cc icon
   if (overTitle != 2) {
     // not renaming title mode
-    title.classList.remove('preview')
     title.value = title.defaultValue
     title.style.overflow = ''
     title.style.height = ''
@@ -2770,30 +2770,55 @@ function getSrt(scroll = 1) {
     })
 }
 
-function getPreview() {
-  // captions in title el
-  const thisIndex = index
-  const src = document.getElementById('dat' + index)?.getAttribute('data')
-  if (src.length > 25) {
-    // not just server name
-    fetch(src, { cache: 'no-store' })
-      .then(response => {
-        return response.text()
+// cc icon caption popup: hover > 300ms over a cc icon lists its captions; a click starts at that caption
+document.addEventListener('mouseover', e => {
+  const f = e.target.closest?.('.favicon')
+  if (ccPop && !ccPop.contains(e.target) && f != ccFav) closeCcPop() // pointer left the popup and its icon
+  if (!f || f == ccFav || playing || !f.textContent.includes('\u00a9')) return
+  clearTimeout(ccTimer)
+  ccTimer = setTimeout(() => openCcPop(f), 300)
+})
+document.addEventListener('mouseout', e => {
+  if (!ccPop && e.target.closest?.('.favicon') && !e.relatedTarget?.closest?.('.favicon')) clearTimeout(ccTimer)
+})
+
+function openCcPop(f) {
+  const i = +f.id.slice(9),
+    src = document.getElementById('dat' + i)?.getAttribute('data')
+  if (!src || playing) return
+  fetch(src, { cache: 'no-store' })
+    .then(r => r.text())
+    .then(data => {
+      const list = parseInputText(data)?.blocks || []
+      if (!list.length || playing || !f.matches(':hover')) return
+      closeCcPop()
+      ccFav = f
+      f.classList.add('cc-open')
+      ccPop = Object.assign(document.createElement('div'), { id: 'ccPop' })
+      ccPop.dataset.i = i
+      list.forEach((b, n) => {
+        const d = document.createElement('div')
+        d.className = 'cc-item'
+        d.dataset.n = b.number || n + 1
+        d.dataset.start = b.startTime || 0
+        d.textContent = (b.text || '').replace(/<[^>]*>|[\u200B\u00A0]/g, ' ')
+        ccPop.append(d)
       })
-      .then(data => {
-        if (index !== thisIndex) return
-        blocks = []
-        viewport.replaceChildren()
-        const parsed = parseInputText(data)
-        if (parsed?.blocks?.length) {
-          parsed.blocks.forEach(b => {
-            addBlock(b.number || blocks.length + 1, b.startTime || 0, b.text || '')
-          })
-          lastBlock = parseInputText(data)?.lastSelectedId || 1
-          lastText = blocks[lastBlock - 1].innerText
-        }
-      })
-  }
+      const host = f.closest('.entry, .entry-row')
+      host.append(ccPop)
+      const r = f.getBoundingClientRect(),
+        h = host.getBoundingClientRect()
+      ccPop.style.left = r.left - h.left + 'px'
+      ccPop.style.top = r.top - h.top + 'px'
+    })
+    .catch(() => {})
+}
+
+function closeCcPop() {
+  clearTimeout(ccTimer)
+  ccPop?.remove()
+  ccFav?.classList.remove('cc-open')
+  ccPop = ccFav = null
 }
 
 function updateCue(item, val) {
@@ -3027,6 +3052,7 @@ function Flip() {
 
 function mouseBack() {
   overTitle = 0
+  if (ccPop) return closeCcPop()
   releaseMouse() // back always ends any press the page still thinks is down
   if (closeOsk()) return
   else if (playing) closePlayer()
