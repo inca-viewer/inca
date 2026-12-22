@@ -2792,6 +2792,17 @@ document.addEventListener('mouseout', e => {
     ccArm = null
   }
 })
+document.addEventListener(
+  'wheel',
+  e => {
+    if (!ccPop) return
+    if (e.target.closest?.('.favicon.cc-open') || ccPop.contains(e.target)) {
+      e.preventDefault()
+      ccPop.scrollTop += e.deltaY
+    }
+  },
+  { passive: false }
+)
 
 function openCcPop(f) {
   const i = +f.id.slice(9),
