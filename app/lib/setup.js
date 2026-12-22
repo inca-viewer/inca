@@ -289,7 +289,7 @@ function backClick(e) {
   if (typeof closeOsk == 'function' && closeOsk()) return;
   goBack();
 }
-document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack') backClick(e); }, true);
+document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack' || (e.key == 'Escape' && !e.ctrlKey && !e.repeat)) backClick(e); }, true);
 document.addEventListener('mousedown', e => { if (e.button == 3) backClick(e); }, true);
 const isHue = k => k == 'BgHue' || k == 'FgHue';
 const num = (el, k) => { const n = k == 'FontSize' ? parseFloat(el.value) : Math.round(Number(el.value)); if (!Number.isFinite(n) || el.value === '') return D[k]; const x = Math.max(L[k][0], Math.min(L[k][1], n)); return k == 'FontSize' ? Math.round(x * 10) / 10 : x; };

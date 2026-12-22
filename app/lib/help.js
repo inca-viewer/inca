@@ -304,7 +304,7 @@ function backClick(e) {
   if (typeof closeOsk == 'function' && closeOsk()) return;
   goBack();
 }
-document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack') backClick(e); }, true);
+document.addEventListener('keydown', e => { if (e.key == 'F24' || e.key == 'BrowserBack' || (e.key == 'Escape' && !e.ctrlKey && !e.repeat && e.target !== q)) backClick(e); }, true);
 document.addEventListener('mousedown', e => { if (e.button == 3) backClick(e); }, true);
 `;
 

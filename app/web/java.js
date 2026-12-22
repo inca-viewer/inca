@@ -433,8 +433,11 @@ function mouseUp(e) {
 
 function keyDown(e) {
   // keyboard events
-  if (e.key == 'Escape' && !e.ctrlKey) toast('Ctrl Escape to Quit', 2000)
-  if (e.key == 'Escape') closeCcPop() // the hint; Esc itself still does what it did
+  if (e.key == 'Escape' && !e.ctrlKey && !e.repeat) {
+    e.preventDefault()
+    mouseBack()
+    return
+  }
   if (captions && editingBlock && !/^F2[234]$/.test(e.key)) userPlay = syncPlay = 0
   if (e.key == 'Enter' && captions) {
     e.preventDefault()
@@ -4379,6 +4382,7 @@ function newClone() {
   inp.onkeydown = e => {
     if (e.key == 'F24' || e.key == 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       closeCloneInput(inp)
       return
     }
