@@ -526,6 +526,8 @@ function keepOrder(fresh, oldList, shuffle) {
     return added.concat(out).join('\r\n');
 }
 
+// batch 199 (no swap): unfiltered Date sort too - the first 32 are sorted by Date among themselves, the rest sorted by Date
+// after them when the walk finishes (no page swap, so the first 32 are not necessarily the newest of the whole folder).
 // batch 198 (test): Shuffle folder / search - once EARLY_COUNT items are found, the first page goes out with them while the
 // walk continues in the background; the rest is appended after those items when it finishes, so More carries on seamlessly.
 const EARLY_COUNT = 32; // one full first page (renderPage shows 32)
@@ -541,6 +543,11 @@ function scanStatus(id) {
     if (bg && bg.gen === Number(id)) return { n: bg.n, scanning: bg.scanning ? 1 : 0 };
     return { n: 0, scanning: 0 };
 }
+// order of an early page / its remainder: Shuffle (or Playlist without a playlist) is shuffled, Date uses sortList
+function orderEarly(st, date, list) {
+    if (!list) return '';
+    return date ? R.sortList(st, list) : R.sortEntries(list, 'Random Z');
+}
 function finishBackground(b, sorted) {
     if (b.gen !== bgGen) return; // a newer list replaced this one
     const key = l => String(l.split('/')[1] || '').toLowerCase();
@@ -548,9 +555,9 @@ function finishBackground(b, sorted) {
     const full = walk == null ? sorted : walk; // walk order; the sorted result only if the walk never went early
     const seen = new Set(b.head.map(key));
     const rest = listLines(full).filter(l => !seen.has(key(l)));
-    // items More already handed out while scanning keep their place; the rest is shuffled and follows them
+    // items More already handed out while scanning keep their place; the rest is ordered (Shuffle / Date) and follows them
     const kept = Math.max(0, Math.min(b.served - b.head.length, rest.length));
-    const tail = rest.slice(0, kept).concat(listLines(R.sortEntries(rest.slice(kept).join('\r\n'), 'Random Z')));
+    const tail = rest.slice(0, kept).concat(listLines(orderEarly(b.st, b.date, rest.slice(kept).join('\r\n'))));
     pages.setList(b.id, b.head.concat(tail).join('\r\n'));
     b.n = b.head.length + tail.length;
     b.scanning = 0;
@@ -572,8 +579,14 @@ async function createList(st) {
     const gen = bgGen;
     st.cancelled = () => gen !== bgGen;
     // early page only for a plain Shuffle list that starts at the top (not playlists, keepOrder re-lists, scrolled reloads)
+    // batch 199: or an unfiltered Date list (filt = the Date filter, e.g. 1 = 1 month; spool rejects items by it)
+    const dateEarly = st.sort === 'Date' && !truthy(st.filt) && !truthy(st.playlist);
     const wantEarly =
-        isShuffle(st) && !truthy(st.playlist) && !st.keepOrder && !(Number(st.index) > 32) && st.command !== 'More';
+        (isShuffle(st) || dateEarly) &&
+        !truthy(st.playlist) &&
+        !st.keepOrder &&
+        !(Number(st.index) > 32) &&
+        st.command !== 'More';
     let earlyResolve = null;
     if (wantEarly)
         st.early = {
@@ -588,9 +601,18 @@ async function createList(st) {
         partial = await Promise.race([earlyP, full.then(() => null, () => null)]);
     }
     if (partial != null && gen === bgGen) {
-        st.list = R.sortEntries(partial.replace(/\r\n$/, ''), 'Random Z');
+        st.list = orderEarly(st, dateEarly, partial.replace(/\r\n$/, ''));
         st.listSize = listLines(st.list).length;
-        const b = (bg = { gen, id, st, n: st.listSize, scanning: 1, head: listLines(st.list), served: st.listSize });
+        const b = (bg = {
+            gen,
+            id,
+            st,
+            n: st.listSize,
+            scanning: 1,
+            head: listLines(st.list),
+            served: st.listSize,
+            date: dateEarly
+        });
         st.early.b = b;
         st.onScan = n => {
             if (gen === bgGen) {
