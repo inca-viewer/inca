@@ -2780,7 +2780,7 @@ function armCcPop(e) {
   ccTimer = setTimeout(() => {
     ccArm = null
     openCcPop(f)
-  }, 300)
+  }, 200)
 }
 document.addEventListener('mouseover', armCcPop)
 document.addEventListener('mousemove', armCcPop) // also catches an icon that appears under a resting pointer
