@@ -198,7 +198,7 @@ c:active {
   border-radius: 0.6em;
   background: var(--bg-h);
   color: pink;
-  font-size: 0.9rem;
+  font-size: 0.72rem;
   line-height: 1.25;
   white-space: pre-wrap;
   cursor: pointer;
