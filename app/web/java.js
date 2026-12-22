@@ -2878,7 +2878,7 @@ function clearSelection() {
 
 function sel(i) {
   // highlight selected media in html
-  if (!i || !mouseDown || overTitle || (gesture && mouseDown == 3)) return
+  if (!i || !mouseDown || overTitle == 2 || (overTitle && listView) || (gesture && mouseDown == 3)) return
   let x = ',' + selected
   el = document.getElementById('title' + i)
   if (x.match(',' + i + ',')) {
