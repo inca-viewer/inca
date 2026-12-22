@@ -172,6 +172,10 @@ c:active {
   border-radius: 0.6em;
 }
 
+.title:hover {
+  opacity: 1 !important; /* grid titles sit at opacity 0.7 */
+}
+
 .title[style*="red"] {
   field-sizing: content;
   outline-offset: -2px;
@@ -185,6 +189,10 @@ c:active {
   width: 30ch;
   height: 12em;
   padding: 1.4em 0.5em 0.3em;
+  transform-origin: top left;
+  transition:
+    opacity 0.4s,
+    transform 0.4s;
   overflow-y: auto;
   scrollbar-width: thin;
   border-radius: 0.6em;
@@ -196,9 +204,25 @@ c:active {
   cursor: pointer;
 }
 
+@starting-style {
+  #ccPop {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
 #ccPop div {
   padding: 0.1em 0.2em;
   border-radius: 0.3em;
+}
+
+#ccPop .cc-item + .cc-item {
+  margin-top: 0.5em;
+}
+
+#ccPop .cc-time {
+  opacity: 0.4;
+  margin-right: 0.4em;
 }
 
 #ccPop div:hover {

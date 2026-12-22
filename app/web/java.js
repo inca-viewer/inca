@@ -79,7 +79,7 @@ let blocks = []
 let lastBlock = 0
 let openAtTime = null // Caption from the context menu while playing: open the editor at the caption showing now
 let lastVoice = ''
-let ccTimer = 0, ccFav = null, ccPop = null // cc icon caption popup
+let ccTimer = 0, ccArm = null, ccFav = null, ccPop = null // cc icon caption popup
 let editingBlock = null
 let ctxBlock = null // block under the last right click (context menu target)
 let originalPlayerSrc = ''
@@ -158,7 +158,7 @@ addEventListener('pagehide', releaseMouse)
 document.addEventListener('keydown', keyDown)
 myContent.addEventListener('scroll', () => {
   seekTimer = cursor = 0
-  closeCcPop()
+  if (ccPop) closeCcPop()
 })
 const flip = myBody.classList.contains('top') // the menu is at the top unless setup "Menu at bottom" is on
 function padTop() {
@@ -2771,15 +2771,26 @@ function getSrt(scroll = 1) {
 }
 
 // cc icon caption popup: hover > 300ms over a cc icon lists its captions; a click starts at that caption
-document.addEventListener('mouseover', e => {
+function armCcPop(e) {
   const f = e.target.closest?.('.favicon')
   if (ccPop && !ccPop.contains(e.target) && f != ccFav) closeCcPop() // pointer left the popup and its icon
-  if (!f || f == ccFav || playing || !f.textContent.includes('\u00a9')) return
+  if (!f || f == ccFav || f == ccArm || playing || !f.textContent.includes('\u00a9')) return
   clearTimeout(ccTimer)
-  ccTimer = setTimeout(() => openCcPop(f), 300)
-})
+  ccArm = f
+  ccTimer = setTimeout(() => {
+    ccArm = null
+    openCcPop(f)
+  }, 300)
+}
+document.addEventListener('mouseover', armCcPop)
+document.addEventListener('mousemove', armCcPop) // also catches an icon that appears under a resting pointer
 document.addEventListener('mouseout', e => {
-  if (!ccPop && e.target.closest?.('.favicon') && !e.relatedTarget?.closest?.('.favicon')) clearTimeout(ccTimer)
+  const f = e.target.closest?.('.favicon')
+  // a layout change under a still pointer also fires mouseout: only a real leave cancels
+  if (!ccPop && f && f == ccArm && !f.contains(e.relatedTarget) && !f.matches(':hover')) {
+    clearTimeout(ccTimer)
+    ccArm = null
+  }
 })
 
 function openCcPop(f) {
@@ -2791,6 +2802,7 @@ function openCcPop(f) {
     .then(data => {
       const list = parseInputText(data)?.blocks || []
       if (!list.length || playing || !f.matches(':hover')) return
+      ccArm = null
       closeCcPop()
       ccFav = f
       f.classList.add('cc-open')
@@ -2801,7 +2813,12 @@ function openCcPop(f) {
         d.className = 'cc-item'
         d.dataset.n = b.number || n + 1
         d.dataset.start = b.startTime || 0
-        d.textContent = (b.text || '').replace(/<[^>]*>|[\u200B\u00A0]/g, ' ')
+        const ts = Object.assign(document.createElement('span'), {
+          className: 'cc-time',
+          textContent: formatTime(+b.startTime || 0)
+        })
+        d.append(ts)
+        d.append((b.text || '').replace(/<[^>]*>|[\u200B\u00A0]/g, ' '))
         ccPop.append(d)
       })
       const host = f.closest('.entry, .entry-row')
@@ -2816,6 +2833,7 @@ function openCcPop(f) {
 
 function closeCcPop() {
   clearTimeout(ccTimer)
+  ccArm = null
   ccPop?.remove()
   ccFav?.classList.remove('cc-open')
   ccPop = ccFav = null
