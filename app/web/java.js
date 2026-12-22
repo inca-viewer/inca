@@ -2792,17 +2792,9 @@ document.addEventListener('mouseout', e => {
     ccArm = null
   }
 })
-document.addEventListener(
-  'wheel',
-  e => {
-    if (!ccPop) return
-    if (e.target.closest?.('.favicon.cc-open') || ccPop.contains(e.target)) {
-      e.preventDefault()
-      ccPop.scrollTop += e.deltaY
-    }
-  },
-  { passive: false }
-)
+function ccFavWheel(e) {
+  e.preventDefault()
+}
 
 function openCcPop(f) {
   const i = +f.id.slice(9),
@@ -2817,6 +2809,7 @@ function openCcPop(f) {
       closeCcPop()
       ccFav = f
       f.classList.add('cc-open')
+      f.addEventListener('wheel', ccFavWheel, { passive: false })
       ccPop = Object.assign(document.createElement('div'), { id: 'ccPop' })
       ccPop.dataset.i = i
       list.forEach((b, n) => {
@@ -2846,6 +2839,7 @@ function closeCcPop() {
   clearTimeout(ccTimer)
   ccArm = null
   ccPop?.remove()
+  ccFav?.removeEventListener('wheel', ccFavWheel)
   ccFav?.classList.remove('cc-open')
   ccPop = ccFav = null
 }

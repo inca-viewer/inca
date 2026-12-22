@@ -194,6 +194,7 @@ c:active {
     opacity 0.4s,
     transform 0.4s;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   border-radius: 0.6em;
   background: var(--bg-h);
