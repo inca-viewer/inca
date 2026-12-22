@@ -879,6 +879,7 @@ async function clickEvent(e) {
         title.setSelectionRange(c, c)
       }
       overTitle = 2
+      title.classList.add('editing')
       lastMedia = index
       return
     }
@@ -1576,6 +1577,7 @@ function timerEvent() {
     }
     title.style.height = overTitle == 2 ? '4em' : ''
     title.style.overflowY = overTitle == 2 ? 'auto' : ''
+    title.classList.toggle('editing', overTitle == 2)
     title.style.width = listView ? '100%' : ''
     myMask.style.pointerEvents = null
     if (zoom > 1 && overMedia)

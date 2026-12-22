@@ -181,6 +181,22 @@ c:active {
   outline-offset: -2px;
 }
 
+/* title rename popup (overTitle == 2) */
+.title.editing {
+  overflow-wrap: break-word;
+  scrollbar-width: thin;
+  word-break: keep-all;
+  line-height: 1.25;
+  max-height: 4em !important;
+  z-index: 999 !important;
+  opacity: 1 !important;
+  transition: 0.6s !important;
+  color: pink;
+  background: var(--bg-h);
+  width: 15em;
+  min-width: 15em !important;
+}
+
 /* cc icon caption popup: fixed ~30 chars by 9 lines, the cc icon stays in its top-left corner */
 #ccPop {
   position: absolute;
