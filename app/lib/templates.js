@@ -92,7 +92,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
   <div id='myPanel' class='myPanel' data-music="%pdMusic%" data-sub="%pdSub%" data-fol="%pdFol%" data-fav="%pdFav%" data-search="%pdSearch%" data-cur="%pdCur%" data-term="%pdTerm%"><div class='panel'><div class='innerPanel'></div></div>
 
   <div id='myRibbon1'>
-    <a id='myBack' onmousedown='window.history.back()'>&#129028;</a>
+    <a id='myBack' onmousedown='event.button==0 && window.history.back()'>&#129028;</a>
     <a id='myMusic' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','musichome')">&#x266B;</a>
     <a id='mySub' onwheel="wheelEvent(event)" onmousedown="inca('Recurse')">%subs%</a>
     <a id='myFol' onwheel="wheelEvent(event)" onmousedown="inca('Path','','','folhome')">&#x1F4BB;&#xFE0E;</a>

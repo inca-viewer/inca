@@ -752,7 +752,7 @@ async function clickEvent(e) {
 
   if (lastClick == 2) {
     // Middle click
-    if (editing || e.target.closest?.('#myPanel :is(c, a, input, button)')) return // (a panel entry opens in a new tab from its own mousedown; the empty panel gaps act as page background)
+    if (editing || e.target.closest?.('#myPanel c')) return // (a panel entry opens in a new tab from its own mousedown; ribbons and panel gaps act as page background)
     blocks = []
     viewport.innerHTML = ''
     editor.style.display = null // allow new srt
@@ -2434,6 +2434,7 @@ function inca(command, value, select, address, newTab) {
     if (!address) address = ''
     let messages = '#' + command + '#' + value + '#' + select + '#' + address
     const e = window.event
+    if (e?.type == 'mousedown' && e.button == 1 && e.target?.closest?.('#myRibbon1, #myRibbon2')) return
     const long = e && e.type == 'mousedown' ? 0 : longClick ? 1 : 0 // send at once (no mouse-up wait); long Path follows up at 300mS if still held
     const button = e && e.type == 'mousedown' ? (e.button == 2 ? 3 : e.button + 1) : lastClick
     const watch =

@@ -203,7 +203,7 @@ c:active {
   z-index: 6;
   box-sizing: border-box;
   width: 38ch;
-  height: 12em;
+  height: calc(12em + 16px);
   padding: 0.9em 0.5em 0.3em;
   transform-origin: top left;
   transition:
