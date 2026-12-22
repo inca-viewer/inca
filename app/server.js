@@ -398,6 +398,14 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (req.method === 'GET' && req.url.startsWith('/scan?')) {
+            // batch 198: early page follows its background walk: { n, scanning }
+            const id = new URL(req.url, 'http://localhost').searchParams.get('id');
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(nav && nav.scanStatus ? nav.scanStatus(id) : { n: 0, scanning: 0 }));
+            return;
+        }
+
         if (req.method === 'POST' && req.url === '/settings') {
             // a page pref changed: {"id":"dir:...","folder":{"view":12}} or {"global":{"mute":1}} (lib/settings.js checks every value)
             let body = '';

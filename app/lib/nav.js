@@ -123,12 +123,13 @@ function scanProgress(msg) {
 function startScan(st) {
     st.onScan = n => scanProgress(n);
 }
-function endScan(st) {
+function endScan(st, keep) {
     // keep the final count on /popup briefly so a fast 2000-item list can still be read after the reply (clearing at once left the page with only 0 or 1)
-    if (st) st.onScan = null;
+    if (st && !keep) st.onScan = null; // batch 198: a kept background walk still reports its count
     try {
         fs.unlinkSync(scanFile);
     } catch (e) {}
+    if (keep) return; // batch 198: an early page is out, its background walk keeps counting
     const held = (popup.current() || {}).text;
     const t = setTimeout(() => popup.clearIf(held), 500);
     if (t && t.unref) t.unref();
@@ -525,6 +526,41 @@ function keepOrder(fresh, oldList, shuffle) {
     return added.concat(out).join('\r\n');
 }
 
+// batch 198 (test): Shuffle folder / search - once EARLY_COUNT items are found, the first page goes out with them while the
+// walk continues in the background; the rest is appended after those items when it finishes, so More carries on seamlessly.
+const EARLY_COUNT = 32; // one full first page (renderPage shows 32)
+let bgGen = 0;
+let bg = null; // running background walk { gen, id, st, n, scanning, head: [lines on the early page], served }
+function stopBackground() {
+    bgGen++;
+    if (bg) bg.scanning = 0;
+    bg = null;
+}
+function scanStatus(id) {
+    // GET /scan?id=: the background walk of scan id (the page's page.scan); scanning 0 once done, replaced or unknown
+    if (bg && bg.gen === Number(id)) return { n: bg.n, scanning: bg.scanning ? 1 : 0 };
+    return { n: 0, scanning: 0 };
+}
+function finishBackground(b, sorted) {
+    if (b.gen !== bgGen) return; // a newer list replaced this one
+    const key = l => String(l.split('/')[1] || '').toLowerCase();
+    const walk = b.st.early.walk;
+    const full = walk == null ? sorted : walk; // walk order; the sorted result only if the walk never went early
+    const seen = new Set(b.head.map(key));
+    const rest = listLines(full).filter(l => !seen.has(key(l)));
+    // items More already handed out while scanning keep their place; the rest is shuffled and follows them
+    const kept = Math.max(0, Math.min(b.served - b.head.length, rest.length));
+    const tail = rest.slice(0, kept).concat(listLines(R.sortEntries(rest.slice(kept).join('\r\n'), 'Random Z')));
+    pages.setList(b.id, b.head.concat(tail).join('\r\n'));
+    b.n = b.head.length + tail.length;
+    b.scanning = 0;
+    scanProgress(b.n);
+    const t = setTimeout(() => {
+        if (b.gen === bgGen) popup.clearIf(String(b.n));
+    }, 1500);
+    if (t && t.unref) t.unref();
+}
+
 async function createList(st) {
     if (truthy(st.playlist)) checkPlaylist(st);
     if (!truthy(st.searchPath)) st.searchPath = st.path;
@@ -532,7 +568,46 @@ async function createList(st) {
     R._clearWalkCache(); // real render: never use a cached walk
     const id = pageIdentity(st);
     const before = st.keepOrder ? pages.getList(id) : null;
-    st.list = await R.createListAsync(st);
+    stopBackground(); // a new list replaces a background walk still running
+    const gen = bgGen;
+    st.cancelled = () => gen !== bgGen;
+    // early page only for a plain Shuffle list that starts at the top (not playlists, keepOrder re-lists, scrolled reloads)
+    const wantEarly =
+        isShuffle(st) && !truthy(st.playlist) && !st.keepOrder && !(Number(st.index) > 32) && st.command !== 'More';
+    let earlyResolve = null;
+    if (wantEarly)
+        st.early = {
+            count: EARLY_COUNT,
+            fire: partial => earlyResolve && earlyResolve(partial)
+        };
+    const full = R.createListAsync(st);
+    full.catch(() => {}); // a cancelled / failed background walk is handled below
+    let partial = null;
+    if (wantEarly) {
+        const earlyP = new Promise(r => (earlyResolve = r));
+        partial = await Promise.race([earlyP, full.then(() => null, () => null)]);
+    }
+    if (partial != null && gen === bgGen) {
+        st.list = R.sortEntries(partial.replace(/\r\n$/, ''), 'Random Z');
+        st.listSize = listLines(st.list).length;
+        const b = (bg = { gen, id, st, n: st.listSize, scanning: 1, head: listLines(st.list), served: st.listSize });
+        st.early.b = b;
+        st.onScan = n => {
+            if (gen === bgGen) {
+                b.n = n;
+                scanProgress(n);
+            }
+        };
+        full.then(
+            sorted => finishBackground(b, sorted),
+            () => {
+                if (gen === bgGen) b.scanning = 0;
+            }
+        );
+    } else {
+        st.early = null;
+        st.list = await full;
+    }
     if (before) st.list = keepOrder(st.list, before, isShuffle(st));
     st.changed = before == null || listLines(before).join('\n') !== listLines(st.list).join('\n');
     pages.setList(id, st.list); // held in memory (was data\temp\<folder>.txt)
@@ -596,6 +671,15 @@ async function renderPage(st, silent, serve) {
     // (and Node recovered it from the last htm after a restart, so it never cleared). Keep it for View only.
     st.keepSelected = st.command === 'View' ? st.selected || '' : '';
     st.safeTitle = true; // Titles always on (tab title is the folder name, literally)
+    // batch 198: an early page whose background walk still runs tells the browser its scan id, so it follows the count
+    st.scan = bg && bg.scanning && bg.id === pageIdentity(st) ? bg.gen : 0;
+    if (more && bg && bg.scanning && bg.id === pageIdentity(st) && list != null) {
+        // More while scanning: nothing more found yet -> hand out nothing and keep the page waiting (listSize 0 = retry);
+        // otherwise hand out what is there, never past the end of what has been found so far (the real end comes later)
+        const have = listLines(list).length;
+        if (lastIndex >= have) return { more: true, mediaList: '' }; // nothing more found yet: the page asks again
+        bg.served = Math.max(bg.served, Math.min(have, lastIndex + page));
+    }
     const out = R.renderPage(st, list);
     if (more) return { more: true, mediaList: String(out.mediaList || '').replace(/(?<!\r)\n/g, '\r\n') };
     if (!out.htm) return { skipped: true };
@@ -682,7 +766,11 @@ async function run(msg, opts) {
         }
         return 'done';
     } finally {
-        if (scanning) endScan(st);
+        const b = st.early && st.early.b;
+        const keep = !!(b && b.scanning && b.gen === bgGen);
+        if (scanning) endScan(st, keep);
+        // batch 198: the early page is out, the background walk keeps counting on /popup until it finishes
+        if (keep) scanProgress(b.n);
     }
 }
 
@@ -785,5 +873,6 @@ module.exports = {
     _mem: mem,
     _globalsOf: globalsOf,
     _loadTab: loadTab,
-    _panelAddress: panelAddress
+    _panelAddress: panelAddress,
+    scanStatus
 };

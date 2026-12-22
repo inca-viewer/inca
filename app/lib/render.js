@@ -768,6 +768,10 @@ async function createListAsync(state) {
         ? new Set(PL.parse(state.allFav || '').map(e => lowerAscii(splitWinPath(e.path).nameNoExt)))
         : null;
     const recurse = includesCI(state.toggles, 'Recurse') || state.searchTerm;
+    let early = false; // batch 198
+    const roots = String(searchPath || path_ || '')
+        .split('|')
+        .filter(Boolean);
     if (state.playlist) {
         const folders = [path.join(INCA, 'fav'), path.join(INCA, 'music'), path.join(DATA, 'temp')];
         for (const f of folders) {
@@ -796,8 +800,9 @@ async function createListAsync(state) {
             }
         }
     } else {
-        for (const entry of String(searchPath || path_ || '').split('|')) {
-            if (!entry) continue;
+        for (let ei = 0; ei < roots.length; ei++) {
+            const entry = roots[ei];
+            const moreEntries = ei < roots.length - 1; // batch 198: later search roots still to come
             const fold = parentFolderName(entry);
             throwIfCancelled(state);
             const t0 = Date.now();
@@ -812,11 +817,28 @@ async function createListAsync(state) {
                 if (state.listSize >= 350000) break;
                 list += spool(state, asWin(full), idx, state.start, fold);
                 throwIfCancelled(state);
+                // batch 198: early first page - once EARLY_COUNT items are accepted and files remain, hand them over and keep going
+                if (state.early && !early && state.listSize >= state.early.count && (idx < files.length || moreEntries)) {
+                    early = true;
+                    state.early.fire(list);
+                }
                 if (idx % 40 === 0) await yieldTick();
+            }
+            if (state.early && !early && state.listSize >= state.early.count && moreEntries) {
+                early = true;
+                state.early.fire(list);
             }
         }
     }
     if (list.endsWith('\r\n')) list = list.slice(0, -2);
+    if (state.early && early) state.early.walk = list; // batch 198: full list in walk order (the early page keeps its own order)
+    list = sortList(state, list);
+    if (state.onScan) scanTick(state, state.listSize, true);
+    return list;
+}
+
+// Sort a finished list by state.sort (normalises state.sort: temp playlist -> Playlist, Playlist without playlist -> Shuffle).
+function sortList(state, list) {
     let sort = state.sort;
     if (
         includesCI(state.playlist, '\\cache\\temp\\') ||
@@ -834,7 +856,6 @@ async function createListAsync(state) {
     else if (sort !== 'Shuffle') list = sortEntries(list, reverse + ' Z N');
     if (sort === 'Shuffle') list = sortEntries(list, 'Random Z');
     if (sort === 'Alpha' && state.playlist) list = sortEntries(list, reverse + ' Z \\');
-    if (state.onScan) scanTick(state, state.listSize, true);
     return list;
 }
 
@@ -1122,7 +1143,8 @@ function renderPage(state, list) {
             playlist: slash(state.playlist),
             index: num(state.index),
             listSize: num(state.listSize),
-            keepSelected: slash(keepSelected)
+            keepSelected: slash(keepSelected),
+            scan: num(state.scan) // batch 198: early page, the background walk is still counting (this scan's id)
         },
         prefs: {
             wheelDir,
@@ -1207,6 +1229,7 @@ module.exports = {
     mediaList,
     isMusicPage,
     sortEntries,
+    sortList,
     fillTemplate,
     writeUtf8Bom,
     listFiles,

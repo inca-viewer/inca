@@ -2330,6 +2330,34 @@ function navPendingClear() {
   if (typeof myList !== 'undefined' && myList) setListSize(listSize, 0)
 }
 
+// batch 198: an early page (first 32 of a Shuffle list) follows its background walk: the total climbs, and stops when done
+let scanId = 0,
+  scanOn = 0
+function scanFollow(id) {
+  scanId = id
+  scanOn = 1
+  const poll = () => {
+    if (!scanOn) return
+    fetch(server + 'scan?id=' + id)
+      .then(r => r.json())
+      .then(j => {
+        if (!scanOn || !j) return
+        if (j.n > listSize) {
+          listSize = j.n
+          setListSize(listSize)
+        }
+        if (!j.scanning) {
+          scanOn = 0
+          // a More that found nothing while scanning may have stopped: ask again if the list goes on
+          if (lastIndex <= listSize && !more) inca('More', lastIndex)
+        }
+      })
+      .catch(() => {})
+      .finally(() => scanOn && setTimeout(poll, 250))
+  }
+  poll()
+}
+
 function watchPopup() {
   // Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
   if (watchPopup._on) return
@@ -2478,7 +2506,9 @@ function inca(command, value, select, address, newTab) {
         while (Param(lastIndex)) {
           lastIndex++
         }
-        if (lastIndex === before) lastIndex = listSize + 1
+        if (lastIndex === before && scanId && (scanOn || lastIndex <= listSize))
+          setTimeout(() => !more && inca('More', lastIndex), 300) // batch 198: still scanning (or the count grew meanwhile), more items may come
+        else if (lastIndex === before) lastIndex = listSize + 1
         Param(keep)
       } else if (type == 'address') {
         if (newTab) {
@@ -2644,6 +2674,7 @@ function globals(...args) {
   selected = keep ? se : ''
   playlist = String(page.playlist ?? '')
   listSize = +page.listSize || 0
+  if (+page.scan) scanFollow(+page.scan)
   loadPrefs() // defMute and settings (view, defRate, pitch, pageWidth) from data\settings.json
   settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? String(WIDTH_DEF) : settings.pageWidth
   settings.view =
