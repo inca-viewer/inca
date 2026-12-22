@@ -2404,6 +2404,7 @@ function reloadIfHeld() {
 
 function inca(command, value, select, address, newTab) {
   // server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
+  if (window.event?.type == 'mousedown' && window.event.button == 1 && window.event.target?.closest?.('#myRibbon1, #myRibbon2')) return
   flushPrefs() // a pref changed just before: saved before the page is rebuilt or left
   if (incaBusy && Date.now() - incaBusyAt < 10000) return // a request with no answer after 10 s no longer blocks
   incaBusy = true
@@ -2434,7 +2435,6 @@ function inca(command, value, select, address, newTab) {
     if (!address) address = ''
     let messages = '#' + command + '#' + value + '#' + select + '#' + address
     const e = window.event
-    if (e?.type == 'mousedown' && e.button == 1 && e.target?.closest?.('#myRibbon1, #myRibbon2')) return
     const long = e && e.type == 'mousedown' ? 0 : longClick ? 1 : 0 // send at once (no mouse-up wait); long Path follows up at 300mS if still held
     const button = e && e.type == 'mousedown' ? (e.button == 2 ? 3 : e.button + 1) : lastClick
     const watch =
