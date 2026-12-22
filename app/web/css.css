@@ -186,9 +186,9 @@ c:active {
   position: absolute;
   z-index: 6;
   box-sizing: border-box;
-  width: 30ch;
+  width: 38ch;
   height: 12em;
-  padding: 1.4em 0.5em 0.3em;
+  padding: 0.9em 0.5em 0.3em;
   transform-origin: top left;
   transition:
     opacity 0.4s,

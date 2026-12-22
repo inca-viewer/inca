@@ -2825,8 +2825,8 @@ function openCcPop(f) {
       host.append(ccPop)
       const r = f.getBoundingClientRect(),
         h = host.getBoundingClientRect()
-      ccPop.style.left = r.left - h.left + 'px'
-      ccPop.style.top = r.top - h.top + 'px'
+      ccPop.style.left = r.left - h.left - 5 + 'px'
+      ccPop.style.top = r.top - h.top + 7 + 'px'
     })
     .catch(() => {})
 }
