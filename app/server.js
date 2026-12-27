@@ -18,9 +18,6 @@ const DRIVE_ROOT = LAYOUT.INCA; // /inca/... urls and the default drive letter
 // if it is missing, nothing changes; if it is present, only `voiceNorm` is still read from it.
 // inca.exe (the input helper) only keeps input hooks and text keystrokes.
 
-try {
-    fs.mkdirSync(LAYOUT.LOGS, { recursive: true });
-} catch (e) {} // fresh install: data\logs may not exist yet
 for (const d of ['fav', 'music']) {
     try {
         fs.mkdirSync(path.join(LAYOUT.INCA, d), { recursive: true });
@@ -395,54 +392,6 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && (req.url === '/popup' || req.url.startsWith('/popup?'))) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify((popup || require('./lib/popup')).current()));
-            return;
-        }
-
-        if (req.method === 'GET' && req.url.startsWith('/scan?')) {
-            // batch 198: early page follows its background walk: { n, scanning }
-            const id = new URL(req.url, 'http://localhost').searchParams.get('id');
-            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-            res.end(JSON.stringify(nav && nav.scanStatus ? nav.scanStatus(id) : { n: 0, scanning: 0 }));
-            return;
-        }
-
-        if (req.method === 'POST' && req.url === '/reposters/cancel') {
-            // batch 207 (test): stop a running Ctrl+Q folder poster rebuild (Ctrl+Esc in the page)
-            const stopped = require('./lib/reposters').cancel();
-            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-            res.end(JSON.stringify({ ok: true, stopped }));
-            return;
-        }
-
-        if (req.method === 'POST' && req.url === '/reposters') {
-            // batch 207 (test): Ctrl+Q rebuilds the posters of every video under the page's media folder path
-            // (subfolders included), skipping posters newer than 7 days. { folder } = the page's tab name.
-            let body = '';
-            req.setEncoding('utf8');
-            req.on('data', chunk => {
-                if (body.length < 100000) body += chunk;
-            });
-            req.on('end', async () => {
-                const reply = (code, obj) => {
-                    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify(obj));
-                };
-                let folder = '';
-                try {
-                    folder = String(JSON.parse(body).folder || '');
-                } catch (err) {}
-                if (!folder) {
-                    try {
-                        folder = String((require('./lib/settings').getGlobal() || {}).lastPage || '');
-                    } catch (err) {}
-                }
-                try {
-                    const r = await require('./lib/reposters').rebuild(folder);
-                    reply(r.ok ? 200 : r.error === 'already running' ? 409 : 400, r);
-                } catch (err) {
-                    reply(500, { ok: false, error: String((err && err.message) || err) });
-                }
-            });
             return;
         }
 
@@ -888,6 +837,10 @@ function onListening() {
             require('./lib/watch').init();
         } catch (e) {
         }
+        try {
+            require('./lib/catalog').init();
+        } catch (e) {
+        }
     });
 }
 
@@ -909,4 +862,26 @@ function startListening(retries) {
     server.once('error', onErr);
     server.listen(3000, '127.0.0.1', onOk);
 }
+function shutdown() {
+    try {
+        require('./lib/catalog').stop();
+    } catch (e) {}
+    try {
+        require('./lib/watch').stop();
+    } catch (e) {}
+}
+process.on('SIGINT', () => {
+    shutdown();
+    process.exit(0);
+});
+process.on('SIGTERM', () => {
+    shutdown();
+    process.exit(0);
+});
+process.on('exit', () => {
+    try {
+        require('./lib/catalog').flush();
+    } catch (e) {}
+});
+
 startListening(3);

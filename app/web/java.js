@@ -431,62 +431,8 @@ function mouseUp(e) {
   reloadIfHeld()
 }
 
-// batch 207 (test): Ctrl+Q asks Node to rebuild the posters of every video in the page's media folder path
-// (skipping posters newer than 7 days), then reloads the posters shown on the page
-let repostersBusy = 0
-function bustPoster(u) {
-  return u ? String(u).split('?')[0] + '?r=' + Date.now() : u
-}
-async function rebuildPosters() {
-  if (repostersBusy) return
-  repostersBusy = 1
-  try {
-    const r = await fetch(server + 'reposters', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folder })
-    })
-    if (!r.ok) throw new Error('reposters ' + r.status)
-    await r.json()
-    for (const v of document.querySelectorAll('video[id^=thumb]')) {
-      const e = document.getElementById('entry' + v.id.slice(5))
-      if (!e?.dataset.params?.startsWith('video') || !e.matches('.entry, .entry-row')) continue
-      if (v.dataset.poster0) v.dataset.poster0 = bustPoster(v.dataset.poster0)
-      const p = v.getAttribute('poster')
-      if (p) v.setAttribute('poster', bustPoster(p))
-      if (!v.readyState) {
-        delete v.dataset.pw // fresh poster: measure it again at its own size
-        v.style.width = ''
-      }
-    }
-    for (const img of document.querySelectorAll('.music-row img.mr-thumb')) {
-      if (!img.closest('.music-row')?.dataset.params?.startsWith('video')) continue
-      const p = img.getAttribute('src')
-      if (p) img.setAttribute('src', bustPoster(p))
-    }
-  } catch (err) {
-    toast('poster rebuild failed', 2000)
-  } finally {
-    repostersBusy = 0
-  }
-}
-
 function keyDown(e) {
   // keyboard events
-  if (e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === 'q') {
-    // batch 206 (test): rebuild every poster on the page
-    const tn = e.target?.tagName,
-      an = document.activeElement?.tagName
-    if (overTitle == 2 || tn === 'INPUT' || tn === 'TEXTAREA' || an === 'INPUT' || an === 'TEXTAREA') return
-    e.preventDefault()
-    rebuildPosters()
-    return
-  }
-  if (e.key == 'Escape' && e.ctrlKey && !e.repeat && repostersBusy) {
-    // batch 207 (test): Ctrl+Esc stops a running folder poster rebuild (if the key reaches the page)
-    fetch(server + 'reposters/cancel', { method: 'POST' }).catch(() => {})
-    return
-  }
   if (e.key == 'Escape' && !e.ctrlKey && !e.repeat) {
     e.preventDefault()
     mouseBack()
@@ -2393,34 +2339,6 @@ function navPendingClear() {
   if (typeof myList !== 'undefined' && myList) setListSize(listSize, 0)
 }
 
-// batch 198: an early page (first 32 of a Shuffle list) follows its background walk: the total climbs, and stops when done
-let scanId = 0,
-  scanOn = 0
-function scanFollow(id) {
-  scanId = id
-  scanOn = 1
-  const poll = () => {
-    if (!scanOn) return
-    fetch(server + 'scan?id=' + id)
-      .then(r => r.json())
-      .then(j => {
-        if (!scanOn || !j) return
-        if (j.n > listSize) {
-          listSize = j.n
-          setListSize(listSize)
-        }
-        if (!j.scanning) {
-          scanOn = 0
-          // a More that found nothing while scanning may have stopped: ask again if the list goes on
-          if (lastIndex <= listSize && !more) inca('More', lastIndex)
-        }
-      })
-      .catch(() => {})
-      .finally(() => scanOn && setTimeout(poll, 250))
-  }
-  poll()
-}
-
 function watchPopup() {
   // Node pushes live scan / indexer / toast| text; only shown while this Inca page is open
   if (watchPopup._on) return
@@ -2569,9 +2487,7 @@ function inca(command, value, select, address, newTab) {
         while (Param(lastIndex)) {
           lastIndex++
         }
-        if (lastIndex === before && scanId && (scanOn || lastIndex <= listSize))
-          setTimeout(() => !more && inca('More', lastIndex), 300) // batch 198: still scanning (or the count grew meanwhile), more items may come
-        else if (lastIndex === before) lastIndex = listSize + 1
+        if (lastIndex === before) lastIndex = listSize + 1
         Param(keep)
       } else if (type == 'address') {
         if (newTab) {
@@ -2737,7 +2653,6 @@ function globals(...args) {
   selected = keep ? se : ''
   playlist = String(page.playlist ?? '')
   listSize = +page.listSize || 0
-  if (+page.scan) scanFollow(+page.scan)
   loadPrefs() // defMute and settings (view, defRate, pitch, pageWidth) from data\settings.json
   settings.pageWidth = isNaN(settings.pageWidth) || settings.pageWidth > innerWidth ? String(WIDTH_DEF) : settings.pageWidth
   settings.view =
@@ -3360,28 +3275,18 @@ function showCarriedToast() {
     const t = sessionStorage.getItem('incaToast')
     const want = sessionStorage.getItem('incaShowSize')
     sessionStorage.removeItem('incaShowSize')
-    let earlyScan = 0
-    try {
-      earlyScan = +JSON.parse(document.getElementById('incaPage')?.textContent || '{}').page?.scan || 0
-    } catch (e) {}
-    if (earlyScan) {
-      // early 32-item page still scanning in background: don't flash 32 in the toast
-      if (c) sessionStorage.removeItem('incaCount')
-      c = null
-    } else {
-      if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {
-        // folder / playlist click: the load was too quick for a live count, so show the new list size
-        const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
-        if (n >= 0) {
-          sessionStorage.setItem('incaCount', n)
-          c = String(n)
-        }
+    if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {
+      // folder / playlist click: the load was too quick for a live count, so show the new list size
+      const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
+      if (n >= 0) {
+        sessionStorage.setItem('incaCount', n)
+        c = String(n)
       }
-      if (c && typeof myList !== 'undefined' && myList) {
-        // the carried live count can be stale (last poll before reload): show this page's real list size
-        const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
-        if (n >= 0) c = String(n)
-      }
+    }
+    if (c && typeof myList !== 'undefined' && myList) {
+      // the carried live count can be stale (last poll before reload): show this page's real list size
+      const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
+      if (n >= 0) c = String(n)
     }
     if (!saved && !c && !t && !sessionStorage.getItem('incaShowSize')) return
     showCarriedToast._done = 1

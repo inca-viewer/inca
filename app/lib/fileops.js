@@ -16,6 +16,7 @@ const platform = require('./platform'); // Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
 const live = require('./popup');
+const catalog = require('./catalog');
 
 const nav = () => require('./nav'); // lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -82,12 +83,14 @@ function fileMove(src, dest, overwrite) {
     }
     try {
         fs.renameSync(s, d);
+        catalog.notifyMove(s, d);
         return true;
     } catch (e) {
         if (e.code !== 'EXDEV') return false; // other drive: copy then delete (MoveFileEx does this)
         try {
             fs.copyFileSync(s, d, fs.constants.COPYFILE_EXCL);
             fs.unlinkSync(s);
+            catalog.notifyMove(s, d);
             return true;
         } catch (e2) {
             return false;
@@ -100,6 +103,7 @@ function fileCopy(src, dest, overwrite) {
     dest = intoDir(src, dest);
     try {
         fs.copyFileSync(L(src), L(dest), overwrite ? 0 : fs.constants.COPYFILE_EXCL);
+        catalog.notifyAdd(L(dest));
         return true;
     } catch (e) {
         return false;
@@ -121,12 +125,14 @@ async function fileMoveA(src, dest, overwrite) {
     }
     try {
         await fs.promises.rename(s, d);
+        catalog.notifyMove(s, d);
         return true;
     } catch (e) {
         if (e.code !== 'EXDEV') return false;
         try {
             await fs.promises.copyFile(s, d, fs.constants.COPYFILE_EXCL);
             await fs.promises.unlink(s);
+            catalog.notifyMove(s, d);
             return true;
         } catch (e2) {
             return false;
@@ -138,6 +144,7 @@ async function fileCopyA(src, dest, overwrite) {
     dest = intoDir(src, dest);
     try {
         await fs.promises.copyFile(L(src), L(dest), overwrite ? 0 : fs.constants.COPYFILE_EXCL);
+        catalog.notifyAdd(L(dest));
         return true;
     } catch (e) {
         return false;
@@ -171,6 +178,7 @@ function fileMoveDir(src, dest) {
     try {
         if (!exists(dest) || sameCI(src, dest)) fs.renameSync(L(src), L(dest));
         else moveDirMerge(L(src), L(dest));
+        catalog.notifyMove(L(src), L(dest));
         return true;
     } catch (e) {
         return false;
@@ -181,6 +189,7 @@ function fileCopyDir(src, dest) {
     if (!isDir(src)) return false;
     try {
         fs.cpSync(L(src), L(dest), { recursive: true, force: true });
+        catalog.notifyAdd(L(dest));
         return true;
     } catch (e) {
         return false;
@@ -702,7 +711,11 @@ const handlers = {
                     await recycleMany(srcs.slice(i, i + 5));
                 }
                 countEnd();
-                for (const x of items) popup = (fs.existsSync(x.src) ? 'Error ' : 'Deleted ') + x.n;
+                for (const x of items) {
+                    const gone = !fs.existsSync(x.src);
+                    if (gone) catalog.notifyRemove(x.src);
+                    popup = (gone ? 'Deleted ' : 'Error ') + x.n;
+                }
             } else await deleteEntries(st.playlist, msg.folder, msg.selected);
             return refresh(msg.folder, 2, lastOfSelection(msg.selected), popup);
         });
