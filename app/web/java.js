@@ -431,8 +431,88 @@ function mouseUp(e) {
   reloadIfHeld()
 }
 
+// batch 206 (test): Ctrl+Q asks Node to rebuild the poster of every video on the page, then reloads the posters
+let repostersBusy = 0
+function posterName(u) {
+  const p = String(u || '')
+    .split('?')[0]
+    .replace(/\\/g, '/')
+  return p.slice(p.lastIndexOf('/') + 1)
+}
+function bustPoster(u) {
+  return u ? String(u).split('?')[0] + '?r=' + Date.now() : u
+}
+async function rebuildPosters() {
+  if (repostersBusy) return
+  const srcs = [],
+    seen = new Set()
+  for (const e of document.querySelectorAll('.entry, .entry-row, .music-row')) {
+    if (!e.dataset.params?.startsWith('video')) continue
+    const n = e.id.slice(5),
+      vid = document.getElementById('vid' + n)
+    // the src attribute as written (music rows keep it in data-src and leave vid empty)
+    const raw = vid?.getAttribute('src') || e.getAttribute('data-src') || ''
+    if (!raw) continue
+    const thumb = document.getElementById('thumb' + n),
+      img = e.querySelector('img.mr-thumb')
+    const poster = thumb?.dataset.poster0 || thumb?.getAttribute('poster') || img?.getAttribute('src') || ''
+    // a start-time poster is "<name> <seek>.jpg": rebuild that one (path|seek), not the plain "<name>.jpg"
+    let key = raw
+    const file = posterName(poster),
+      base = posterName(raw),
+      name = base.slice(0, base.lastIndexOf('.') > 0 ? base.lastIndexOf('.') : base.length)
+    if (/\/posters\//i.test(poster.replace(/\\/g, '/')) && file.toLowerCase().startsWith((name + ' ').toLowerCase())) {
+      const seek = file.slice(name.length + 1).replace(/\.jpg$/i, '')
+      if (/\.jpg$/i.test(file) && /^\d+(\.\d+)?$/.test(seek)) key = raw + '|' + seek
+    }
+    if (seen.has(key)) continue
+    seen.add(key)
+    srcs.push(key)
+  }
+  if (!srcs.length) return toast('no video posters on page', 2000)
+  repostersBusy = 1
+  try {
+    const r = await fetch(server + 'reposters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ srcs })
+    })
+    if (!r.ok) throw new Error('reposters ' + r.status)
+    await r.json()
+    for (const v of document.querySelectorAll('video[id^=thumb]')) {
+      const e = document.getElementById('entry' + v.id.slice(5))
+      if (!e?.dataset.params?.startsWith('video') || !e.matches('.entry, .entry-row')) continue
+      if (v.dataset.poster0) v.dataset.poster0 = bustPoster(v.dataset.poster0)
+      const p = v.getAttribute('poster')
+      if (p) v.setAttribute('poster', bustPoster(p))
+      if (!v.readyState) {
+        delete v.dataset.pw // fresh poster: measure it again at its own size
+        v.style.width = ''
+      }
+    }
+    for (const img of document.querySelectorAll('.music-row img.mr-thumb')) {
+      if (!img.closest('.music-row')?.dataset.params?.startsWith('video')) continue
+      const p = img.getAttribute('src')
+      if (p) img.setAttribute('src', bustPoster(p))
+    }
+  } catch (err) {
+    toast('poster rebuild failed', 2000)
+  } finally {
+    repostersBusy = 0
+  }
+}
+
 function keyDown(e) {
   // keyboard events
+  if (e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === 'q') {
+    // batch 206 (test): rebuild every poster on the page
+    const tn = e.target?.tagName,
+      an = document.activeElement?.tagName
+    if (overTitle == 2 || tn === 'INPUT' || tn === 'TEXTAREA' || an === 'INPUT' || an === 'TEXTAREA') return
+    e.preventDefault()
+    rebuildPosters()
+    return
+  }
   if (e.key == 'Escape' && !e.ctrlKey && !e.repeat) {
     e.preventDefault()
     mouseBack()

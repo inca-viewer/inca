@@ -406,6 +406,77 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (req.method === 'POST' && req.url === '/reposters') {
+            // batch 206 (test): Ctrl+Q rebuilds the poster JPG of every video on the page.
+            // { srcs: [page src or path, optionally with |seek for a start-time poster] }
+            let body = '';
+            req.setEncoding('utf8');
+            req.on('data', chunk => {
+                if (body.length < 5000000) body += chunk;
+            });
+            req.on('end', async () => {
+                const reply = (code, obj) => {
+                    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify(obj));
+                };
+                let srcs;
+                try {
+                    srcs = JSON.parse(body).srcs;
+                } catch (err) {}
+                if (!Array.isArray(srcs)) return reply(400, { ok: false, error: 'srcs required' });
+                const paths = require('./lib/paths');
+                const media = require('./lib/media');
+                const list = [];
+                for (let s of srcs) {
+                    if (typeof s !== 'string' || !s.trim()) continue;
+                    s = s.trim();
+                    let seek = '';
+                    const bar = s.indexOf('|'); // same split as media.index: path|start
+                    if (bar !== -1) {
+                        seek = s.slice(bar + 1);
+                        s = s.slice(0, bar);
+                    }
+                    if (/^file:/i.test(s)) {
+                        s = s.replace(/^file:\/\//i, '');
+                        if (/^\/localhost\//i.test(s)) s = s.slice(10);
+                        if (/^\/[a-z]:/i.test(s)) s = s.slice(1);
+                    }
+                    try {
+                        s = decodeURIComponent(s); // vid.src is percent-encoded; the attribute escapes only % and #
+                    } catch (err) {
+                        s = s.split('%23').join('#').split('%25').join('%');
+                    }
+                    s = paths.asWin(paths.urlToPath(s));
+                    const full = seek ? s + '|' + seek : s;
+                    if (!list.includes(full)) list.push(full);
+                }
+                const total = list.length;
+                let next = 0,
+                    processed = 0,
+                    done = 0,
+                    failed = 0;
+                if (total) popup.set('posters 0 / ' + total, { sticky: true });
+                const worker = async () => {
+                    while (next < total) {
+                        const s = list[next++];
+                        let ok = false;
+                        try {
+                            // index(src, force, doThumb): force 1 rewrites the existing poster, doThumb 0 skips the 6x6 sheet
+                            ok = (await media.index(s, 1, 0)) === 1;
+                        } catch (err) {}
+                        if (ok) done++;
+                        else failed++;
+                        processed++;
+                        popup.set('posters ' + processed + ' / ' + total, { sticky: true });
+                    }
+                };
+                await Promise.all([worker(), worker(), worker(), worker()]);
+                popup.set('posters rebuilt (' + done + ')', { ms: 2000 });
+                reply(200, { ok: true, count: done, failed });
+            });
+            return;
+        }
+
         if (req.method === 'POST' && req.url === '/settings') {
             // a page pref changed: {"id":"dir:...","folder":{"view":12}} or {"global":{"mute":1}} (lib/settings.js checks every value)
             let body = '';
