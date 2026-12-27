@@ -820,12 +820,15 @@ async function createListAsync(state) {
                 // batch 198: early first page - once EARLY_COUNT items are accepted and files remain, hand them over and keep going
                 if (state.early && !early && state.listSize >= state.early.count && (idx < files.length || moreEntries)) {
                     early = true;
+                    state.early.walk = list; // batch 201: live walk, so More can hand out items found so far
                     state.early.fire(list);
                 }
+                if (early && state.early) state.early.walk = list; // batch 201: keep the live walk current
                 if (idx % 40 === 0) await yieldTick();
             }
             if (state.early && !early && state.listSize >= state.early.count && moreEntries) {
                 early = true;
+                state.early.walk = list; // batch 201
                 state.early.fire(list);
             }
         }

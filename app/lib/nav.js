@@ -553,13 +553,15 @@ function finishBackground(b, sorted) {
     const key = l => String(l.split('/')[1] || '').toLowerCase();
     const walk = b.st.early.walk;
     const full = walk == null ? sorted : walk; // walk order; the sorted result only if the walk never went early
-    const seen = new Set(b.head.map(key));
-    const rest = listLines(full).filter(l => !seen.has(key(l)));
-    // items More already handed out while scanning keep their place; the rest is ordered (Shuffle / Date) and follows them
-    const kept = Math.max(0, Math.min(b.served - b.head.length, rest.length));
-    const tail = rest.slice(0, kept).concat(listLines(orderEarly(b.st, b.date, rest.slice(kept).join('\r\n'))));
-    pages.setList(b.id, b.head.concat(tail).join('\r\n'));
-    b.n = b.head.length + tail.length;
+    // batch 201: everything handed out so far (the early page, plus chunks More took while scanning) keeps its place;
+    // whatever the walk found and nobody got yet is ordered (Shuffle / Date) and follows
+    const stored = pages.getList(b.id);
+    const cur = stored == null ? b.head.slice() : listLines(stored);
+    const handed = new Set(cur.map(key));
+    const rest = listLines(full).filter(l => !handed.has(key(l)));
+    const tail = listLines(orderEarly(b.st, b.date, rest.join('\r\n')));
+    pages.setList(b.id, cur.concat(tail).join('\r\n'));
+    b.n = cur.length + tail.length;
     b.scanning = 0;
     scanProgress(b.n);
     const t = setTimeout(() => {
@@ -695,10 +697,28 @@ async function renderPage(st, silent, serve) {
     st.safeTitle = true; // Titles always on (tab title is the folder name, literally)
     // batch 198: an early page whose background walk still runs tells the browser its scan id, so it follows the count
     st.scan = bg && bg.scanning && bg.id === pageIdentity(st) ? bg.gen : 0;
+    if (more && bg && bg.id === pageIdentity(st) && list != null) {
+        // the background walk may have finished (and stored the full list) while this More was indexing
+        const fresh = pages.getList(bg.id);
+        if (fresh != null) list = fresh;
+    }
     if (more && bg && bg.scanning && bg.id === pageIdentity(st) && list != null) {
-        // More while scanning: nothing more found yet -> hand out nothing and keep the page waiting (listSize 0 = retry);
-        // otherwise hand out what is there, never past the end of what has been found so far (the real end comes later)
-        const have = listLines(list).length;
+        // batch 201: More while scanning - the page has everything handed out so far: take the items the live walk has
+        // found and nobody got yet, order them (Shuffle / Date), hand out the next chunk and remember it as handed out.
+        // Nothing new found yet -> hand out nothing and keep the page waiting (it asks again)
+        let cur = listLines(list);
+        if (lastIndex >= cur.length && bg.st.early && bg.st.early.walk != null) {
+            const key = l => String(l.split('/')[1] || '').toLowerCase();
+            const handed = new Set(cur.map(key));
+            const unseen = listLines(bg.st.early.walk).filter(l => !handed.has(key(l)));
+            if (unseen.length) {
+                const chunk = listLines(orderEarly(bg.st, bg.date, unseen.join('\r\n'))).slice(0, page);
+                cur = cur.concat(chunk);
+                list = cur.join('\r\n');
+                pages.setList(bg.id, list);
+            }
+        }
+        const have = cur.length;
         if (lastIndex >= have) return { more: true, mediaList: '' }; // nothing more found yet: the page asks again
         bg.served = Math.max(bg.served, Math.min(have, lastIndex + page));
     }
