@@ -431,51 +431,20 @@ function mouseUp(e) {
   reloadIfHeld()
 }
 
-// batch 206 (test): Ctrl+Q asks Node to rebuild the poster of every video on the page, then reloads the posters
+// batch 207 (test): Ctrl+Q asks Node to rebuild the posters of every video in the page's media folder path
+// (skipping posters newer than 7 days), then reloads the posters shown on the page
 let repostersBusy = 0
-function posterName(u) {
-  const p = String(u || '')
-    .split('?')[0]
-    .replace(/\\/g, '/')
-  return p.slice(p.lastIndexOf('/') + 1)
-}
 function bustPoster(u) {
   return u ? String(u).split('?')[0] + '?r=' + Date.now() : u
 }
 async function rebuildPosters() {
   if (repostersBusy) return
-  const srcs = [],
-    seen = new Set()
-  for (const e of document.querySelectorAll('.entry, .entry-row, .music-row')) {
-    if (!e.dataset.params?.startsWith('video')) continue
-    const n = e.id.slice(5),
-      vid = document.getElementById('vid' + n)
-    // the src attribute as written (music rows keep it in data-src and leave vid empty)
-    const raw = vid?.getAttribute('src') || e.getAttribute('data-src') || ''
-    if (!raw) continue
-    const thumb = document.getElementById('thumb' + n),
-      img = e.querySelector('img.mr-thumb')
-    const poster = thumb?.dataset.poster0 || thumb?.getAttribute('poster') || img?.getAttribute('src') || ''
-    // a start-time poster is "<name> <seek>.jpg": rebuild that one (path|seek), not the plain "<name>.jpg"
-    let key = raw
-    const file = posterName(poster),
-      base = posterName(raw),
-      name = base.slice(0, base.lastIndexOf('.') > 0 ? base.lastIndexOf('.') : base.length)
-    if (/\/posters\//i.test(poster.replace(/\\/g, '/')) && file.toLowerCase().startsWith((name + ' ').toLowerCase())) {
-      const seek = file.slice(name.length + 1).replace(/\.jpg$/i, '')
-      if (/\.jpg$/i.test(file) && /^\d+(\.\d+)?$/.test(seek)) key = raw + '|' + seek
-    }
-    if (seen.has(key)) continue
-    seen.add(key)
-    srcs.push(key)
-  }
-  if (!srcs.length) return toast('no video posters on page', 2000)
   repostersBusy = 1
   try {
     const r = await fetch(server + 'reposters', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ srcs })
+      body: JSON.stringify({ folder })
     })
     if (!r.ok) throw new Error('reposters ' + r.status)
     await r.json()
@@ -511,6 +480,11 @@ function keyDown(e) {
     if (overTitle == 2 || tn === 'INPUT' || tn === 'TEXTAREA' || an === 'INPUT' || an === 'TEXTAREA') return
     e.preventDefault()
     rebuildPosters()
+    return
+  }
+  if (e.key == 'Escape' && e.ctrlKey && !e.repeat && repostersBusy) {
+    // batch 207 (test): Ctrl+Esc stops a running folder poster rebuild (if the key reaches the page)
+    fetch(server + 'reposters/cancel', { method: 'POST' }).catch(() => {})
     return
   }
   if (e.key == 'Escape' && !e.ctrlKey && !e.repeat) {
