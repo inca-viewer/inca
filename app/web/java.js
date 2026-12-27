@@ -2597,6 +2597,7 @@ function Param(i) {
     blocks = []
     title = document.getElementById('title' + i)
   } // filename above thumb
+  if (myNav.style.display) myNavTitle.textContent = (document.getElementById('title' + i)?.value || '').trim()
   thumb = document.getElementById('thumb' + i) // htm thumb element
   entry = document.getElementById('entry' + i) // thumb and title container
   cues = document.getElementById('cues' + i) // media defaults and time cues
