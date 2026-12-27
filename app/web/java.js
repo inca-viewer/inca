@@ -3308,7 +3308,7 @@ function showCarriedToast() {
     sessionStorage.removeItem('incaShowSize')
     let earlyScan = 0
     try {
-      earlyScan = +JSON.parse(document.getElementById('incaPage')?.textContent || '{}').scan || 0
+      earlyScan = +JSON.parse(document.getElementById('incaPage')?.textContent || '{}').page?.scan || 0
     } catch (e) {}
     if (earlyScan) {
       // early 32-item page still scanning in background: don't flash 32 in the toast
