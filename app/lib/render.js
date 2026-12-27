@@ -281,8 +281,7 @@ function attr(s) {
         .join('&quot;');
 }
 
-function fileTimeStamp(p) {
-    const st = fs.statSync(toLocal(p));
+function stampOf(st) {
     const d = st.mtime;
     const pad = n => String(n).padStart(2, '0');
     return (
@@ -293,6 +292,10 @@ function fileTimeStamp(p) {
         pad(d.getMinutes()) +
         pad(d.getSeconds())
     );
+}
+
+function fileTimeStamp(p) {
+    return stampOf(fs.statSync(toLocal(p)));
 }
 
 function daysBetweenStamp(stamp) {
@@ -464,6 +467,7 @@ function throwIfCancelled(state) {
 }
 
 const WALK_TTL_MS = 30000;
+const EARLY_LSTAT_CHUNK = 48; // batch 202: candidates lstat'ed per chunk before the early page is out
 const walkCache = new Map(); // key -> { files, t }
 function _clearWalkCache() {
     walkCache.clear();
@@ -474,12 +478,14 @@ function walkCacheKey(dir, recurse) {
     return (recurse ? 'R:' : 'P:') + (process.platform === 'win32' ? n.toLowerCase() : n);
 }
 
-async function listFilesAsync(dirWin, recurse, state) {
+// batch 202: the directory walk only (readdir, no per-file lstat). Returns { key, files } on a walkCache hit
+// (files = verified non-zero files, as before) or { key, cand } with the candidate file paths in walk order.
+async function walkCandidatesAsync(dirWin, recurse, state) {
     let dir = toLocal(dirWin);
     if (dir.endsWith(path.sep) || dir.endsWith('/') || dir.endsWith('\\')) dir = dir.slice(0, -1);
     const key = walkCacheKey(dir, recurse);
     const hit = walkCache.get(key);
-    if (hit && Date.now() - hit.t < WALK_TTL_MS) return hit.files.slice();
+    if (hit && Date.now() - hit.t < WALK_TTL_MS) return { key, files: hit.files.slice() };
 
     const cand = [];
     let n = 0;
@@ -507,26 +513,39 @@ async function listFilesAsync(dirWin, recurse, state) {
         for (const sub of subdirs) await walk(sub);
     }
     await walk(dir);
+    return { key, cand };
+}
 
+// lstat a slice of candidates; returns [{ full, st }] for the ones that pass the old rule (st.isFile() && st.size > 0)
+async function verifyChunkAsync(cand, from, to, state) {
+    throwIfCancelled(state);
+    const chunk = cand.slice(from, to);
+    const sts = await Promise.all(
+        chunk.map(f =>
+            fs.promises.lstat(f).then(
+                st => st,
+                () => null
+            )
+        )
+    );
+    const ok = [];
+    for (let j = 0; j < chunk.length; j++) {
+        const st = sts[j];
+        if (st && st.isFile() && st.size > 0) ok.push({ full: chunk[j], st });
+    }
+    return ok;
+}
+
+async function listFilesAsync(dirWin, recurse, state) {
+    const w = await walkCandidatesAsync(dirWin, recurse, state);
+    if (w.files) return w.files;
+    const cand = w.cand;
     const out = [];
     for (let i = 0; i < cand.length; i += 200) {
-        throwIfCancelled(state);
-        const chunk = cand.slice(i, i + 200);
-        const sts = await Promise.all(
-            chunk.map(f =>
-                fs.promises.lstat(f).then(
-                    st => st,
-                    () => null
-                )
-            )
-        );
-        for (let j = 0; j < chunk.length; j++) {
-            const st = sts[j];
-            if (st && st.isFile() && st.size > 0) out.push(chunk[j]);
-        }
+        for (const v of await verifyChunkAsync(cand, i, i + 200, state)) out.push(v.full);
         await yieldTick();
     }
-    if (!cancelled(state)) walkCache.set(key, { files: out.slice(), t: Date.now() });
+    if (!cancelled(state)) walkCache.set(w.key, { files: out.slice(), t: Date.now() });
     return out;
 }
 
@@ -587,9 +606,12 @@ function sortEntries(list, options) {
     return lines.join('\r\n');
 }
 
-function spool(state, input, count, start, fold) {
+function spool(state, input, count, start, fold, known) {
     const { toggles, searchTerm, sort, filt, playlist, allFav } = state;
-    if (splitWinPath(input).ext.toLowerCase() === 'lnk') input = resolveLnk(input);
+    if (splitWinPath(input).ext.toLowerCase() === 'lnk') {
+        input = resolveLnk(input);
+        known = null; // batch 202: the stat belongs to the .lnk, not its target
+    }
     const sp = splitWinPath(input);
     const ex = sp.ext,
         filen = sp.nameNoExt;
@@ -629,14 +651,14 @@ function spool(state, input, count, start, fold) {
         )
             return '';
     } else if (sort === 'Date') {
-        if (!existsLocal(input)) return '';
-        listId = fileTimeStamp(input);
+        if (!known && !existsLocal(input)) return '';
+        listId = known ? stampOf(known) : fileTimeStamp(input); // batch 202: reuse the walk's lstat
         const sort_date = daysBetweenStamp(listId);
         const f = Number(filt) || 0;
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && sort_date / 30 < f) return '';
         else if (includesCI(toggles, 'Reverse') && truthy(filt) && sort_date / 30 > f) return '';
     } else if (sort === 'Size') {
-        listId = sizeK(input);
+        listId = known ? Math.floor(known.size / 1024) : sizeK(input); // batch 202
         const f = Number(filt) || 0;
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && listId < f * 10000) return '';
         else if (includesCI(toggles, 'Reverse') && truthy(filt) && listId > f * 10000) return '';
@@ -807,24 +829,86 @@ async function createListAsync(state) {
             throwIfCancelled(state);
             const t0 = Date.now();
             const rootP = extraRootFileAsync(entry);
-            const files = await listFilesAsync(entry, recurse, state);
+            // batch 202: only the directory listing happens up front; candidates are lstat'ed in chunks while spooling,
+            // so the early page needs ~one small chunk of lstat calls instead of one per file in the folder
+            const walked = await walkCandidatesAsync(entry, recurse, state);
             const root = await rootP;
             state.walkMs = Date.now() - t0;
-            if (root) files.unshift(root);
-            let idx = 0;
-            for (const full of files) {
-                idx++;
-                if (state.listSize >= 350000) break;
-                list += spool(state, asWin(full), idx, state.start, fold);
-                throwIfCancelled(state);
-                // batch 198: early first page - once EARLY_COUNT items are accepted and files remain, hand them over and keep going
-                if (state.early && !early && state.listSize >= state.early.count && (idx < files.length || moreEntries)) {
-                    early = true;
-                    state.early.walk = list; // batch 201: live walk, so More can hand out items found so far
-                    state.early.fire(list);
+            if (walked.files) {
+                // walkCache hit: verified files, exactly as listFilesAsync returned them
+                const files = walked.files;
+                if (root) files.unshift(root);
+                let idx = 0;
+                for (const full of files) {
+                    idx++;
+                    if (state.listSize >= 350000) break;
+                    list += spool(state, asWin(full), idx, state.start, fold);
+                    throwIfCancelled(state);
+                    // batch 198: early first page - once EARLY_COUNT items are accepted and files remain, hand them over and keep going
+                    if (state.early && !early && state.listSize >= state.early.count && (idx < files.length || moreEntries)) {
+                        early = true;
+                        state.early.walk = list; // batch 201: live walk, so More can hand out items found so far
+                        state.early.fire(list);
+                    }
+                    if (early && state.early) state.early.walk = list; // batch 201: keep the live walk current
+                    if (idx % 40 === 0) await yieldTick();
                 }
-                if (early && state.early) state.early.walk = list; // batch 201: keep the live walk current
-                if (idx % 40 === 0) await yieldTick();
+            } else {
+                const cand = walked.cand;
+                const verified = []; // non-zero files, for walkCache (same content as listFilesAsync)
+                const queue = []; // verified items not spooled yet
+                if (root) queue.push({ full: root, st: null });
+                let pos = 0;
+                let idx = 0;
+                let capped = false;
+                const fill = async () => {
+                    // small chunks until the early page is out, then 200 for throughput
+                    const size = state.early && !early ? EARLY_LSTAT_CHUNK : 200;
+                    const ok = await verifyChunkAsync(cand, pos, pos + size, state);
+                    pos = Math.min(cand.length, pos + size);
+                    for (const v of ok) {
+                        verified.push(v.full);
+                        queue.push(v);
+                    }
+                    await yieldTick();
+                };
+                for (;;) {
+                    throwIfCancelled(state);
+                    if (!queue.length) {
+                        if (pos >= cand.length) break;
+                        await fill();
+                        continue;
+                    }
+                    const item = queue.shift();
+                    idx++;
+                    if (state.listSize >= 350000) {
+                        capped = true;
+                        break;
+                    }
+                    list += spool(state, asWin(item.full), idx, state.start, fold, item.st || undefined);
+                    throwIfCancelled(state);
+                    if (state.early && !early && state.listSize >= state.early.count) {
+                        // files remain? look ahead only until the next verified file (or the end), without spooling it yet
+                        while (!queue.length && pos < cand.length) await fill();
+                        if (queue.length || moreEntries) {
+                            early = true;
+                            state.early.walk = list; // batch 201
+                            state.early.fire(list);
+                        }
+                    }
+                    if (early && state.early) state.early.walk = list; // batch 201
+                    if (idx % 40 === 0) await yieldTick();
+                }
+                if (capped) {
+                    // spool stopped at the cap; queued items were already recorded in verified when lstat'ed
+                    queue.length = 0;
+                }
+                while (pos < cand.length) {
+                    for (const v of await verifyChunkAsync(cand, pos, pos + 200, state)) verified.push(v.full);
+                    pos = Math.min(cand.length, pos + 200);
+                    await yieldTick();
+                }
+                if (!cancelled(state)) walkCache.set(walked.key, { files: verified, t: Date.now() });
             }
             if (state.early && !early && state.listSize >= state.early.count && moreEntries) {
                 early = true;
