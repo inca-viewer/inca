@@ -3306,18 +3306,28 @@ function showCarriedToast() {
     const t = sessionStorage.getItem('incaToast')
     const want = sessionStorage.getItem('incaShowSize')
     sessionStorage.removeItem('incaShowSize')
-    if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {
-      // folder / playlist click: the load was too quick for a live count, so show the new list size
-      const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
-      if (n >= 0) {
-        sessionStorage.setItem('incaCount', n)
-        c = String(n)
+    let earlyScan = 0
+    try {
+      earlyScan = +JSON.parse(document.getElementById('incaPage')?.textContent || '{}').scan || 0
+    } catch (e) {}
+    if (earlyScan) {
+      // early 32-item page still scanning in background: don't flash 32 in the toast
+      if (c) sessionStorage.removeItem('incaCount')
+      c = null
+    } else {
+      if (!c && !saved && !t && want && typeof myList !== 'undefined' && myList) {
+        // folder / playlist click: the load was too quick for a live count, so show the new list size
+        const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
+        if (n >= 0) {
+          sessionStorage.setItem('incaCount', n)
+          c = String(n)
+        }
       }
-    }
-    if (c && typeof myList !== 'undefined' && myList) {
-      // the carried live count can be stale (last poll before reload): show this page's real list size
-      const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
-      if (n >= 0) c = String(n)
+      if (c && typeof myList !== 'undefined' && myList) {
+        // the carried live count can be stale (last poll before reload): show this page's real list size
+        const n = parseInt((document.getElementById('myListN') || myList).textContent.replace(/\D/g, ''))
+        if (n >= 0) c = String(n)
+      }
     }
     if (!saved && !c && !t && !sessionStorage.getItem('incaShowSize')) return
     showCarriedToast._done = 1
