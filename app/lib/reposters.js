@@ -1,6 +1,6 @@
 // batch 207 (test): Ctrl+Q rebuilds the posters of every video under the current page's media folder path.
 // Walks the folder (and its subfolders) recursively, skips a poster JPG newer than 7 days, rebuilds the rest with
-// media.index(src, 1, 0) on 4 workers, shows "posters <n> / <total>" every 100 videos, and stops when cancel() is called.
+// media.index(src, 1, 0) on 4 workers, shows "posters <n> of <total>" every 100 videos, and stops when cancel() is called.
 const fs = require('fs');
 const path = require('path');
 const { DATA, toLocal, asWin, splitWinPath } = require('./paths');
@@ -121,7 +121,7 @@ async function rebuild(folder) {
         const list = await collect(where, j);
         clearTimeout(scanTimer);
         res.total = list.length;
-        if (!j.cancel && res.total) show('posters 0 / ' + res.total, { sticky: true });
+        if (!j.cancel && res.total) show('posters 0 of ' + res.total, { sticky: true });
         let next = 0,
             processed = 0;
         const worker = async () => {
@@ -140,7 +140,7 @@ async function rebuild(folder) {
                 }
                 processed++;
                 if (!j.cancel && processed % 100 === 0 && processed < list.length)
-                    show('posters ' + processed + ' / ' + res.total, { sticky: true });
+                    show('posters ' + processed + ' of ' + res.total, { sticky: true });
             }
         };
         await Promise.all([worker(), worker(), worker(), worker()]);
