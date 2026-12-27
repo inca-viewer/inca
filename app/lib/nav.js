@@ -113,6 +113,7 @@ function uniqueFolder(st) {
 
 const scanFile = path.join(DATA, 'temp', 'scan.txt'); // batch 79: was data\html\scan.txt, so data\html can be deleted
 function scanProgress(msg) {
+    if (/^\d+$/.test(String(msg)) && Number(msg) <= 32) return;
     const s = String(msg == null ? '' : msg);
     try {
         fs.mkdirSync(path.dirname(scanFile), { recursive: true }); // data\temp may not exist yet
