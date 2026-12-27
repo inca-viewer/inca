@@ -1294,7 +1294,7 @@ function wheelEvent(e) {
     if (!widthTarget) widthTarget = parseFloat(myView.style.width) || WIDTH_DEF
     storePageWidth(Math.max(WIDTH_MIN, Math.min(max, widthTarget + (wheelUp ? step : -step))))
     delay = 8
-  } else if (id == 'mySelect' && !captions) {
+  } else if (id == 'myNavTitle' && !captions) {
     mouseDown = longClick = lastClick = 0
     if (wheelUp) {
       index++

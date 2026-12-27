@@ -1463,7 +1463,8 @@ body[data-toggles*=Reverse] a.sorted {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
+  cursor: default;
+  user-select: none;
 }
 
 .nav-title:not(:empty) {
