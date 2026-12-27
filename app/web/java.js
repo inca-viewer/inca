@@ -1572,7 +1572,14 @@ function timerEvent() {
   } else {
     if (cursor && type == 'video' && zoom == 1 && !sheets && thumb.matches(':hover')) {
       if (!thumb.readyState) {
-        if (thumb.poster && !thumb.dataset.pw && !listView) thumb.dataset.pw = Math.round(thumb.clientWidth) // poster width, kept on play
+        if (thumb.poster && !thumb.dataset.pw && !listView) {
+          // poster border-box width, kept on play (clientWidth left out the 1px borders, so the thumb shrank 2px)
+          const wrap = thumb.parentElement // a skinny thumb is drawn scaled: undo that to get the layout width
+          const vis = wrap ? wrap.getBoundingClientRect().width : 0 // within 1px of the layout width = not scaled (rounding)
+          const scale = wrap && wrap.offsetWidth && Math.abs(vis - wrap.offsetWidth) > 1 ? vis / wrap.offsetWidth : 1
+          const pw = thumb.getBoundingClientRect().width / (scale || 1)
+          if (pw > 0) thumb.dataset.pw = Math.round(pw * 100) / 100
+        }
         thumb.load()
         thumb.currentTime = dur < 200 && !playlist ? 0 : defStart + 0.04
       }
@@ -1777,6 +1784,7 @@ function setThumbSize() {
   document.querySelectorAll('.thumb[data-pw]').forEach(t => {
     delete t.dataset.pw // new size: measure the poster again
     if (t.videoWidth) fitThumb(t)
+    else t.style.width = '' // not loaded (src released): back to the poster size
   })
 }
 
@@ -1799,8 +1807,9 @@ function fitThumb(e) {
   const t = e.target || e
   if (!t.classList.contains('thumb') || !t.videoHeight) return
   const ratio = t.videoWidth / t.videoHeight
-  const fit = `min(var(--max-size), calc(var(--max-size) * ${ratio}))`
-  t.style.width = t.dataset.pw ? `min(${t.dataset.pw}px, ${fit})` : fit // never wider than the poster it replaced
+  // border-box width: the 1px borders are added back, so portrait thumbs keep the poster height
+  const fit = `min(var(--max-size), calc((var(--max-size) - 2px) * ${ratio} + 2px))`
+  t.style.width = t.dataset.pw ? t.dataset.pw + 'px' : fit // exactly the poster width it replaced
   requestAnimationFrame(() => thumbInfo(t))
 } // label follows the new size
 
