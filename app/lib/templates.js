@@ -45,6 +45,7 @@ const BODY = `<body id='myBody' class='myBody%musicClass%%topClass%' data-sort="
 %mediaList%</div></div>
 
 <div id="myNav" class="context">
+  <div id="myNavTitle" class="nav-title"></div>
   <div class="menu main">
     <div class="nav-grid2"><a id="myDelete">Delete</a><a id="mySelect">Select</a></div>
     <div class="nav-grid"><a id="myFavorite">fav</a><a id="myMute">mute</a><a id="myPause">pause</a><a id="myCut">cut</a><a id="myCopy">copy</a><a id="myPaste">paste</a></div>

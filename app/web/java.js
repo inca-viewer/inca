@@ -3043,7 +3043,7 @@ function cropSend() {
     r = myPlayer.getBoundingClientRect()
   crop = 0
   myCrop.style.display = 'none'
-  if (Math.abs(c[2] - c[0]) < 8 || Math.abs(c[3] - c[1]) < 50) return 0 // tiny drag = normal click
+  if (Math.abs(c[2] - c[0]) < 16 || Math.abs(c[3] - c[1]) < 100) return 0 // tiny drag = normal click
   const f = (v, o, s) => Math.min(1, Math.max(0, (v - o) / s))
   const x = [c[0], c[2]].map(v => f(v, r.left, r.width)),
     y = [c[1], c[3]].map(v => f(v, r.top, r.height))
@@ -3184,6 +3184,8 @@ function probeMenuMedia() {
 
 function placeContext() {
   // open the menu so the cursor lands on the top row (Select, or cut/copy/paste in the editor menu), clamped inside the window
+  const t = (overMedia || playing) && document.getElementById('title' + index)
+  myNavTitle.textContent = t ? t.value.trim() : '' // the item's title, shown only when the menu targets an item
   myNav.style.display = 'block'
   probeMenuMedia() // menu is already open; paint red when ffprobe returns
   const ed = myNav.classList.contains('editor-mode')

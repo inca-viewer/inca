@@ -1455,6 +1455,21 @@ body[data-toggles*=Reverse] a.sorted {
   background: var(--bg-c);
 }
 
+.nav-title {
+  display: none;
+  padding: 0.2em 0.4em 0;
+  font-size: 0.78em; /* same size as the menu entries */
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.nav-title:not(:empty) {
+  display: block;
+}
+
 .context a {
   display: block;
   padding: 0 1.5em 0 1.2em;
