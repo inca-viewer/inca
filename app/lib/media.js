@@ -22,6 +22,7 @@ const { getMedia, mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const { recycle, recycleMany } = require('./recycle');
 const ffmpeg = require('./ffmpeg');
+const durations = require('./durations');
 
 function mkdirp(d) {
     fs.mkdirSync(d, { recursive: true });
@@ -248,25 +249,19 @@ async function index(src, force, doThumb, job) {
     const med = mediaType(parts.ext);
     if (med !== 'video' && med !== 'audio') return;
 
-    const durFile = path.join(DATA, 'durations', filen + '.txt');
-    mkdirp(path.join(DATA, 'durations'));
     if (med === 'video' && sizeK(source) < 100) {
-        if (!exists(durFile) || force) {
-            deleteFile(durFile);
-            appendText(durFile, '0');
-        }
+        if (!durations.has(source) || force) durations.set(source, 0);
         return;
     }
     let dur;
-    if (!exists(durFile) || force) {
+    if (!durations.has(source) || force) {
         const stream = med === 'video' ? 'v:0' : 'a:0';
         const r = await probeMeta(source, stream);
         dur = !r.code ? roundTo(parseDuration(r.stdout), 2) : 0;
         if (!(dur > 0)) dur = 0;
-        deleteFile(durFile);
-        appendText(durFile, String(dur));
+        durations.set(source, dur);
     } else {
-        dur = Number(String(readText(durFile)).trim()) || 0;
+        dur = durations.get(source);
     }
     if (!(dur > 0)) return; // broken or empty: remember 0, skip poster and thumbsheet
 

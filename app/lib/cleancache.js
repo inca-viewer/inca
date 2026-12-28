@@ -1,6 +1,7 @@
 // Clean cache (Setup > Maintenance). Finds files in data\ whose media is gone and sends them to the Recycle Bin.
 // Thumbs, posters and durations are rebuilt on demand, so they are deleted outright (recycling thousands loads Explorer).
-//   thumbs, posters, durations, json, srt, cues, speech   all named after the media file without its extension (poster: "name 24.0.jpg" too)
+//   thumbs, posters, json, srt, cues, speech   all named after the media file without its extension (poster: "name 24.0.jpg" too)
+//   durations   entries of data\durations.json whose media (full path) is gone
 //   old leftovers (data\html, node-trace.old.log, settings.bad.json)
 //   fav\*.m3u, music\*.m3u entries whose file is gone (drive reachable) are removed, listed in Downloads\orphan links.txt
 //   settings.json page prefs of folders / playlists that no longer exist (settings.json is copied to the Recycle Bin first)
@@ -16,19 +17,19 @@ const R = require('./render');
 const PL = require('./playlist');
 const S = require('./settings');
 const popup = require('./popup');
+const durations = require('./durations');
 const recycle = require('./recycle');
 
 // [folder in data, label, file extension ('' = a folder per media)]
 const CATS = [
     ['thumbs', 'thumbsheets', '.jpg'],
     ['posters', 'posters', '.jpg'],
-    ['durations', 'durations', '.txt'],
     ['json', 'caption json', '.json'],
     ['srt', 'srt', '.srt'],
     ['cues', 'cues', '.txt'],
     ['speech', 'speech folders', '']
 ];
-const HARD = new Set(['thumbs', 'posters', 'durations']); // deleted, not recycled
+const HARD = new Set(['thumbs', 'posters']); // deleted, not recycled
 const dep = { rootOf: p => path.parse(p).root, recycleMany: files => recycle.recycleMany(files) }; // tests replace these
 const tick = () => new Promise(r => setImmediate(r));
 const exists = p => fs.existsSync(p);
@@ -114,7 +115,7 @@ function keysOf(cat, name, ext) {
 }
 
 async function scan() {
-    const out = { cats: {}, left: [], prune: { ids: [], pages: [] }, blocked: [], htmlFiles: 0, orphans: orphans() };
+    const out = { cats: {}, left: [], prune: { ids: [], pages: [] }, blocked: [], htmlFiles: 0, orphans: orphans(), durOrphans: [] };
     const st = S.read();
     const ini = R.loadSettings();
     const known = (list, hard) => list.map(r => ({ r, hard }));
@@ -154,7 +155,8 @@ async function scan() {
         for (const f of lists) addPlaylist(f, names);
         if (!names.size) out.blocked.push('no media found in the media folders');
     }
-    if (!out.blocked.length)
+    if (!out.blocked.length) {
+        out.durOrphans = durations.orphans(); // data\durations.json entries whose media is gone
         for (const [cat, , ext] of CATS) {
             const found = (out.cats[cat] = []);
             let list = [];
@@ -169,6 +171,7 @@ async function scan() {
                 if (++i % 500 === 0) await tick();
             }
         }
+    }
 
     const html = path.join(DATA, 'html');
     try {
@@ -197,7 +200,8 @@ async function scan() {
 
 const files = out => Object.values(out.cats).flat().concat(out.left);
 const lost = out => out.orphans.reduce((a, o) => a + o.lost.length, 0);
-const total = out => files(out).length + out.prune.ids.length + out.prune.pages.length + lost(out);
+const total = out =>
+    files(out).length + out.durOrphans.length + out.prune.ids.length + out.prune.pages.length + lost(out);
 const n = x => x.toLocaleString('en-US');
 
 function describe(out, did) {
@@ -205,6 +209,7 @@ function describe(out, did) {
         hard = [];
     for (const [cat, label] of CATS)
         if (out.cats[cat] && out.cats[cat].length) (HARD.has(cat) ? hard : lines).push(label + ' ' + n(out.cats[cat].length));
+    if (out.durOrphans.length) hard.push('durations ' + n(out.durOrphans.length));
     if (out.left.length)
         lines.push(
             'old leftovers ' +
@@ -254,6 +259,8 @@ async function clean(go) {
                 require('./fileops').allFav(); // all fav.m3u is built from the fav lists
             } catch (e) {}
         const all = files(out);
+        if (out.durOrphans.length) out.durOrphans.length -= durations.prune(out.durOrphans); // gone from durations.json
+        durations.flushSync();
         const hard = new Set([...HARD].flatMap(c => out.cats[c] || []));
         for (const f of hard)
             try {

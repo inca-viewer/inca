@@ -17,6 +17,7 @@ const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
 const live = require('./popup');
 const catalog = require('./catalog');
+const durations = require('./durations');
 
 const nav = () => require('./nav'); // lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -371,7 +372,6 @@ async function deleteEntries(playlist, folder, selected) {
 // ---------- copies made for a name collision ----------
 function copyAssets(m, newMedia) {
     const c = (dir, ext) => fileCopy(cache(dir, m.media + ext), cache(dir, newMedia + ext), 1);
-    c('durations', '.txt');
     c('posters', '.jpg');
     c('thumbs', '.jpg');
     c('json', '.json');
@@ -424,6 +424,7 @@ async function moveFiles(ctx) {
                     }
                     copyAssets(m, newMedia);
                     const src = m.mediaPath + '\\' + newMedia + '.' + m.ext;
+                    durations.copy(m.src, src);
                     m = { ...m, src, media: newMedia };
                     popup = 'Copied as ' + newMedia;
                 }
@@ -454,7 +455,10 @@ async function moveFiles(ctx) {
                         if (!size(address + z)) break;
                     }
                 }
-                if (z) copyAssets(m, splitWinPath(z).nameNoExt);
+                if (z) {
+                    copyAssets(m, splitWinPath(z).nameNoExt);
+                    durations.copy(m.src, address + z);
+                }
                 if (!long && String(x ?? '') === String(y ?? '')) {
                     fail = 'failed';
                     popup = 'Duplicate ' + n;
@@ -469,7 +473,14 @@ async function moveFiles(ctx) {
                 if (!ok) {
                     fail = 'failed';
                     popup = 'Failed ' + n;
-                } else done++;
+                } else {
+                    done++;
+                    // durations.json is keyed by the full path: it follows a move (a copy keeps the original's)
+                    const dest = intoDir(m.src, address + z);
+                    if (long) {
+                        if (!z) durations.copy(m.src, dest);
+                    } else durations.rename(m.src, dest);
+                }
             }
         }
     }
@@ -530,8 +541,8 @@ async function renameFile(m, newName) {
         }
     }
     const mv = (dir, ext) => fileMove(cache(dir, m.media + ext), cache(dir, newName + ext), 1);
+    durations.rename(m.src, dest);
     mv('cues', '.txt');
-    mv('durations', '.txt');
     mv('thumbs', '.jpg');
     mv('posters', '.jpg');
     mv('srt', '.srt');
@@ -713,7 +724,10 @@ const handlers = {
                 countEnd();
                 for (const x of items) {
                     const gone = !fs.existsSync(x.src);
-                    if (gone) catalog.notifyRemove(x.src);
+                    if (gone) {
+                        catalog.notifyRemove(x.src);
+                        durations.remove(x.src);
+                    }
                     popup = (gone ? 'Deleted ' : 'Error ') + x.n;
                 }
             } else await deleteEntries(st.playlist, msg.folder, msg.selected);

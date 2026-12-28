@@ -882,6 +882,9 @@ process.on('exit', () => {
     try {
         require('./lib/catalog').flush();
     } catch (e) {}
+    try {
+        require('./lib/durations').flushSync();
+    } catch (e) {}
 });
 
 startListening(3);

@@ -19,6 +19,7 @@ const { mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const T = require('./templates');
 const catalog = require('./catalog');
+const durations = require('./durations');
 const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\'); // a playlist in data\temp (was cache\temp)
 
 // Replace each %name% with vars[name] ('' when missing). A % that does not start a %name% stays as it is,
@@ -328,8 +329,8 @@ function existsLocal(p) {
     }
 }
 
-function readDur(filen) {
-    return String(readText(path.join(DATA, 'durations', filen + '.txt'))).trim();
+function readDur(mediaPath, meta) {
+    return durations.get(mediaPath, meta && meta.mtimeMs, meta && meta.size);
 }
 
 function resolveLnk(input) {
@@ -654,7 +655,7 @@ function spool(state, input, count, start, fold, meta) {
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && listId < f * 10000) return '';
         else if (includesCI(toggles, 'Reverse') && truthy(filt) && listId > f * 10000) return '';
     } else if (sort === 'Length') {
-        listId = readDur(filen) || 0;
+        listId = readDur(input, meta) || 0;
         const f = Number(filt) || 0;
         if (!includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 < f) return '';
         else if (includesCI(toggles, 'Reverse') && truthy(filt) && Number(listId) / 60 > f) return '';
@@ -665,7 +666,7 @@ function spool(state, input, count, start, fold, meta) {
     if (!playlist) {
         st = 0;
         if (med === 'video') {
-            const dur = readDur(filen);
+            const dur = readDur(input, meta);
             if (dur) {
                 const d = Number(dur) || 0;
                 if (d > 61) st = 20.1 + (4 * (d - 20)) / 200;
@@ -887,7 +888,7 @@ function mediaList(state, j, input, start, fold) {
     if (state.searchTerm || includesCI(state.toggles, 'Recurse'))
         fo = "<div style='overflow: hidden; text-overflow: ellipsis; width: 8em'>" + fold + '</div>';
 
-    let dur = readDur(media);
+    let dur = readDur(srcPath);
     const durT = timeFmt(dur);
     if (type === 'document' || type === 'image' || !dur) dur = 0;
 

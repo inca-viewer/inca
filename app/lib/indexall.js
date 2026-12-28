@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { toLocal, asWin, INCA, DATA, splitWinPath } = require('./paths');
 const { mediaType } = require('./mediainfo');
-const { readText } = require('./textfile');
+const durations = require('./durations');
 const R = require('./render');
 const media = require('./media');
 const popup = require('./popup');
@@ -45,7 +45,7 @@ async function list() {
     return out;
 }
 
-// the durations, posters and thumbs folders read once per scan: lower-case file names (Windows names ignore case)
+// the posters and thumbs folders read once per scan: lower-case file names (Windows names ignore case)
 function dirSet(sub) {
     try {
         return new Set(fs.readdirSync(path.join(DATA, sub)).map(n => n.toLowerCase()));
@@ -80,13 +80,13 @@ function recordFailed(src, kinds) {
     } catch (e) {}
 }
 
-let have = null; // { durations, posters, thumbs } while a scan runs; null = ask the disk (one())
+let have = null; // { posters, thumbs } while a scan runs; null = ask the disk (one())
 
 function wantOf(full) {
     const src = asWin(full),
         sp = splitWinPath(src),
         audio = mediaType(sp.ext) === 'audio';
-    const want = [['duration', path.join(DATA, 'durations', sp.nameNoExt + '.txt')]];
+    const want = []; // poster and thumbsheet files (audio has none)
     if (!audio)
         want.push(
             ['poster', path.join(DATA, 'posters', sp.nameNoExt + '.jpg')],
@@ -94,31 +94,32 @@ function wantOf(full) {
         );
     const exists = w =>
         have ? have[path.basename(path.dirname(w))].has(path.basename(w).toLowerCase()) : fs.existsSync(w);
+    const hasDur = durations.has(src); // data\durations.json, keyed by the full path
     const todo = want.filter(w => !exists(w[1]));
+    if (!hasDur) todo.unshift(['duration']);
     // a duration of 0 = broken or empty, which index() remembers and skips: done, not failed
-    const zero =
-        !audio &&
-        todo.length > 0 &&
-        !todo.some(w => w[0] === 'duration') &&
-        !(Number(readText(want[0][1]).trim()) > 0);
-    return { src, want, todo, zero, name: sp.nameNoExt };
+    const zero = !audio && todo.length > 0 && hasDur && !(durations.get(src) > 0);
+    return { src, want, todo, zero, hasDur, name: sp.nameNoExt };
 }
 
 async function one(full) {
-    const { src, want, todo, name } = wantOf(full);
+    const { src, want, todo, hasDur, name } = wantOf(full);
     if (todo.length) S.current = 'making ' + todo[0][0] + ' for ' + name;
     try {
         await media.index(src, 0, 1);
     } catch (e) {}
-    const missing = want.some(w => !fs.existsSync(w[1]));
-    const zero = fs.existsSync(want[0][1]) && !(Number(readText(want[0][1]).trim()) > 0); // broken: done, not made
+    const missing = !durations.has(src) || want.some(w => !fs.existsSync(w[1]));
+    const zero = durations.has(src) && !(durations.get(src) > 0); // broken: done, not made
     if (!zero) {
         // a broken file (duration 0) is done: not made, not failed
         if (todo.length && missing) {
             S.failed++;
-            const kinds = want.filter(w => !fs.existsSync(w[1])).map(w => w[0]);
+            const kinds = (durations.has(src) ? [] : ['duration']).concat(
+                want.filter(w => !fs.existsSync(w[1])).map(w => w[0])
+            );
             recordFailed(src, kinds);
-        } else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
+        } else if (todo.some(w => (w[0] === 'duration' ? !hasDur && durations.has(src) : fs.existsSync(w[1]))))
+            S.made++;
     }
     S.done++;
 }
@@ -138,7 +139,7 @@ async function start() {
     try {
         const t0 = Date.now();
         const files = await list();
-        have = { durations: dirSet('durations'), posters: dirSet('posters'), thumbs: dirSet('thumbs') };
+        have = { posters: dirSet('posters'), thumbs: dirSet('thumbs') };
         failedSet = loadFailed();
         const need = [];
         for (let k = 0; k < files.length; k++) {
