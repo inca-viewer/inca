@@ -4,7 +4,7 @@
 // Started ~20 s after Inca boots when AutoIndex is on, and when that toggle is switched on and saved.
 const fs = require('fs');
 const path = require('path');
-const { toLocal, asWin, DATA, splitWinPath } = require('./paths');
+const { toLocal, asWin, INCA, DATA, splitWinPath } = require('./paths');
 const { mediaType } = require('./mediainfo');
 const { readText } = require('./textfile');
 const R = require('./render');
@@ -53,6 +53,33 @@ function dirSet(sub) {
         return new Set();
     }
 }
+const FAILED_FILE = path.join(INCA, 'index-failed.txt');
+let failedSet = null;
+
+function loadFailed() {
+    const set = new Set();
+    try {
+        for (const raw of fs.readFileSync(FAILED_FILE, 'utf8').split(/\r?\n/)) {
+            const line = raw.trim();
+            if (!line || line.startsWith('#')) continue;
+            const src = line.split('\t')[0].trim();
+            if (src) set.add(src.toLowerCase());
+        }
+    } catch (e) {}
+    return set;
+}
+
+function recordFailed(src, kinds) {
+    const key = src.toLowerCase();
+    if (!failedSet) failedSet = loadFailed();
+    if (failedSet.has(key)) return;
+    failedSet.add(key);
+    try {
+        const line = src + (kinds && kinds.length ? '\tmissing: ' + kinds.join(', ') : '') + '\r\n';
+        fs.appendFileSync(FAILED_FILE, line, 'utf8');
+    } catch (e) {}
+}
+
 let have = null; // { durations, posters, thumbs } while a scan runs; null = ask the disk (one())
 
 function wantOf(full) {
@@ -90,6 +117,7 @@ async function one(full) {
         if (todo.length && missing) {
             S.failed++;
             const kinds = want.filter(w => !fs.existsSync(w[1])).map(w => w[0]);
+            recordFailed(src, kinds);
         } else if (todo.some(w => fs.existsSync(w[1]))) S.made++;
     }
     S.done++;
@@ -111,8 +139,10 @@ async function start() {
         const t0 = Date.now();
         const files = await list();
         have = { durations: dirSet('durations'), posters: dirSet('posters'), thumbs: dirSet('thumbs') };
+        failedSet = loadFailed();
         const need = [];
         for (let k = 0; k < files.length; k++) {
+            if (failedSet.has(asWin(files[k]).toLowerCase())) continue;
             const w = wantOf(files[k]);
             if (w.todo.length && !w.zero) need.push(files[k]);
             if ((k & 255) === 255) await tick(); // already-indexed files finish without waiting, so yield or the server stalls
@@ -133,6 +163,7 @@ async function start() {
             });
     } catch (e) {}
     have = null;
+    failedSet = null;
     Object.assign(S, { running: false, current: '' });
 }
 
