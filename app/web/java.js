@@ -995,11 +995,76 @@ function getStart(id) {
     if (overMedia) start = sheetTime(xm, ym, dur, skinny)
   } else if (!longClick && lastClick == 1 && playing) {
     userPlay = syncPlay ^= 1
+    if (gif && !captions) (gif.paused ^= 1) ? clearTimeout(gif.t) : gifTick(gif)
     return
   }
   if (lastClick && lastClick != 2) thumbSheet = 0
   if (!gesture) return 1
 } // return and continue
+
+// Chrome only: animated GIF in myPlayer on a canvas, so left-click pauses it and the wheel steps frames while paused
+let gif = 0,
+  gifGen = 0,
+  gifCv = 0
+
+function gifStop() {
+  gifGen++
+  clearTimeout(gif.t)
+  try {
+    gif.dec?.close()
+  } catch (e) {}
+  if (gif) myPlayer.style.visibility = null
+  gif = 0
+  if (gifCv) gifCv.style.display = 'none'
+}
+
+async function gifDraw(g, i) {
+  const { image } = await g.dec.decode({ frameIndex: i })
+  if (gif !== g) return image.close()
+  gifCv.width = image.displayWidth
+  gifCv.height = image.displayHeight
+  const ctx = gifCv.getContext('2d')
+  ctx.clearRect(0, 0, gifCv.width, gifCv.height)
+  ctx.drawImage(image, 0, 0)
+  let d = image.duration / 1000 || 100
+  image.close() // free the VideoFrame at once
+  g.i = i
+  g.d = d < 20 ? 100 : d
+}
+
+function gifTick(g) {
+  clearTimeout(g.t)
+  if (gif !== g || g.paused) return
+  g.t = setTimeout(async () => {
+    if (gif !== g || g.paused) return
+    await gifDraw(g, (g.i + 1) % g.n).catch(() => {})
+    gifTick(g)
+  }, g.d)
+}
+
+async function gifOpen() {
+  gifStop()
+  const src = thumb.poster || ''
+  if (typeof ImageDecoder == 'undefined' || type != 'image' || thumbSheet || !/\.gif(?:[?#]|$)/i.test(src)) return
+  const gen = gifGen
+  try {
+    const data = await (await fetch(src)).arrayBuffer()
+    if (gen != gifGen) return
+    const dec = new ImageDecoder({ data, type: 'image/gif' })
+    await dec.tracks.ready
+    const n = dec.tracks.selectedTrack?.frameCount || 0
+    if (gen != gifGen || !playing || n < 2) return dec.close() // static GIF or gone: native poster
+    gifCv ||= myPlayerWrap.appendChild(Object.assign(document.createElement('canvas'), { id: 'myGif' }))
+    const g = (gif = { dec, n, i: 0, d: 100, t: 0, paused: 0 })
+    await gifDraw(g, 0)
+    if (gif !== g) return
+    gifCv.style.display = 'block'
+    myPlayer.style.visibility = 'hidden' // a transparent GIF would show the animating poster underneath
+    gifTick(g)
+  } catch (e) {
+    if (gen == gifGen) gifStop()
+  }
+}
 
 function Play() {
   if (editing) return
@@ -1038,6 +1103,7 @@ function Play() {
     myVoice.jungle.setPitchOffset(semiToneTranspose(pitch))
   }
   playing = index
+  gifOpen()
   seekTimer = 0
   zoom = 1
   closeCcPop()
@@ -1380,6 +1446,9 @@ function wheelEvent(e) {
     myVoice.currentTime = 0
     myPlayer.currentTime = t
     editing = 1
+    delay = 74
+  } else if (gif?.paused && playing && !mouseDown && !captions && !myNav.style.display) {
+    gifDraw(gif, (gif.i + (wheelUp ? 1 : -1) + gif.n) % gif.n) // paused GIF: one frame per wheel tick
     delay = 74
   } else if (playing && !myNav.style.display && (mouseDown || ((thumbSheet || type == 'image') && !captions))) {
     let x = rect.left + rect.width / 2 - (clickMedia ? xPos : innerWidth / 2)
@@ -3429,6 +3498,7 @@ async function closePlayer() {
     if (i && !thumbSheet) await inca('History', t.toFixed(1), i)
   } finally {
     playing = 0
+    gifStop()
     closePic()
     myPlayer.removeAttribute('src')
     const faces = document.getElementById('voice-faces')
