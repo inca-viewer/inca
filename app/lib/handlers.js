@@ -101,6 +101,9 @@ function saveKeepingOld(file, text) {
     if (!err && prev) binLater(prev); // the copy; on failure the old copy just stays
     return err;
 }
+// generated voice file: <inca>\cache\speech\... (browser name) or <inca>\data\speech\...
+const isSpeechPath = p => /[\\/](?:cache|data)[\\/]speech[\\/]/i.test(String(p ?? ''));
+
 const pruneChains = new Map(); // one speech prune at a time per media
 function pruneSpeechLater(media, jsonFile) {
     const run = async () => {
@@ -115,16 +118,20 @@ function pruneSpeechLater(media, jsonFile) {
             } catch (e) {}
             if (parsed && Array.isArray(parsed.blocks)) {
                 for (const b of parsed.blocks) {
-                    if (b && typeof b.voice === 'string' && b.voice.startsWith('/')) {
-                        const p = speechUsedPath(b.voice);
-                        if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
+                    if (!b) continue;
+                    const takes = [b.voice].concat(Array.isArray(b.voices) ? b.voices : []); // the active take and its saved earlier takes
+                    for (const v of takes) {
+                        if (typeof v === 'string' && v.startsWith('/')) {
+                            const p = speechUsedPath(v);
+                            if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
+                        }
                     }
                 }
             } else {
                 for (const raw of txt.split('\n')) {
                     const line = raw.replace(/\r$/, '');
-                    if (!includesCI(line, '"voice"')) continue;
-                    const mm = /"voice"\s*:\s*"(\/[^"]+)"/.exec(line);
+                    if (!includesCI(line, '"voice')) continue;
+                    const mm = /"voices?"\s*:\s*"(\/[^"]+)"/.exec(line);
                     if (mm) {
                         const p = speechUsedPath(mm[1]);
                         if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
@@ -226,6 +233,7 @@ const handlers = {
         const history = PL.read(P.history);
         for (const v of [msg.value, msg.address]) {
             const p = urlToPath(v);
+            if (isSpeechPath(p)) continue; // generated voices are kept per caption block, not in History
             if (p.length > 4 && !PL.has(history, p)) {
                 PL.append(P.history, { path: p });
                 history.push({ path: p });

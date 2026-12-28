@@ -757,6 +757,8 @@ async function clickEvent(e) {
   if (lastClick == 2) {
     // Middle click
     if (editing || e.target.closest?.('#myPanel c')) return // (a panel entry opens in a new tab from its own mousedown; ribbons and panel gaps act as page background)
+    const vb = e.target.closest?.('.text-block')
+    if (vb) return pickTake(vb, longClick ? -1 : 1) // over a caption: older / newer voice take, never next media
     blocks = []
     viewport.innerHTML = ''
     editor.style.display = null // allow new srt
@@ -3474,7 +3476,8 @@ function openEditor(text) {
     block._delay = b.delay || 0
     if (b.endTime != null && b.endTime !== '') block.dataset.end = b.endTime
     if (b.voice) block._voice = { src: b.voice }
-    else lastVoice = block._voiceName = ''
+    if (Array.isArray(b.voices)) block._voices = b.voices.filter(v => typeof v === 'string').slice(-5)
+    if (!b.voice) lastVoice = block._voiceName = ''
   })
   if (projectMedia.defaultSrc) swapMedia(projectMedia.defaultSrc, lastBlock === 1 ? defStart || 0 : 0)
   overMedia = 0
@@ -3726,6 +3729,8 @@ function closeMenu() {
   updateBlockAlignments()
 }
 
+const isSpeech = p => /[\\/](?:cache|data)[\\/]speech[\\/]/i.test(String(p || '')) // generated voice files
+
 async function historyOpen() {
   // history dropdown, opened by click
   if (mediaContent.style.display == 'flex') return
@@ -3764,7 +3769,7 @@ async function historyOpen() {
             .join('/')
         return { url, startSec, name, short }
       })
-      .filter(i => i.url && !i.name.endsWith('.txt') && !i.name.endsWith('.m3u'))
+      .filter(i => i.url && !i.name.endsWith('.txt') && !i.name.endsWith('.m3u') && !isSpeech(i.url))
     items.reverse()
     mediaContent.innerHTML = ''
 
@@ -3775,11 +3780,11 @@ async function historyOpen() {
     none.onclick = e => {
       e.stopPropagation()
       mediaContent.style.display = 'none'
-      let lastSrc = editingBlock?._voice?.src || null
       if (editingBlock) {
         const custom = (getEffectiveMedia(editingBlock)?.src || '') !== (projectMedia.defaultSrc || '')
         if (editingBlock._voice && !custom) {
           delete editingBlock._voice
+          delete editingBlock._voices
           delete editingBlock._voiceName
         } else editingBlock._media = false
         const prev = editingBlock.previousElementSibling
@@ -3789,7 +3794,6 @@ async function historyOpen() {
         swapMedia(projectMedia.defaultSrc || originalPlayerSrc, editingBlock.dataset.start)
         activateBlock(editingBlock, 1)
         setTimeout(() => (myPlayer.currentTime = editingBlock.dataset.start), 20)
-        if (lastSrc) inca('addHistory', lastSrc)
       }
     }
 
@@ -3802,7 +3806,6 @@ async function historyOpen() {
       row.style.gap = '6px'
       row.style.padding = '2px 4px'
       row.style.cursor = 'default'
-      if (item.url.includes('.mp3')) row.dataset.isVoiceAsset = 'true'
       const label = document.createElement('span')
       label.textContent = item.short
       label.style.flex = '1'
@@ -3844,20 +3847,8 @@ async function historyOpen() {
         mediaContent.style.display = 'none'
         const mediaObj = { src: item.url, name: item.short }
         if (editingBlock) {
-          if (row.dataset.isVoiceAsset === 'true') {
-            if (editingBlock._voice?.src) inca('addHistory', editingBlock._voice.src)
-            if (!editingBlock._voice) editingBlock._voice = {}
-            editingBlock._voice.src =
-              '/' +
-              decodeURIComponent(item.url.replace(/^https?:\/\/[^/]+\/?/i, ''))
-                .replace(/\\/g, '/')
-                .replace(/^.*?\/inca\//i, 'inca/')
-            editingBlock._voiceName = editingBlock._voiceName || lastVoice || ''
-            myVoice.src = item.url
-          } else {
-            editingBlock._media = mediaObj
-            editingBlock.dataset.start = item.startSec
-          }
+          editingBlock._media = mediaObj
+          editingBlock.dataset.start = item.startSec
           editing = 1
         }
         swapMedia(mediaObj.src, item.startSec)
@@ -3913,6 +3904,7 @@ function populateVoices() {
   none.onclick = () => {
     if (editingBlock) {
       delete editingBlock._voice
+      delete editingBlock._voices
       delete editingBlock._voiceName
       delete editingBlock.dataset.voiceName
       editingBlock.classList.remove('has-voice')
@@ -3969,6 +3961,7 @@ function makeJSON() {
         text: b.innerText.trim(),
         media: b._media === false ? false : b._media?.src ? b._media.src.replace(/\\/g, '/') : null,
         voice: b._voice?.src ? b._voice.src.replace(/\\/g, '/') : null,
+        ...(b._voice?.src && b._voices?.length > 1 && { voices: b._voices.map(v => v.replace(/\\/g, '/')) }),
         voiceName: b._voiceName,
         volume: b._volume,
         rate: b._rate,
@@ -4468,6 +4461,28 @@ function newSearch() {
   if (matches.length) toLine(matches[0])
 }
 
+// voice takes of a block, oldest first (at most 5); the active take is block._voice.src
+function addTake(block, path) {
+  const old = block._voice?.src
+  const list = block._voices?.length ? block._voices.slice() : old ? [old] : []
+  if (list.at(-1) !== path) list.push(path)
+  block._voices = list.slice(-5)
+}
+
+function pickTake(block, dir) {
+  const list = block._voices || []
+  const i = list.lastIndexOf(block._voice?.src) + dir
+  if (list.length < 2 || !block._voice?.src || i < 0 || i >= list.length) return
+  block._voice.src = list[i]
+  myVoice.src = list[i].replace(/%/g, '%25').replace(/#/g, '%23')
+  myVoice.currentTime = 0
+  userPlay = 1
+  editing = 1
+  activateBlock(block, 1, 1)
+  snap(block)
+  toast(`voice ${i + 1}/${list.length}`, 1200)
+}
+
 function newVoice() {
   const name = document.elementFromPoint(xPos, yPos)?.closest('.voice-face-wrap')?.dataset.voice
   if (!name || !editingBlock) return
@@ -4486,7 +4501,6 @@ function Chatterbox(id) {
   activateBlock(block, 0)
   Chatterbox.busy = 1
   myPlayer.currentTime = block.dataset.start
-  let last = block?._voice?.src || projectMedia.defaultSrc
   let text = block.innerText.replace(/<[^>]*>|[\u200B\u00A0]/g, ' ').trim()
   let provider = MODELS[id] || defModel
   editing = 1
@@ -4505,9 +4519,9 @@ function Chatterbox(id) {
     .then(path => {
       block.style.outline = ''
       if (!editingBlock) {
-        inca('addHistory', last, 0, path)
         return
-      } // editor closed: just save it
+      } // editor closed: nothing to attach it to
+      addTake(block, path)
       if (!block._voice) block._voice = {}
       myVoice.src = path.replace(/%/g, '%25').replace(/#/g, '%23')
       block._voice.src = path
@@ -4528,7 +4542,6 @@ function Chatterbox(id) {
         },
         { once: true }
       )
-      inca('addHistory', last, 0, path)
     })
     .catch(err => {
       block.style.outline = ''
