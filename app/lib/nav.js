@@ -727,12 +727,17 @@ function handle(msg, req) {
     const open = h['x-inca-open'] === '1';
     if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd)))
         return Promise.resolve(''); // right click: nothing
-    if (cmd === 'Path' && msg.selected) return require('./fileops').pathSelected(msg, req); // MoveFiles (always Node)
-    if (cmd === 'Path' && lowerAscii(String(msg.address || '')) === 'folhome') {
+    const icon = lowerAscii(String(msg.address || ''));
+    if (cmd === 'Path' && msg.selected) {
+        if (icon === 'folhome') msg = Object.assign({}, msg, { address: folHomePath() });
+        else if (icon === 'favhome' || icon === 'musichome')
+            msg = Object.assign({}, msg, { address: listHomePath(icon.slice(0, -4)) });
+        return require('./fileops').pathSelected(msg, req); // MoveFiles (always Node)
+    }
+    if (cmd === 'Path' && icon === 'folhome') {
         if (long) return Promise.resolve(folHomeSet(msg));
         msg = Object.assign({}, msg, { address: folHomePath() });
     }
-    const icon = lowerAscii(String(msg.address || ''));
     if (cmd === 'Path' && (icon === 'favhome' || icon === 'musichome')) {
         const kind = icon.slice(0, -4);
         if (long) return Promise.resolve(listHomeSet(msg, kind));

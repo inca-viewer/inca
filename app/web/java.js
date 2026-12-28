@@ -205,6 +205,7 @@ myPlayer.addEventListener('play', () => {
   if (editingBlock) editingBlock._atEnd = 0
 })
 myPlayer.addEventListener('loadedmetadata', () => {
+  if (isFinite(myPlayer.duration) && myPlayer.duration > 0) dur = myPlayer.duration
   fitPlayer(myPlayer.videoWidth, myPlayer.videoHeight)
 })
 document.addEventListener('loadedmetadata', fitThumb, true)
@@ -1045,7 +1046,7 @@ function Play() {
   }
   setTimeout(async () => {
     if (!captions) myPlayer.currentTime = syncStart
-    if (!dur || thumbSheet || captions) userPlay = syncPlay = 0
+    if ((!dur && type != 'audio' && type != 'video') || thumbSheet || captions) userPlay = syncPlay = 0
     else userPlay = syncPlay = !(defPause && !playlist.match('/inca/music/'))
     if (!more && lastIndex <= listSize && index > lastIndex - 9) inca('More', lastIndex)
     if (lastClick) {
@@ -1562,7 +1563,7 @@ function timerEvent() {
     if (!syncPlay) {
       myVoice.pause()
       myPlayer.pause()
-    } else if (dur && !editingBlock?._atEnd && myPlayer.currentTime < myPlayer.duration) myPlayer.play()
+    } else if ((dur || type == 'audio' || type == 'video') && !editingBlock?._atEnd && (!myPlayer.duration || myPlayer.currentTime < myPlayer.duration)) myPlayer.play()
     myMask.style.pointerEvents = 'auto'
     if (dur && !thumbSheet) lastSeek = myPlayer.currentTime
     if (playlist.match('/inca/music/') && scaleY < 0.7) myMask.style.opacity = 0.7
@@ -1873,7 +1874,7 @@ function seekbar() {
   if (rect.bottom > innerHeight) mySeek.style.top = innerHeight - 15 + 'px'
   else mySeek.style.top = rect.top + rect.height - 6 + 'px'
   mySeek.style.left = cueX + 'px'
-  if (myNav.style.display || cue || (seekTimer > 3 && dur && zoom == 1 && !title.matches(':hover'))) {
+  if (myNav.style.display || cue || (playing && type == 'audio' && dur) || (seekTimer > 3 && dur && zoom == 1 && !title.matches(':hover'))) {
     mySeek.style.background = cue ? 'red' : null
     if (!playing && xm < 1) cueW = rect.width * (xm < 0.05 ? 0 : xm)
     cueW = Math.min(cueW, rect.width)
@@ -4616,7 +4617,7 @@ const icons = [...document.querySelectorAll('#myMusic, #myFav, #myFol, #mySub, #
 icons.forEach(a => {
   a.addEventListener(
     'mouseenter',
-    () => (dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 260))
+    () => (dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 300))
   )
   a.addEventListener('mouseleave', () => clearTimeout(dwell))
 })
