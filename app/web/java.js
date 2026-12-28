@@ -1799,15 +1799,20 @@ function thumbHover(e) {
   if (e.target.classList?.contains('thumb') && !beyond(e.clientY)) requestAnimationFrame(() => thumbInfo(e.target))
 }
 
+function spriteGrid(dur) {
+  // matches app/lib/media.js thumbsheet timestamps so every tile seeks to its own frame
+  const o = dur > 61 ? 20 : 0
+  const d = dur - o
+  return { t0: d < 200 ? 0 : o + d / 50, step: d / 40 }
+}
+
 function sheetTime(xm, ym, dur, skinny) {
   // 6x6 sheet → media time (shared)
   if (skinny < 0) xm = 1 - xm
-  const row = Math.floor(ym * 6)
-  const col = Math.ceil(xm * 6)
-  const offset = dur > 61 ? 20 : 0
-  let ps = 5 * (row * 6 + col)
-  ps = (ps - 1) / 200
-  return offset - ps * offset + dur * ps
+  const row = Math.min(5, Math.max(0, Math.floor(ym * 6)))
+  const col = Math.min(5, Math.max(0, Math.floor(xm * 6)))
+  const { t0, step } = spriteGrid(dur)
+  return t0 + (row * 6 + col) * step
 }
 
 function fitThumb(e) {
@@ -1851,11 +1856,10 @@ function seekAt(x) {
   // cursor ratio across the bar -> nearest thumbsheet sprite { k, t }; the first and last 5% are dead zones: 0 and dur
   if (x < 0.05) return { k: 0, t: 0 }
   if (x > 0.95) return { k: 35, t: dur }
-  const o = dur > 61 ? 20 : 0
-  const z = (((x - 0.05) / 0.9) * dur - o) / (dur - o)
-  const k = Math.min(35, Math.max(0, Math.round((200 * z - 4) / 5)))
-  const zk = (5 * k + 4) / 200
-  return { k, t: o - zk * o + dur * zk }
+  const { t0, step } = spriteGrid(dur)
+  const target = ((x - 0.05) / 0.9) * dur
+  const k = Math.min(35, Math.max(0, Math.round((target - t0) / step)))
+  return { k, t: t0 + k * step }
 }
 
 function seekbar() {
