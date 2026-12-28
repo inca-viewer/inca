@@ -992,7 +992,7 @@ function getStart(id) {
   if (myPlayer.currentTime > dur - 0.5) myPlayer.load() // restart media
   if (!longClick && (thumbSheet || (sheets && !playing && overMedia && type == 'video')) && id != 'myPic') {
     // clicked on 6x6 thumbsheet
-    if (overMedia && yw < 0.9) start = sheetTime(xm, ym, dur, skinny)
+    if (overMedia) start = sheetTime(xm, ym, dur, skinny)
   } else if (!longClick && lastClick == 1 && playing) {
     userPlay = syncPlay ^= 1
     return
