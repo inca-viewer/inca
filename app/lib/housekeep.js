@@ -1,6 +1,6 @@
 // The start-up clean-up, done by Node when it starts.
 //   cache\temp\*.*            deleted (files only)
-//   fav\History.m3u           last 90 entries kept (really 91: the long-standing off-by-one is kept), entries whose file is gone dropped, generated voice entries dropped
+//   fav\History.m3u           last 90 entries kept (really 91: the long-standing off-by-one is kept), entries whose file is gone dropped
 // Runs after node-ready.txt (deferred from the listen callback) and yields so it cannot delay startup or the first render.
 const fs = require('fs');
 const fsp = fs.promises;
@@ -32,10 +32,7 @@ async function clearTemp() {
     return n;
 }
 
-// generated voice file: <inca>\cache\speech\... (browser name) or <inca>\data\speech\...
-const isSpeechPath = p => /[\\/](?:cache|data)[\\/]speech[\\/]/i.test(String(p ?? ''));
-
-// keep the last 90 History entries (plus one, as always) whose file still exists; generated voice entries are dropped
+// keep the last 90 History entries (plus one, as always) whose file still exists
 async function trimHistory() {
     if (!fs.existsSync(P.history)) return 0;
     const list = PL.read(P.history);
@@ -43,7 +40,7 @@ async function trimHistory() {
     count = count > 90 ? count - 90 : 0;
     const keep = [];
     for (let i = 0; i < list.length; i++) {
-        if (i + 1 >= count && !isSpeechPath(list[i].path)) {
+        if (i + 1 >= count) {
             try {
                 await fsp.access(toLocal(list[i].path));
                 keep.push(list[i]);

@@ -3733,8 +3733,6 @@ function closeMenu() {
   updateBlockAlignments()
 }
 
-const isSpeech = p => /[\\/](?:cache|data)[\\/]speech[\\/]/i.test(String(p || '')) // generated voice files
-
 async function historyOpen() {
   // history dropdown, opened by click
   if (mediaContent.style.display == 'flex') return
@@ -3773,7 +3771,7 @@ async function historyOpen() {
             .join('/')
         return { url, startSec, name, short }
       })
-      .filter(i => i.url && !i.name.endsWith('.txt') && !i.name.endsWith('.m3u') && !isSpeech(i.url))
+      .filter(i => i.url && !i.name.endsWith('.txt') && !i.name.endsWith('.m3u'))
     items.reverse()
     mediaContent.innerHTML = ''
 
