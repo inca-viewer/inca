@@ -756,9 +756,13 @@ async function clickEvent(e) {
 
   if (lastClick == 2) {
     // Middle click
-    if (editing || e.target.closest?.('#myPanel c')) return // (a panel entry opens in a new tab from its own mousedown; ribbons and panel gaps act as page background)
+    if (e.target.closest?.('#myPanel c')) return // (a panel entry opens in a new tab from its own mousedown; ribbons and panel gaps act as page background)
     const vb = e.target.closest?.('.text-block')
-    if (vb) return pickTake(vb, longClick ? -1 : 1) // over a caption: older / newer voice take, never next media
+    if (vb) {
+      pickTake(vb, longClick ? -1 : 1) // over a caption: older / newer voice take, never next media (also with unsaved edits)
+      return
+    }
+    if (editing) return // unsaved edits: middle click outside a caption does not change media
     blocks = []
     viewport.innerHTML = ''
     editor.style.display = null // allow new srt
