@@ -229,7 +229,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #mBar {display: none; height: 3px; margin: .35em 0 .2em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
 #mBar.on {display: block}
 #mBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
-#ixMsg, #cleanMsg, #mMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
+#ixMsg, #cleanMsg, #mMsg, #rbMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -377,6 +377,35 @@ $('clean').addEventListener('click', async () => {			// Clean cache: look first,
   } catch (e) { m.textContent = 'Clean cache failed: ' + e.message; }
   cleaning = 0;
 });
+// temporary thumbsheet rebuild: button toggles start/stop, status polled every second (the poll keeps it alive), leaving Setup stops it
+let rbTimer, rbOn = 0;
+function rbEta(x) {
+  x = Math.round(x);
+  const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60);
+  return h ? '~' + h + 'h ' + m + 'm left' : m ? '~' + m + 'm left' : '~' + x + 's left';
+}
+function rbShow(s) {
+  const n = x => Number(x || 0).toLocaleString(), m = $('rbMsg');
+  rbOn = s.running ? 1 : 0;
+  $('rbThumb').textContent = rbOn ? 'Stop rebuild' : 'Rebuild thumbsheets';
+  const seen = n(s.done + s.skipped + s.failed) + ' / ' + n(s.total);
+  if (s.running) m.textContent = 'Rebuilt ' + n(s.done) + ' · Skipped ' + n(s.skipped) + (s.failed ? ' · Failed ' + n(s.failed) : '') + ' · ' + seen + (s.rate > 0 ? ' · ' + s.rate.toFixed(1) + '/s' : '') + (s.etaSec != null ? ' · ' + rbEta(s.etaSec) : '');
+  else if (s.ran) m.textContent = (s.stopped ? 'Stopped' : 'Done') + ' — rebuilt ' + n(s.done) + ', skipped ' + n(s.skipped) + (s.failed ? ', failed ' + n(s.failed) : '') + ' of ' + n(s.total);
+}
+async function rbPoll() {
+  clearTimeout(rbTimer);
+  let s; try { s = await (await fetch('/setup/rebuild-thumbs/status', { cache: 'no-store' })).json(); } catch (e) { return; }
+  rbShow(s);
+  if (s.running) rbTimer = setTimeout(rbPoll, 1000);
+}
+$('rbThumb').addEventListener('click', async () => {
+  try { rbShow(await (await fetch(rbOn ? '/setup/rebuild-thumbs/stop' : '/setup/rebuild-thumbs/start', { method: 'POST' })).json()); } catch (e) {}
+  rbPoll();
+});
+function rbLeave() { if (rbOn) navigator.sendBeacon('/setup/rebuild-thumbs/stop'); }
+addEventListener('pagehide', rbLeave);
+addEventListener('beforeunload', rbLeave);
+rbPoll();
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -519,7 +548,9 @@ function page(v, errors) {
         ) +
         cell(
             'Maintenance',
-            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
+            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>' +
+                // temporary thumbsheet rebuild (thumbsrebuild.js): remove this line and #rbMsg later
+                '<br><a class="act" id="rbThumb">Rebuild thumbsheets</a><span id="rbMsg"></span>',
             ''
         ) +
         '</div>' +
@@ -661,6 +692,16 @@ function route(req, res, nav) {
         return true;
     }
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
+    // temporary thumbsheet rebuild: POST start / stop, GET status (each status poll is the heartbeat)
+    const rb = /^\/setup\/rebuild-thumbs\/(start|stop|status)$/.exec(req.url);
+    if (rb) {
+        const t = require('./thumbsrebuild');
+        const ok = local(req) && (rb[1] === 'status' ? req.method === 'GET' : req.method === 'POST');
+        if (ok && rb[1] !== 'status') t[rb[1]]();
+        res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(ok ? JSON.stringify(t.status()) : '{}');
+        return true;
+    }
     if (req.url === '/setup/clean?scan' || req.url === '/setup/clean?go') {
         cleanCache(req, res);
         return true;
