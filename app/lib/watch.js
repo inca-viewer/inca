@@ -122,6 +122,11 @@ async function scan(entry) {
             again = true;
             continue;
         } // still downloading / copying
+        if (ext === 'gif') {
+            await require('./gif2mp4').convert(f.full); // gif -> mp4 beside it, gif to the Recycle Bin
+            done.set(f.full, f.key);
+            continue;
+        }
         if (entry.downloads && ext === 'webm') {
             if (autoIndex) {
                 await media.index(src, 1);
@@ -221,8 +226,9 @@ async function checkPath(entry, full) {
     if (!st.isFile() || newest(st) < entry.since) return;
     const key = st.mtimeMs + '/' + st.size;
     if (done.get(full) === key) return;
-    const type = mediaType(path.extname(full).slice(1).toLowerCase());
-    if (type !== 'video' && type !== 'audio') {
+    const ext = path.extname(full).slice(1).toLowerCase();
+    const type = mediaType(ext);
+    if (type !== 'video' && type !== 'audio' && ext !== 'gif') {
         done.set(full, key);
         return;
     }
@@ -230,6 +236,11 @@ async function checkPath(entry, full) {
         queueFile(entry, full, SETTLE);
         return;
     } // still copying
+    if (ext === 'gif') {
+        await require('./gif2mp4').convert(full); // gif -> mp4 beside it, gif to the Recycle Bin
+        done.set(full, key);
+        return;
+    }
     await media.index(asWin(full), 0);
     done.set(full, key);
 }

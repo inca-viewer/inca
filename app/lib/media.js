@@ -234,7 +234,7 @@ async function writeOut(file, args) {
 }
 
 // Index: durations, poster and thumbs. Returns 1 on video success, otherwise undefined.
-async function index(src, force, doThumb, job) {
+async function index(src, force, doThumb, job, smallOk) {
     if (force === undefined) force = 0;
     if (doThumb === undefined) doThumb = 1;
     let source = src,
@@ -249,7 +249,7 @@ async function index(src, force, doThumb, job) {
     const med = mediaType(parts.ext);
     if (med !== 'video' && med !== 'audio') return;
 
-    if (med === 'video' && sizeK(source) < 100) {
+    if (med === 'video' && sizeK(source) < 100 && !smallOk) {
         if (!durations.has(source) || force) durations.set(source, 0);
         return;
     }
