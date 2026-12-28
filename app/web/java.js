@@ -2917,8 +2917,8 @@ function updateContext() {
   const hs = hoverSeek >= 0 ? ' - ' + formatTime(hoverSeek) : '' // seek position under the cursor
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
   if (cue) myDur.innerHTML = formatTime(time) + ' - ' + formatTime(end)
-  else if (dur && playing) myDur.innerHTML = formatTime(myPlayer.currentTime) + ' - ' + formatTime(dur) + hs
-  else if (dur) myDur.innerHTML = formatTime(dur) + hs
+  else if (dur && playing) myDur.innerHTML = formatTime(myPlayer.currentTime) + hs + ' - ' + formatTime(dur)
+  else if (dur) myDur.innerHTML = (hs ? formatTime(defStart) + hs + ' - ' : '') + formatTime(dur)
   else myDur.innerHTML = ''
 }
 
