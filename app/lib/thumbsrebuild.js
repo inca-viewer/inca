@@ -14,7 +14,7 @@ const durations = require('./durations');
 
 const CONCURRENCY = 8;
 const FRESH_MS = 7 * 86400 * 1000;
-const IDLE_MS = 6000;
+const IDLE_MS = 120000;
 const WINDOW_MS = 20000;
 
 const S = { running: false, ran: false, stopped: false, done: 0, skipped: 0, failed: 0, total: 0, current: '' };
