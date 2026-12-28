@@ -4618,7 +4618,7 @@ const icons = [...document.querySelectorAll('#myMusic, #myFav, #myFol, #mySub, #
 icons.forEach(a => {
   a.addEventListener('mouseenter', () => {
     clearTimeout(dwell)
-    dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 300)
+    dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 350)
   })
   a.addEventListener('mouseleave', () => clearTimeout(dwell))
 })
