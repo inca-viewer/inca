@@ -4616,10 +4616,10 @@ let pnl = {},
 const icons = [...document.querySelectorAll('#myMusic, #myFav, #myFol, #mySub, #mySearch')]
 
 icons.forEach(a => {
-  a.addEventListener(
-    'mouseenter',
-    () => (dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 300))
-  )
+  a.addEventListener('mouseenter', () => {
+    clearTimeout(dwell)
+    dwell = setTimeout(() => (a.id == 'mySearch' ? filter('mySearch') : panelOpen(a.id.slice(2))), 500)
+  })
   a.addEventListener('mouseleave', () => clearTimeout(dwell))
 })
 panelLoad()
