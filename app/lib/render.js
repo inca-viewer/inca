@@ -10,11 +10,13 @@ const {
     toLocal,
     asWin,
     DATA,
+    SETTINGS,
+    SETTINGS_LEGACY,
     ensureSettings,
     splitWinPath
 } = require('./paths');
 const { includesCI, lowerAscii, truthy } = require('./text');
-const { readText } = require('./textfile');
+const { readText, iniWritable, iniWrite } = require('./textfile');
 const { mediaType } = require('./mediainfo');
 const PL = require('./playlist');
 const T = require('./templates');
@@ -83,10 +85,9 @@ function folDefaults(fol, iniPath) {
     if (!add.length && done) return fol;
     fol = add.concat(items).join('|');
     try {
-        const fo = require('./fileops');
-        if (raw && fo.iniWritable()) {
-            if (add.length) fo.iniWrite('Settings', 'Fol', fol);
-            if (!done) fo.iniWrite('Settings', 'FolDefaults', '1');
+        if (raw && iniWritable()) {
+            if (add.length) iniWrite('Settings', 'Fol', fol);
+            if (!done) iniWrite('Settings', 'FolDefaults', '1');
         }
     } catch (e) {}
     return fol;
@@ -469,6 +470,7 @@ function throwIfCancelled(state) {
 }
 
 const WALK_TTL_MS = 30000;
+const WALK_MAX_ENTRIES = 64;
 const walkCache = new Map(); // key -> { files, t }
 function _clearWalkCache() {
     walkCache.clear();
@@ -479,12 +481,33 @@ function walkCacheKey(dir, recurse) {
     return (recurse ? 'R:' : 'P:') + (process.platform === 'win32' ? n.toLowerCase() : n);
 }
 
-async function listFilesWithMetaAsync(dirWin, recurse, state) {
+function pruneWalkCache(now) {
+    for (const [k, v] of walkCache) {
+        if (now - v.t >= WALK_TTL_MS) walkCache.delete(k);
+    }
+    while (walkCache.size >= WALK_MAX_ENTRIES) {
+        const oldest = walkCache.keys().next().value;
+        if (oldest === undefined) break;
+        walkCache.delete(oldest);
+    }
+}
+
+function setWalkCache(key, files) {
+    const now = Date.now();
+    walkCache.delete(key);
+    pruneWalkCache(now);
+    walkCache.set(key, { files: files.slice(), t: now });
+}
+
+async function listFilesWithMetaAsync(dirWin, recurse, state, opts) {
     let dir = toLocal(dirWin);
     if (dir.endsWith(path.sep) || dir.endsWith('/') || dir.endsWith('\\')) dir = dir.slice(0, -1);
     const key = walkCacheKey(dir, recurse);
     const hit = walkCache.get(key);
-    if (hit && Date.now() - hit.t < WALK_TTL_MS) return hit.files.slice();
+    if (hit) {
+        if (Date.now() - hit.t < WALK_TTL_MS) return hit.files.slice();
+        walkCache.delete(key);
+    }
 
     const cand = [];
     let n = 0;
@@ -531,7 +554,7 @@ async function listFilesWithMetaAsync(dirWin, recurse, state) {
         }
         await yieldTick();
     }
-    if (!cancelled(state)) walkCache.set(key, { files: out.slice(), t: Date.now() });
+    if (!cancelled(state) && (!opts || opts.cache !== false)) setWalkCache(key, out);
     return out;
 }
 
@@ -823,8 +846,15 @@ async function createListAsync(state) {
             if (cached) {
                 items = cached;
             } else {
-                const walked = await listFilesWithMetaAsync(entry, recurse, state);
-                if (!cancelled(state)) catalog.remember(entry, walked, !!recurse);
+                const walked = await listFilesWithMetaAsync(entry, recurse, state, { cache: false });
+                if (!cancelled(state)) {
+                    const remembered = catalog.remember(entry, walked, !!recurse);
+                    if (!remembered) {
+                        let d = toLocal(entry);
+                        if (d.endsWith(path.sep) || d.endsWith('/') || d.endsWith('\\')) d = d.slice(0, -1);
+                        setWalkCache(walkCacheKey(d, recurse), walked);
+                    }
+                }
                 items = walked;
             }
             const root = await rootP;
@@ -1218,8 +1248,19 @@ function jsonScript(o) {
         .replace(/\u2029/g, '\\u2029');
 }
 
+function needsSetup() {
+    ensureSettings();
+    let hasIni = false;
+    try {
+        hasIni = fs.existsSync(SETTINGS) || fs.existsSync(SETTINGS_LEGACY);
+    } catch (e) {}
+    if (!hasIni) return true;
+    return /(^|\|)firstRun\/1(\||$)/i.test(loadSettings().config || '');
+}
+
 module.exports = {
     loadSettings,
+    needsSetup,
     folStore,
     setting,
     readAllFav,
@@ -1244,6 +1285,8 @@ module.exports = {
     _setWalkDelay,
     _setIncludeDirRoot,
     _clearWalkCache,
+    _walkCache: walkCache,
+    _WALK_MAX_ENTRIES: WALK_MAX_ENTRIES,
     formatStart,
     extraRootFile,
     extraRootFileAsync

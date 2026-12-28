@@ -20,6 +20,7 @@ const PL = require('./playlist');
 const R = require('./render');
 const media = require('./media');
 const popup = require('./popup');
+const fswatch = require('./fswatch');
 
 const QUIET = Number(process.env.INCA_WATCH_QUIET_MS) || 3000; // folder quiet for 3 s
 const SETTLE = Number(process.env.INCA_WATCH_SETTLE_MS) || 20000; // quiet for 20 s = finished downloading
@@ -266,16 +267,20 @@ async function start() {
         };
         if (entry.recursive) {
             await pollTree(entry); // remember folder mtimes (no file listing)
-            try {
-                entry.w = fs.watch(x.dir, { persistent: false, recursive: true }, (ev, name) => {
+            const sub = fswatch.subscribe(
+                x.dir,
+                { recursive: true },
+                (ev, name) => {
                     if (name) queueFile(entry, path.join(x.dir, String(name)));
                     else serial(() => pollTree(entry));
-                });
-                entry.w.on('error', () => {
+                },
+                () => {
                     entry.watchOk = false;
-                });
+                }
+            );
+            if (sub.ok) {
+                entry.w = sub;
                 entry.watchOk = true;
-            } catch (e) {
             }
             watchers.set(x.dir, entry);
             await yieldTick();
@@ -283,11 +288,8 @@ async function start() {
         }
         for (const f of listing(x.dir)) baseline.set(f.full, f.key);
         entry.sig = signature(x.dir);
-        try {
-            entry.w = fs.watch(x.dir, { persistent: false }, () => schedule(entry));
-            entry.w.on('error', () => {});
-        } catch (e) {
-        }
+        const sub = fswatch.subscribe(x.dir, { recursive: false }, () => schedule(entry));
+        if (sub.ok) entry.w = sub;
         watchers.set(x.dir, entry);
         await yieldTick();
     }
@@ -322,7 +324,6 @@ function stop() {
 function init() {
     // Always on (inca.exe no longer watches Downloads)
     start().catch(e => {}); // async tree walk; must not block listen
-    require('./indexall').schedule(); // AutoIndex on: full folder scan, delayed so startup stays quick
 }
 
 module.exports = { init, start, stop, ignored, IGNORE, _running: () => running };

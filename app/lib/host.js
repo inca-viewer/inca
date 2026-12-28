@@ -94,7 +94,7 @@ async function startPage(nav) {
 }
 
 async function openStart(nav) {
-    const first = require('./setup').needsSetup(); // first run (no settings.ini) or firstRun/1
+    const first = R.needsSetup(); // first run (no settings.ini) or firstRun/1
     const noModels = require('./models').firstUse(); // no voice model installed yet: once, then Skip sticks
     if (first || noModels) {
         // the setup page comes first (scrolled to Voice models when that is the only reason)

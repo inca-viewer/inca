@@ -6,9 +6,9 @@
 // An entry is { path, start } where start is a string ('' = none).
 const fs = require('fs');
 const path = require('path');
-const { lowerAscii } = require('./text');
-const { appendText, writeTextAtomic } = require('./textfile');
-const { asWin, toLocal } = require('./paths');
+const { includesCI, lowerAscii } = require('./text');
+const { appendText, deleteFile, writeTextAtomic } = require('./textfile');
+const { INCA, asWin, toLocal } = require('./paths');
 
 function decode(buf) {
     if (!buf || !buf.length) return '';
@@ -115,4 +115,45 @@ const round1 = s => (Math.round((Number(s) || 0) * 10) / 10).toFixed(1);
 const same = (e, src, seek) => lowerAscii(e.path) === lowerAscii(src) && round1(e.start) === round1(seek);
 const has = (entries, src) => entries.some(e => lowerAscii(e.path) === lowerAscii(src));
 
-module.exports = { decode, parse, read, format, write, append, same, has, round1 };
+// rebuild fav\all fav.m3u from fav\*.m3u (recursive), except History.m3u
+function allFav() {
+    const favDir = path.join(INCA, 'fav'),
+        dest = path.join(favDir, 'all fav.m3u');
+    deleteFile(dest);
+    let all = null;
+    const order = (a, b) => {
+        const x = a.toUpperCase(),
+            y = b.toUpperCase();
+        return x < y ? -1 : x > y ? 1 : 0;
+    }; // NTFS order
+    const walk = dir => {
+        let names = [];
+        try {
+            names = fs.readdirSync(dir).sort(order);
+        } catch (e) {
+            return;
+        }
+        const dirs = [];
+        for (const n of names) {
+            const full = path.join(dir, n);
+            let st;
+            try {
+                st = fs.statSync(full);
+            } catch (e) {
+                continue;
+            }
+            if (st.isDirectory()) {
+                dirs.push(full);
+                continue;
+            }
+            if (!/\.m3u$/i.test(n) || full === dest) continue;
+            if (includesCI(asWin(full), '\\History.m3u')) continue;
+            all = (all || []).concat(read(full));
+        }
+        for (const d of dirs) walk(d); // files first, then subfolders
+    };
+    walk(favDir);
+    if (all) write(dest, all);
+}
+
+module.exports = { decode, parse, read, format, write, append, same, has, round1, allFav };

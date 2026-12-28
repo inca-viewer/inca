@@ -1,25 +1,23 @@
-// File operations: Delete (and playlist entry delete), Rename, Favorite, Add, CutCopyPaste,
-//   Move (playlist entries), MoveFiles (Path with selected media), Mute, and the all fav rebuild.
-// Each command runs here only if its own line is in cache\apps\node-cmds.txt (Path with selected = MoveFiles).
-// A handler returns null to give the message to inca.exe unchanged (tab unknown, list file missing, ...).
-// After a change the page is rebuilt the way Messages() did (reload 1/2/3 -> CreateList/RenderPage) and the
-// reply is 'reload|<message>': java.js reloads the tab (as for page navigation) and shows <message> after it.
+// File operations handled directly in Node: Delete (and playlist entry delete), Rename, Favorite, Add,
+//   CutCopyPaste, Move (playlist entries), MoveFiles (Path with selected media), and Mute.
+// After a change the tab page is rebuilt in memory (reload 1/2/3 -> CreateList/RenderPage) and the
+// reply is 'reload|<message>': java.js reloads the tab and shows <message> after it.
 const fs = require('fs');
 const path = require('path');
-const { INCA, toLocal, asWin, replaceAllCI, DATA, ensureSettings, splitWinPath } = require('./paths');
+const { INCA, toLocal, asWin, replaceAllCI, DATA, splitWinPath } = require('./paths');
 const { firstSelected, includesCI, isNumeric, looseEquals, lowerAscii, toNumber, truthy } = require('./text');
-const { appendText, deleteFile, readText } = require('./textfile');
+const { appendText, deleteFile, readText, iniWritable, iniWrite } = require('./textfile');
 const { getMedia } = require('./mediainfo');
 const PL = require('./playlist');
 const R = require('./render');
+const pages = require('./pages');
+const nav = require('./nav');
 const platform = require('./platform'); // Recycle Bin / clipboard per OS
 const { recycle, recycleMany } = platform;
 const ffmpeg = require('./ffmpeg');
 const live = require('./popup');
 const catalog = require('./catalog');
 const durations = require('./durations');
-
-const nav = () => require('./nav'); // lazy: nav.js requires this file for Path with selected
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CHECK = String.fromCharCode(0x2713); // Chr(0x2713)
 const inca = asWin(INCA); // Inca folder with backslashes
@@ -227,118 +225,13 @@ function listKnown(folder, ids) {
     return true;
 }
 
-// ---------- settings.ini (IniWrite; was ini.ini) ----------
-const INI = () => ensureSettings();
-function iniWritable() {
-    try {
-        const b = fs.readFileSync(INI());
-        return !(b[0] === 0xff && b[1] === 0xfe);
-    } catch (e) {
-        return e.code === 'ENOENT';
-    }
-}
-// IniWrite, value, settings.ini, section, key: rewrite only that line ("key=value"), keep every other byte
-function iniWrite(section, key, value) {
-    let text = '';
-    try {
-        text = fs.readFileSync(INI()).toString('latin1');
-    } catch (e) {}
-    const val = Buffer.from(String(value), 'utf8').toString('latin1');
-    const lines = text.split('\n');
-    const bare = l => l.replace(/\r$/, '');
-    let inSec = false,
-        secAt = -1,
-        lastKey = -1,
-        done = false;
-    for (let i = 0; i < lines.length; i++) {
-        const t = bare(lines[i]).trim();
-        if (/^\[.*\]$/.test(t)) {
-            if (inSec) break;
-            inSec = lowerAscii(t.slice(1, -1).trim()) === lowerAscii(section);
-            if (inSec) {
-                secAt = i;
-                lastKey = i;
-            }
-            continue;
-        }
-        if (!inSec) continue;
-        const eqAt = bare(lines[i]).indexOf('=');
-        if (t !== '') lastKey = i;
-        if (eqAt > 0 && lowerAscii(bare(lines[i]).slice(0, eqAt).trim()) === lowerAscii(key)) {
-            lines[i] = key + '=' + val + (lines[i].endsWith('\r') ? '\r' : '');
-            done = true;
-            break;
-        }
-    }
-    if (!done) {
-        if (secAt >= 0) lines.splice(lastKey + 1, 0, key + '=' + val + '\r');
-        else {
-            if (text && !text.endsWith('\n')) lines[lines.length - 1] += '\r\n';
-            else if (lines[lines.length - 1] === '') lines.pop();
-            lines.push('[' + section + ']\r', key + '=' + val + '\r', '');
-        }
-    }
-    writeRetry(INI(), Buffer.from(lines.join('\n'), 'latin1'));
-}
-function writeRetry(file, data) {
-    for (let tries = 1; ; tries++) {
-        try {
-            fs.writeFileSync(file, data);
-            return;
-        } catch (e) {
-            if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-        }
-    }
-}
-
-// ---------- rebuild fav\all fav.m3u from fav\*.m3u (recursive), except History.m3u ----------
-function allFav() {
-    const favDir = path.join(INCA, 'fav'),
-        dest = path.join(favDir, 'all fav.m3u');
-    deleteFile(dest);
-    let all = null;
-    const order = (a, b) => {
-        const x = a.toUpperCase(),
-            y = b.toUpperCase();
-        return x < y ? -1 : x > y ? 1 : 0;
-    }; // NTFS order
-    const walk = dir => {
-        let names = [];
-        try {
-            names = fs.readdirSync(dir).sort(order);
-        } catch (e) {
-            return;
-        }
-        const dirs = [];
-        for (const n of names) {
-            const full = path.join(dir, n);
-            let st;
-            try {
-                st = fs.statSync(full);
-            } catch (e) {
-                continue;
-            }
-            if (st.isDirectory()) {
-                dirs.push(full);
-                continue;
-            }
-            if (!/\.m3u$/i.test(n) || full === dest) continue;
-            if (includesCI(asWin(full), '\\History.m3u')) continue;
-            all = (all || []).concat(PL.read(full));
-        }
-        for (const d of dirs) walk(d); // Loop Files FR: files first, then subfolders
-    };
-    walk(favDir);
-    if (all) PL.write(dest, all);
-}
+const allFav = PL.allFav;
 
 // ---------- page refresh after a change (Messages() tail: CreateList(1|0), RenderPage) ----------
 async function refresh(folder, reload, index, message, override, keepIfSame) {
     let r = '';
-    const pages = require('./pages');
     const before = keepIfSame ? pages.hashOf(folder) : null; // fingerprint of the page as last built (without its scroll index)
-    if (truthy(reload)) r = await nav().rerender({ folder }, 'render|' + reload + '|' + (index ?? ''), override);
+    if (truthy(reload)) r = await nav.rerender({ folder }, 'render|' + reload + '|' + (index ?? ''), override);
     r = String(r ?? '');
     if (r === 'reload|' && before !== null) {
         // Node wrote the page again: identical to what the browser has -> no reload, just clear the selection
@@ -566,7 +459,7 @@ const clipboard = platform.clipboard;
 // ---------- tab state, the way Messages() had it (GetBrowser / GetTabSettings(1)) ----------
 function tab(msg) {
     if (!msg.folder) return null;
-    const st = nav()._loadTab(msg, R.loadSettings());
+    const st = nav._loadTab(msg, R.loadSettings());
     return st.known ? st : null;
 }
 const STALE = 'toast|page out of date - open the folder again'; // inca.exe has no copy of these commands any more: say so
@@ -594,7 +487,7 @@ async function pathSelected(msg, req) {
     return serial(async () => {
         const st = tab(msg);
         if (!st || !listKnown(msg.folder, msg.selected)) return STALE;
-        nav()._panelAddress(st);
+        nav._panelAddress(st);
         if (!exists(st.address)) return 'toast|not found'; // Path(): PopUp("not found")
         const index = lastOfSelection(msg.selected);
         const r = await moveFiles({
@@ -617,7 +510,15 @@ function serial(fn) {
     return run;
 }
 
+function handlePath(msg, req) {
+    const h = (req && req.headers) || {};
+    if (String(h['x-inca-button'] || '') === '3') return Promise.resolve(''); // right click: nothing
+    if (msg.selected) return pathSelected(nav.resolveHomeIcon(msg), req);
+    return nav.handlers.Path(msg, req);
+}
+
 const handlers = {
+    Path: handlePath,
     // Mute is remembered by the page (localStorage incaMute), not settings.ini. Kept so a page that is still open does not get a toast.
     async Mute() {
         return 'done';

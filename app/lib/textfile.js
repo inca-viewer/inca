@@ -1,6 +1,7 @@
 // Text files in Inca's own format (UTF-8 with BOM, CRLF), which the Windows helper and other tools also read.
 const fs = require('fs');
-const { physical } = require('./paths'); // old cache\ names -> data\
+const { physical, ensureSettings } = require('./paths'); // old cache\ names -> data\
+const { lowerAscii } = require('./text');
 
 const BOM = '\uFEFF';
 
@@ -101,4 +102,70 @@ function deleteFile(file) {
     }
 }
 
-module.exports = { BOM, readText, appendText, writeTextAtomic, deleteFile };
+function writeRetry(file, data) {
+    for (let tries = 1; ; tries++) {
+        try {
+            fs.writeFileSync(file, data);
+            return;
+        } catch (e) {
+            if (tries >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        }
+    }
+}
+
+// ---------- settings.ini (IniWrite; was ini.ini) ----------
+function iniWritable() {
+    try {
+        const b = fs.readFileSync(ensureSettings());
+        return !(b[0] === 0xff && b[1] === 0xfe);
+    } catch (e) {
+        return e.code === 'ENOENT';
+    }
+}
+// IniWrite, value, settings.ini, section, key: rewrite only that line ("key=value"), keep every other byte
+function iniWrite(section, key, value) {
+    const ini = ensureSettings();
+    let text = '';
+    try {
+        text = fs.readFileSync(ini).toString('latin1');
+    } catch (e) {}
+    const val = Buffer.from(String(value), 'utf8').toString('latin1');
+    const lines = text.split('\n');
+    const bare = l => l.replace(/\r$/, '');
+    let inSec = false,
+        secAt = -1,
+        lastKey = -1,
+        done = false;
+    for (let i = 0; i < lines.length; i++) {
+        const t = bare(lines[i]).trim();
+        if (/^\[.*\]$/.test(t)) {
+            if (inSec) break;
+            inSec = lowerAscii(t.slice(1, -1).trim()) === lowerAscii(section);
+            if (inSec) {
+                secAt = i;
+                lastKey = i;
+            }
+            continue;
+        }
+        if (!inSec) continue;
+        const eqAt = bare(lines[i]).indexOf('=');
+        if (t !== '') lastKey = i;
+        if (eqAt > 0 && lowerAscii(bare(lines[i]).slice(0, eqAt).trim()) === lowerAscii(key)) {
+            lines[i] = key + '=' + val + (lines[i].endsWith('\r') ? '\r' : '');
+            done = true;
+            break;
+        }
+    }
+    if (!done) {
+        if (secAt >= 0) lines.splice(lastKey + 1, 0, key + '=' + val + '\r');
+        else {
+            if (text && !text.endsWith('\n')) lines[lines.length - 1] += '\r\n';
+            else if (lines[lines.length - 1] === '') lines.pop();
+            lines.push('[' + section + ']\r', key + '=' + val + '\r', '');
+        }
+    }
+    writeRetry(ini, Buffer.from(lines.join('\n'), 'latin1'));
+}
+
+module.exports = { BOM, readText, appendText, writeTextAtomic, deleteFile, iniWritable, iniWrite };

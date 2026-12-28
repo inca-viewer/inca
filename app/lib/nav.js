@@ -1,7 +1,6 @@
-// Node renders the page for navigation / tab-state commands:
-//   panel address, Path, Sort, Search, View, Reload, More, Pause; tab settings, list, playlist check, page render.
-// A handler returns null to let the helper do it: long click (it opens the file / '+' search), right click,
-// Path with selected media (MoveFiles), a tab Node has no htm for, or anything it cannot be sure of.
+// Navigation and tab-state commands handled directly in Node:
+//   panel address, Path, Sort, Search, SearchBox, View, Reload, More, Pause; tab settings, list, playlist check, page render.
+// Path with selected media is intercepted by fileops.handlers.Path (MoveFiles); long-click Path opens the file manager via host.js.
 // Replies: 'address|url' new folder, 'reload|' same folder (page reload), 'tab|url' SearchBox (new tab),
 //          'html|chunk' More, 'done' Pause / no render, 'toast|not found'.
 const fs = require('fs');
@@ -19,7 +18,7 @@ const {
     splitWinPath
 } = require('./paths');
 const { includesCI, isNumeric, looseEquals, looseEqualsCase, lowerAscii, truthy } = require('./text');
-const { deleteFile, readText } = require('./textfile');
+const { deleteFile, readText, iniWritable, iniWrite } = require('./textfile');
 const PL = require('./playlist');
 const inDataTemp = p => includesCI(asWin(p), asWin(path.join(DATA, 'temp')) + '\\'); // a playlist in data\temp (was cache\temp)
 const R = require('./render');
@@ -282,15 +281,14 @@ function folHomePath() {
 
 // long click on the Fol icon: the folder being viewed becomes FolHome
 function folHomeSet(msg) {
-    const fo = require('./fileops');
     const st = loadTab(msg, R.loadSettings());
     if (!st.known || st.playlist || st.searchTerm || !st.path) return 'toast|Fol icon: open a folder first';
-    if (!fo.iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
+    if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
     let p = asWin(st.path);
     if (!p.endsWith('\\')) p += '\\';
     const prof = asWin(PROFILE);
     const stored = prof && lowerAscii(p).startsWith(lowerAscii(prof) + '\\') ? '%profile%' + p.slice(prof.length) : p;
-    fo.iniWrite('Settings', 'FolHome', stored);
+    iniWrite('Settings', 'FolHome', stored);
     return 'toast|Default - ' + p.replace(/[\\]+$/, '').split('\\').pop();
 }
 
@@ -310,7 +308,6 @@ function listHomePath(kind) {
 
 // long click on a Fav / Music icon: what is being viewed becomes its default
 function listHomeSet(msg, kind) {
-    const fo = require('./fileops');
     const st = loadTab(msg, R.loadSettings());
     const key = kind[0].toUpperCase() + kind.slice(1) + 'Home';
     let stored, name;
@@ -323,9 +320,18 @@ function listHomeSet(msg, kind) {
     if (lowerAscii(splitWinPath(pl).dir + '\\') === lowerAscii(dir)) stored = splitWinPath(pl).name;
     else if (lowerAscii(pl).startsWith(lowerAscii(asWin(INCA)) + '\\')) stored = pl.slice(asWin(INCA).length + 1); // e.g. fav\\sub\\x.m3u
     else stored = prof && lowerAscii(pl).startsWith(lowerAscii(prof) + '\\') ? '%profile%' + pl.slice(prof.length) : pl;
-    if (!fo.iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
-    fo.iniWrite('Settings', key, stored);
+    if (!iniWritable()) return 'toast|settings.ini is UTF-16 - cannot save';
+    iniWrite('Settings', key, stored);
     return 'toast|Default - ' + name;
+}
+
+// Resolve ribbon home icon names (folhome / favhome / musichome) to their target path or playlist
+function resolveHomeIcon(msg) {
+    const icon = lowerAscii(String((msg && msg.address) || ''));
+    if (icon === 'folhome') return Object.assign({}, msg, { address: folHomePath() });
+    if (icon === 'favhome' || icon === 'musichome')
+        return Object.assign({}, msg, { address: listHomePath(icon.slice(0, -4)) });
+    return msg;
 }
 
 // Path: returns false to decline.
@@ -728,12 +734,6 @@ function handle(msg, req) {
     if (button === '3' && (cmd === 'Path' || cmd === 'Search' || includesCI(SORT_LIST, cmd)))
         return Promise.resolve(''); // right click: nothing
     const icon = lowerAscii(String(msg.address || ''));
-    if (cmd === 'Path' && msg.selected) {
-        if (icon === 'folhome') msg = Object.assign({}, msg, { address: folHomePath() });
-        else if (icon === 'favhome' || icon === 'musichome')
-            msg = Object.assign({}, msg, { address: listHomePath(icon.slice(0, -4)) });
-        return require('./fileops').pathSelected(msg, req); // MoveFiles (always Node)
-    }
     if (cmd === 'Path' && icon === 'folhome') {
         if (long) return Promise.resolve(folHomeSet(msg));
         msg = Object.assign({}, msg, { address: folHomePath() });
@@ -784,6 +784,7 @@ module.exports = {
     SORT_LIST,
     getTabSettings,
     serve,
+    resolveHomeIcon,
     _uniqueFolder: uniqueFolder,
     _pageIdentity: pageIdentity,
     _parentLabel: parentLabel,

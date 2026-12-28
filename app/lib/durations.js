@@ -10,7 +10,7 @@ const { DATA, toLocal } = require('./paths');
 
 const FILE = path.join(DATA, 'durations.json');
 const IS_WIN = process.platform === 'win32';
-const SAVE_MS = 1500;
+const SAVE_MS = 15000;
 
 let map = null; // key -> [dur, mtimeMs, size]
 let dirty = false;

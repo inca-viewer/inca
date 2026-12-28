@@ -838,6 +838,10 @@ function onListening() {
         } catch (e) {
         }
         try {
+            require('./lib/indexall').schedule(); // AutoIndex on: full folder scan, delayed so startup stays quick
+        } catch (e) {
+        }
+        try {
             require('./lib/catalog').init();
         } catch (e) {
         }

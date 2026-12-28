@@ -1,8 +1,6 @@
 // Node handlers for browser commands, keyed by command name.
-// A handler returns the reply text for the page (BOM included),
-// '' for "no reply", or null to hand the message to inca.exe unchanged (used when Node can't be
-// sure it would do the same thing, e.g. the tab's folder is unknown).
-// A command only runs here if it is also listed in cache\apps\node-cmds.txt.
+// A handler returns the reply text for the page (BOM included), '' for "no reply",
+// or null to forward one of the few helper-only commands (Cut/Copy/Paste text, Osk, Playing, Restart) to inca.exe.
 // Replies may use toast|<message> so java.js shows an in-page message.
 const fs = require('fs');
 const path = require('path');
@@ -111,13 +109,26 @@ function pruneSpeechLater(media, jsonFile) {
             if (!fs.existsSync(jsonFile) || !fs.existsSync(speechDir)) return;
             const txt = readText(jsonFile); // read now (not at save time): a newer save may have added a voice
             const used = {};
-            for (const raw of txt.split('\n')) {
-                const line = raw.replace(/\r$/, '');
-                if (!includesCI(line, '"voice"')) continue;
-                const mm = /"voice"\s*:\s*"(\/[^"]+)"/.exec(line);
-                if (mm) {
-                    const p = speechUsedPath(mm[1]);
-                    if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
+            let parsed = null;
+            try {
+                parsed = JSON.parse(txt);
+            } catch (e) {}
+            if (parsed && Array.isArray(parsed.blocks)) {
+                for (const b of parsed.blocks) {
+                    if (b && typeof b.voice === 'string' && b.voice.startsWith('/')) {
+                        const p = speechUsedPath(b.voice);
+                        if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
+                    }
+                }
+            } else {
+                for (const raw of txt.split('\n')) {
+                    const line = raw.replace(/\r$/, '');
+                    if (!includesCI(line, '"voice"')) continue;
+                    const mm = /"voice"\s*:\s*"(\/[^"]+)"/.exec(line);
+                    if (mm) {
+                        const p = speechUsedPath(mm[1]);
+                        if (fs.existsSync(toLocal(p))) used[toLocal(p)] = 1;
+                    }
                 }
             }
             const unused = [];
@@ -308,7 +319,8 @@ const handlers = {
             parsed = JSON.parse(json);
         } catch (e) {}
         const srcInJson =
-            (parsed && parsed.defaultMedia && parsed.defaultMedia.src) || (/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1];
+            (parsed && parsed.defaultMedia && parsed.defaultMedia.src) ||
+            (!parsed && (/"src"\s*:\s*"([^"]+)"/.exec(json) || [])[1]);
         if (!srcInJson) {
             return toast('NOT saved - no source in the captions');
         }

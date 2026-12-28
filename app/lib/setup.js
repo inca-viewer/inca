@@ -5,6 +5,7 @@
 // else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
 const { toLocal, ensureSettings, SETTINGS, SETTINGS_LEGACY, INCA } = require('./paths');
+const { iniWritable, iniWrite } = require('./textfile');
 const R = require('./render');
 const theme = require('./theme');
 
@@ -40,11 +41,7 @@ const has = f => {
     }
 };
 
-function needsSetup() {
-    ensureSettings();
-    if (!has(SETTINGS) && !has(SETTINGS_LEGACY)) return true;
-    return /(^|\|)firstRun\/1(\||$)/i.test(R.loadSettings().config || '');
-}
+const needsSetup = R.needsSetup;
 
 const ambPct = v => Math.round(Math.min(255, Number(v) || 0) / 2.55); // stored 0-255 -> shown 0-100 %
 
@@ -99,8 +96,7 @@ function folder(raw) {
 
 // fields: media, fol (one path per line), terms (one per line), sb, amb, bottom, osk, wheel, auto, snap, npback, awake (checkbox present = on), skip. -> { ok } | { errors }
 function apply(f) {
-    const fo = require('./fileops');
-    if (!fo.iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
+    if (!iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
     const fresh = !has(ensureSettings());
     const s = R.loadSettings(),
         vals = current(s),
@@ -150,7 +146,7 @@ function apply(f) {
         vals.AudioAwake = f.awake ? '1' : '0';
         if (errors.length) return { errors };
     } else if (fresh) Object.assign(vals, DEF);
-    const w = (k, v) => fo.iniWrite('Settings', k, v);
+    const w = (k, v) => iniWrite('Settings', k, v);
     w('config', mergeConfig(s.config, vals));
     if (list) {
         const t = [];

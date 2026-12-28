@@ -256,7 +256,7 @@ async function clean(go) {
         out.orphans = out.orphans.filter(o => dropped.includes(o.file));
         if (out.orphans.some(o => norm(o.file).startsWith(norm(path.join(INCA, 'fav')) + '/')))
             try {
-                require('./fileops').allFav(); // all fav.m3u is built from the fav lists
+                PL.allFav(); // all fav.m3u is built from the fav lists
             } catch (e) {}
         const all = files(out);
         if (out.durOrphans.length) out.durOrphans.length -= durations.prune(out.durOrphans); // gone from durations.json

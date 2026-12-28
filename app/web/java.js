@@ -2416,7 +2416,7 @@ function reloadIfHeld() {
 }
 
 function inca(command, value, select, address, newTab) {
-  // server messaging to inca.ahk; newTab: open the result in a new tab, leave this page and its selection alone
+  // server messaging to Node (app/server.js); newTab: open the result in a new tab, leave this page and its selection alone
   if (window.event?.type == 'mousedown' && window.event.button == 1 && window.event.target?.closest?.('#myRibbon1, #myRibbon2')) return
   flushPrefs() // a pref changed just before: saved before the page is rebuilt or left
   if (incaBusy && Date.now() - incaBusyAt < 10000) return // a request with no answer after 10 s no longer blocks
@@ -3472,7 +3472,7 @@ function openEditor(text) {
     block._volume = b.volume || 1
     block._rate = b.rate || 1
     block._delay = b.delay || 0
-    if (b.endTime) block.dataset.end = b.endTime
+    if (b.endTime != null && b.endTime !== '') block.dataset.end = b.endTime
     if (b.voice) block._voice = { src: b.voice }
     else lastVoice = block._voiceName = ''
   })
@@ -3948,6 +3948,7 @@ function makeJSON() {
     return
   }
   const data = {
+    version: 1,
     defaultMedia: originalPlayerSrc ? { src: originalPlayerSrc.replace(/\\/g, '/') } : null,
     ui: {
       width: editor.style.width,
@@ -3959,10 +3960,11 @@ function makeJSON() {
     lastSelectedId: editingBlock ? parseInt(editingBlock.dataset.num) : 0,
     blocks: blocks.map(b => {
       const start = parseFloat(b.dataset.start)
+      const end = b.dataset.end != null && b.dataset.end !== '' ? parseFloat(b.dataset.end) : NaN
       return {
         number: parseInt(b.dataset.num),
-        startTime: isNaN(start) ? null : start.toFixed(1),
-        ...(b.dataset.end && { endTime: b.dataset.end }),
+        startTime: isNaN(start) ? null : Number(start.toFixed(1)),
+        ...(!isNaN(end) && { endTime: Number(end.toFixed(1)) }),
         fav: b.dataset.fav === '1' ? 1 : 0,
         text: b.innerText.trim(),
         media: b._media === false ? false : b._media?.src ? b._media.src.replace(/\\/g, '/') : null,
@@ -4012,13 +4014,12 @@ function parseInputText(text) {
       blocksOut.push({
         number: blocksOut.length + 1,
         startTime: startSec,
-        text: caption.trim(),
-        extras: {}
+        text: caption.trim()
       })
     }
   })
   if (!blocksOut.length && text) {
-    blocksOut.push({ number: 1, startTime: 0, text: text, extras: {} })
+    blocksOut.push({ number: 1, startTime: 0, text: text })
   }
   return { blocks: blocksOut }
 }

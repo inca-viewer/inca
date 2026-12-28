@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DATA, toLocal, asWin } = require('./paths');
+const fswatch = require('./fswatch');
 
 const VERSION = 1;
 const IS_WIN = process.platform === 'win32';
@@ -126,9 +127,15 @@ function createRoot(localRoot, filePath) {
         watchOk: false,
         pending: new Map(),
         reconciling: false,
+        reconcileQueued: false,
+        reconcileTouched: null,
         reconcileTimer: null,
         updated: Date.now()
     };
+}
+
+function noteReconcileTouch(root, rel) {
+    if (root && root.reconciling && root.reconcileTouched && rel) root.reconcileTouched.add(rel);
 }
 
 function serializeRoot(root) {
@@ -195,6 +202,8 @@ function closeRoot(root, deleteFile) {
     }
     for (const t of root.pending.values()) clearTimeout(t);
     root.pending.clear();
+    root.reconcileQueued = false;
+    root.reconcileTouched = null;
     try {
         if (root.watcher) root.watcher.close();
     } catch (e) {}
@@ -295,6 +304,7 @@ async function walkTreeAsync(localDir, relBase) {
 
 async function reconcileSubtree(root, relDir) {
     if (!roots.has(root.key)) return;
+    noteReconcileTouch(root, relDir);
     const full = path.join(root.local, relDir);
     const walked = await walkTreeAsync(full, relDir);
     if (!roots.has(root.key)) return;
@@ -333,6 +343,7 @@ async function reconcileSubtree(root, relDir) {
 
 async function refreshPath(root, rel) {
     if (!roots.has(root.key) || !rel || hasSkippedSegment(rel)) return;
+    noteReconcileTouch(root, rel);
     const full = path.join(root.local, rel);
     let st = null;
     try {
@@ -388,16 +399,18 @@ function queueWatchPath(root, rawName) {
 
 function startWatch(root) {
     if (root.watcher) return;
-    try {
-        const w = fs.watch(root.local, { persistent: false, recursive: true }, (ev, name) => {
-            queueWatchPath(root, name);
-        });
-        w.on('error', () => {
+    const sub = fswatch.subscribe(
+        root.local,
+        { recursive: true },
+        (ev, name) => queueWatchPath(root, name),
+        () => {
             root.watchOk = false;
-        });
-        root.watcher = w;
+        }
+    );
+    if (sub.ok) {
+        root.watcher = sub;
         root.watchOk = true;
-    } catch (e) {
+    } else {
         root.watchOk = false;
     }
 }
@@ -413,8 +426,13 @@ function mapsDiffer(root, newFiles) {
 
 async function reconcile(rootOrDir) {
     const root = typeof rootOrDir === 'string' ? roots.get(keyOf(normLocal(rootOrDir))) : rootOrDir;
-    if (!root || !roots.has(root.key) || root.reconciling) return false;
+    if (!root || !roots.has(root.key)) return false;
+    if (root.reconciling) {
+        root.reconcileQueued = true;
+        return false;
+    }
     root.reconciling = true;
+    root.reconcileTouched = new Set();
     try {
         let exists = false;
         try {
@@ -434,9 +452,22 @@ async function reconcile(rootOrDir) {
         root.files = nextFiles;
         root.dirs = walked.dirs;
         if (changed) markDirty(root);
-        return changed;
+        const touched = root.reconcileTouched ? Array.from(root.reconcileTouched) : [];
+        root.reconcileTouched = null;
+        for (const rel of touched) {
+            if (!roots.has(root.key)) break;
+            await refreshPath(root, rel);
+        }
+        return changed || touched.length > 0;
     } finally {
         root.reconciling = false;
+        root.reconcileTouched = null;
+        if (root.reconcileQueued && roots.has(root.key)) {
+            root.reconcileQueued = false;
+            setImmediate(() => {
+                reconcile(root).catch(() => {});
+            });
+        }
     }
 }
 
@@ -502,14 +533,14 @@ function list(dirWin, recurse) {
 }
 
 function remember(dirWin, walkedEntries, wasRecursive) {
-    if (!dirWin || !Array.isArray(walkedEntries) || walkedEntries.length < minFiles) return;
+    if (!dirWin || !Array.isArray(walkedEntries) || walkedEntries.length < minFiles) return false;
     const local = normLocal(dirWin);
-    if (findRootFor(local)) return;
+    if (findRootFor(local)) return true;
     if (!wasRecursive) {
         setImmediate(() => {
             indexRoot(local).catch(() => {});
         });
-        return;
+        return false;
     }
     const k = keyOf(local);
     absorbSubRoots(k);
@@ -524,6 +555,7 @@ function remember(dirWin, walkedEntries, wasRecursive) {
     roots.set(root.key, root);
     startWatch(root);
     markDirty(root);
+    return true;
 }
 
 function notifyRemove(p) {
@@ -536,6 +568,7 @@ function notifyRemove(p) {
         dropRoot(root);
         return;
     }
+    noteReconcileTouch(root, rel);
     if (removePrefixFromRoot(root, rel)) markDirty(root);
 }
 
@@ -546,6 +579,7 @@ function notifyAdd(p) {
     if (!root) return;
     const rel = relFromRoot(root, local);
     if (!rel || hasSkippedSegment(rel)) return;
+    noteReconcileTouch(root, rel);
     let st = null;
     try {
         st = fs.lstatSync(local);
