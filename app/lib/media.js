@@ -246,22 +246,58 @@ async function index(src, force, doThumb, job, smallOk) {
     }
     const parts = splitWinPath(source);
     const filen = parts.nameNoExt;
-    const med = mediaType(parts.ext);
+    let med = mediaType(parts.ext);
     if (med !== 'video' && med !== 'audio') return;
 
-    if (med === 'video' && sizeK(source) < 100 && !smallOk) {
-        if (!durations.has(source) || force) durations.set(source, 0);
+    const hasDur = durations.has(source);
+    const mark = med === 'video' && hasDur ? durations.flag(source) : 0;
+    // Earlier versions stored 0 for audio-only files in video containers: check those old entries once.
+    const retry = med === 'video' && hasDur && !mark && !(durations.get(source) > 0);
+    const small = med === 'video' && sizeK(source) < 100 && !smallOk;
+    if (small && hasDur && !force && !retry && mark !== 1) return;
+    if (small && !sizeBytes(source)) {
+        if (!hasDur || force || retry) durations.set(source, 0, 0, 0, 2);
         return;
     }
     let dur;
-    if (!durations.has(source) || force) {
-        const stream = med === 'video' ? 'v:0' : 'a:0';
-        const r = await probeMeta(source, stream);
-        dur = !r.code ? roundTo(parseDuration(r.stdout), 2) : 0;
+    if (!hasDur || force || retry) {
+        let audioOnly = false;
+        if (med === 'video') {
+            // One probe reads all streams: a video container may hold only audio (yt-dlp .f251.webm).
+            const r = await ffmpeg.probe([
+                '-v',
+                'quiet',
+                '-print_format',
+                'json',
+                '-show_streams',
+                '-show_format',
+                toLocal(source)
+            ]);
+            const j = (!r.code && parseProbeJson(r.stdout)) || {};
+            const streams = Array.isArray(j.streams) ? j.streams : [];
+            const video = streams.find(s => s.codec_type === 'video');
+            const audio = !video && streams.find(s => s.codec_type === 'audio');
+            dur = 0;
+            if (audio) {
+                audioOnly = true;
+                dur = roundTo(parseDuration(JSON.stringify(audio)), 2);
+                if (!(dur > 0) && j.format) dur = roundTo(Number(j.format.duration), 2);
+            } else if (video && !small) {
+                dur = roundTo(parseDuration(JSON.stringify(video)), 2);
+            }
+        } else {
+            const r = await probeMeta(source, 'a:0');
+            dur = !r.code ? roundTo(parseDuration(r.stdout), 2) : 0;
+        }
         if (!(dur > 0)) dur = 0;
-        durations.set(source, dur);
+        if (audioOnly) {
+            durations.set(source, dur, 0, 0, 1);
+            med = 'audio';
+        } else if (med === 'video' && !(dur > 0)) durations.set(source, 0, 0, 0, 2);
+        else durations.set(source, dur);
     } else {
         dur = durations.get(source);
+        if (mark === 1) med = 'audio';
     }
     if (!(dur > 0)) return; // broken or empty: remember 0, skip poster and thumbsheet
 

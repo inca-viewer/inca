@@ -3,6 +3,7 @@
 // The key is the full local path (backslashes -> /, lower case on Windows), so two files with the same name in
 // different folders keep their own duration. mtimeMs and size tell when the media changed since it was indexed:
 // then the entry is stale and reads report it missing, so it is probed again. 0 / 0 = not known: always accepted.
+// Optional 4th element for video containers: 1 = audio only, 2 = zero duration checked (no audio to recover).
 // Written debounced (1.5 s) to a .tmp file that is renamed over durations.json; flushSync() writes it at exit.
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +18,14 @@ let early = null; // batch 237: entries read for the first page before the full 
 let earlyText = null;
 let earlySpent = 0;
 let dirty = false;
+let anyAudioOnly = false;
+
+function unpack(v) {
+    const a = [Number(v[0]), Number(v[1]) || 0, Number(v[2]) || 0];
+    if (v[3]) a.push(v[3]);
+    if (v[3] === 1) anyAudioOnly = true;
+    return a;
+}
 let timer = null;
 let writing = Promise.resolve(); // async writes run one after another
 let syncWrites = 0;
@@ -41,7 +50,7 @@ function load() {
         const obj = JSON.parse(fs.readFileSync(FILE, 'utf8').replace(/^\uFEFF/, ''));
         if (obj && typeof obj === 'object' && !Array.isArray(obj))
             for (const [k, v] of Object.entries(obj))
-                if (valid(v)) map.set(k, [Number(v[0]), Number(v[1]) || 0, Number(v[2]) || 0]);
+                if (valid(v)) map.set(k, unpack(v));
     } catch (e) {} // missing or corrupt: start empty
     return map;
 }
@@ -142,7 +151,7 @@ function findEarly(s, k) {
     const p = s.indexOf(needle, lo);
     if (p >= 0 && p < hi) {
         const v = JSON.parse(s.slice(p + needle.length, s.indexOf(']', p + needle.length) + 1));
-        return valid(v) ? [Number(v[0]), Number(v[1]) || 0, Number(v[2]) || 0] : undefined;
+        return valid(v) ? unpack(v) : undefined;
     }
     return undefined;
 }
@@ -200,13 +209,26 @@ function has(mediaPath, mtime, size) {
     return !!entry(mediaPath, mtime, size);
 }
 
-function set(mediaPath, dur, mtime, size) {
+function flag(mediaPath) {
+    const e = entry(mediaPath);
+    return e && e[3] ? e[3] : 0;
+}
+
+function audioOnly(mediaPath) {
+    if (map && !anyAudioOnly) return false;
+    return flag(mediaPath) === 1;
+}
+
+function set(mediaPath, dur, mtime, size, mark) {
     const k = keyOf(mediaPath);
     if (!k) return;
     let mt = Math.round(Number(mtime) || 0),
         sz = Number(size) || 0;
     if (!mt && !sz) [mt, sz] = statOf(mediaPath);
-    load().set(k, [Number(dur) || 0, mt, sz]);
+    const a = [Number(dur) || 0, mt, sz];
+    if (mark) a.push(mark);
+    if (mark === 1) anyAudioOnly = true;
+    load().set(k, a);
     schedule();
 }
 
@@ -264,4 +286,4 @@ function deferLoad() {
     }
 }
 
-module.exports = { FILE, deferLoad, loadNow: () => { load(); }, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };
+module.exports = { FILE, flag, audioOnly, deferLoad, loadNow: () => { load(); }, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };

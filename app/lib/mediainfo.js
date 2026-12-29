@@ -12,6 +12,8 @@ function mediaType(ext) {
     if (includesCI('mp3 m4a wma mid wav', ext)) return 'audio';
     if (includesCI('pdf txt rtf doc epub mobi htm html js css ini ahk vtt srt bat json', ext)) return 'document';
     if (ext === 'm3u') return 'm3u';
+    // Exact matches only, so these do not change the type of any other extension.
+    if (ext === 'opus' || ext === 'ogg' || ext === 'flac' || ext === 'aac') return 'audio';
 }
 
 // Entry `id` (1-based) of the page's list (pages.js; was data\temp\<folder>.txt), whose lines are "sortKey/src/type/start/fold".
@@ -29,6 +31,8 @@ function getMedia(folder, id) {
     if (!src) return null;
     const sp = splitWinPath(src);
     const ext = sp.ext.toLowerCase();
+    let type = mediaType(ext);
+    if (type === 'video' && require('./durations').audioOnly(src)) type = 'audio';
     return {
         src,
         start: parts[3],
@@ -36,7 +40,7 @@ function getMedia(folder, id) {
         mediaPath: sp.dir,
         media: sp.nameNoExt,
         ext,
-        type: mediaType(ext),
+        type,
         exists: fs.existsSync(src)
     };
 }

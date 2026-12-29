@@ -125,6 +125,10 @@ async function scan(entry) {
         if (entry.downloads && ext === 'webm') {
             if (autoIndex) {
                 await media.index(src, 1);
+                if (require('./durations').audioOnly(src)) {
+                    done.set(f.full, f.key);
+                    continue;
+                }
                 const msgWebm = 'converting webm to mp4 - ' + splitWinPath(src).nameNoExt;
                 popup.set(msgWebm, { sticky: true });
                 const out = await media.transcode('myMp4', src, 0, 0);

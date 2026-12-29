@@ -85,7 +85,7 @@ let have = null; // { posters, thumbs } while a scan runs; null = ask the disk (
 function wantOf(full) {
     const src = asWin(full),
         sp = splitWinPath(src),
-        audio = mediaType(sp.ext) === 'audio';
+        audio = mediaType(sp.ext) === 'audio' || durations.audioOnly(src);
     const want = []; // poster and thumbsheet files (audio has none)
     if (!audio)
         want.push(
@@ -96,18 +96,20 @@ function wantOf(full) {
         have ? have[path.basename(path.dirname(w))].has(path.basename(w).toLowerCase()) : fs.existsSync(w);
     const hasDur = durations.has(src); // data\durations.json, keyed by the full path
     const todo = want.filter(w => !exists(w[1]));
-    if (!hasDur) todo.unshift(['duration']);
+    const retry = !audio && hasDur && !(durations.get(src) > 0) && !durations.flag(src);
+    if (!hasDur || retry) todo.unshift(['duration']);
     // a duration of 0 = broken or empty, which index() remembers and skips: done, not failed
-    const zero = !audio && todo.length > 0 && hasDur && !(durations.get(src) > 0);
+    const zero = !audio && !retry && todo.length > 0 && hasDur && !(durations.get(src) > 0);
     return { src, want, todo, zero, hasDur, name: sp.nameNoExt };
 }
 
 async function one(full) {
-    const { src, want, todo, hasDur, name } = wantOf(full);
+    const { src, todo, hasDur, name } = wantOf(full);
     if (todo.length) S.current = 'making ' + todo[0][0] + ' for ' + name;
     try {
         await media.index(src, 0, 1);
     } catch (e) {}
+    const want = durations.audioOnly(src) ? [] : wantOf(full).want;
     const missing = !durations.has(src) || want.some(w => !fs.existsSync(w[1]));
     const zero = durations.has(src) && !(durations.get(src) > 0); // broken: done, not made
     if (!zero) {
@@ -118,7 +120,7 @@ async function one(full) {
                 want.filter(w => !fs.existsSync(w[1])).map(w => w[0])
             );
             recordFailed(src, kinds);
-        } else if (todo.some(w => (w[0] === 'duration' ? !hasDur && durations.has(src) : fs.existsSync(w[1]))))
+        } else if (todo.some(w => (w[0] === 'duration' ? (!hasDur || durations.audioOnly(src)) && durations.has(src) : fs.existsSync(w[1]))))
             S.made++;
     }
     S.done++;

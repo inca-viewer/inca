@@ -626,8 +626,9 @@ function spool(state, input, count, start, fold, meta) {
     const sp = splitWinPath(input);
     const ex = sp.ext,
         filen = sp.nameNoExt;
-    const med = mediaType(ex);
+    let med = mediaType(ex);
     if (!med) return '';
+    if (med === 'video' && durations.audioOnly(input)) med = 'audio';
     if (includesCI(toggles, 'Video') && med !== 'video') return '';
     if (includesCI(toggles, 'Image') && med !== 'image') return '';
     if (includesCI(toggles, 'Audio') && med !== 'audio') return '';
@@ -909,7 +910,8 @@ function mediaList(state, j, input, start, fold) {
     const sp0 = splitWinPath(asWin(input));
     const ext = (sp0.ext || '').toLowerCase();
     const media = sp0.nameNoExt;
-    const type = state._type || mediaType(ext);
+    let type = state._type || mediaType(ext);
+    if (type === 'video' && durations.audioOnly(input)) type = 'audio';
     const srcPath = input;
     let thumb = '';
     if (existsLocal(input) && input) thumb = srcPath;
