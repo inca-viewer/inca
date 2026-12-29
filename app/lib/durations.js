@@ -286,7 +286,4 @@ function deferLoad() {
     }
 }
 
-// every entry (key -> [dur, mtimeMs, size, flag?]), fully loaded: the duplicate finder
-const all = () => load();
-
-module.exports = { FILE, all, flag, audioOnly, deferLoad, loadNow: () => { load(); }, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };
+module.exports = { FILE, flag, audioOnly, deferLoad, loadNow: () => { load(); }, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };

@@ -243,7 +243,6 @@ function readAllFav() {
             }
             if (!/\.m3u$/i.test(name)) continue;
             if (includesCI(full, '\\History.m3u') || includesCI(full, '/History.m3u')) continue;
-            if (name.toLowerCase() === 'duplicates.m3u') continue;
             out = out.concat(PL.read(full));
         }
     };
@@ -928,8 +927,7 @@ function mediaList(state, j, input, start, fold) {
     const cues = readText(path.join(DATA, 'cues', media + '.txt'));
     let favicon = '&#8203';
     const x = media + '.' + ext;
-    if (!state.playlist || /duplicates\.m3u$/i.test(state.playlist)) {
-        // temporary: hearts in the Duplicates playlist
+    if (!state.playlist) {
         if (state._favSrc !== state.allFav) {
             // lower-case the fav lines once per render, not once per entry (was seconds on big pages)
             state._favSrc = state.allFav;

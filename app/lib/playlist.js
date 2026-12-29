@@ -148,7 +148,6 @@ function allFav() {
             }
             if (!/\.m3u$/i.test(n) || full === dest) continue;
             if (includesCI(asWin(full), '\\History.m3u')) continue;
-            if (lowerAscii(n) === 'duplicates.m3u') continue; // the duplicate finder's review list, not a favourite
             all = (all || []).concat(read(full));
         }
         for (const d of dirs) walk(d); // files first, then subfolders
