@@ -125,6 +125,17 @@ function entry(mediaPath, mtime, size) {
     return e;
 }
 
+// only the file date was repaired: keep a duration that matched the previous date, leave stale ones stale
+function retime(mediaPath, before, after) {
+    const e = load().get(keyOf(mediaPath));
+    if (!e) return;
+    if ((e[1] && e[1] !== Math.round(before.mtimeMs)) || (e[2] && e[2] !== before.size)) return;
+    if (e[1] !== Math.round(after.mtimeMs) && e[1]) {
+        e[1] = Math.round(after.mtimeMs);
+        schedule();
+    }
+}
+
 // -> duration (number), 0 when missing, stale or broken
 function get(mediaPath, mtime, size) {
     const e = entry(mediaPath, mtime, size);
@@ -193,4 +204,4 @@ function prune(keys) {
     return n;
 }
 
-module.exports = { FILE, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };
+module.exports = { FILE, get, has, set, retime, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };

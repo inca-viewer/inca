@@ -35,6 +35,13 @@ const drop = p => {
     } catch (e) {}
 };
 const isGif = p => /\.gif$/i.test(p);
+const GIFDATES = path.join(INCA, 'gifs'); // recovered gifs used only to repair mp4 dates
+const inDateFolder = p => {
+    const k = x => (process.platform === 'win32' ? path.resolve(x).toLowerCase() : path.resolve(x));
+    const f = k(p),
+        d = k(GIFDATES);
+    return f === d || f.startsWith(d + path.sep);
+};
 
 // <name>.mp4, else <name> (gif).mp4, <name> (gif 2).mp4 ...
 function freeName(gif) {
@@ -212,7 +219,7 @@ function relist(gifWin, mp4Win) {
 // redo: Setup button only
 async function convert(gif, kids, stopped, redo = false) {
     gif = path.resolve(gif);
-    if (!isGif(gif) || busy.has(gif)) return 'skipped';
+    if (!isGif(gif) || busy.has(gif) || inDateFolder(gif)) return 'skipped';
     const st = exists(gif);
     if (!st || !st.isFile() || !st.size) return 'skipped';
     busy.add(gif);
@@ -288,7 +295,7 @@ let queue = [],
     lastSeen = 0,
     watch = null;
 
-async function gifs() {
+async function gifs(visit, stopped) {
     const { ignored, IGNORE } = require('./watch');
     const roots = [];
     for (const f of String(require('./render').loadSettings().mediaFolders || '').split('|'))
@@ -296,11 +303,13 @@ async function gifs() {
     roots.push(P.downloads());
     const out = [],
         seen = new Set();
-    variantDirs.clear();
+    if (!visit) variantDirs.clear();
     for (const root of roots) {
         const stack = [root];
         while (stack.length) {
+            if (stopped && stopped()) return out;
             const d = stack.pop();
+            if (inDateFolder(d)) continue;
             let names = [];
             try {
                 names = fs.readdirSync(d, { withFileTypes: true });
@@ -312,6 +321,8 @@ async function gifs() {
                 if (x.isDirectory()) {
                     if (!x.name.startsWith('.') && !IGNORE.has(x.name.toLowerCase()) && !ignored(root, path.join(full, 'x')))
                         stack.push(full);
+                } else if (visit) {
+                    if (x.isFile()) visit(full, x.name);
                 } else if (isGif(x.name) && !seen.has(full)) {
                     seen.add(full);
                     out.push(full);
@@ -359,7 +370,7 @@ function end(stopped) {
 
 async function start() {
     lastSeen = Date.now();
-    if (S.running) return;
+    if (S.running || D.running || dActive) return;
     run++;
     const id = run;
     queue = [];
@@ -399,4 +410,175 @@ function status() {
     return { ...S };
 }
 
-module.exports = { convert, start, stop, status, _freeName: freeName };
+// ---------- temporary Setup button: mp4 dates from <inca>\gifs ----------
+const D = {
+    running: false,
+    ran: false,
+    stopped: false,
+    repaired: 0,
+    unmatched: 0,
+    ambiguous: 0,
+    failed: 0,
+    done: 0,
+    total: 0,
+    note: ''
+};
+let dActive = 0,
+    dGen = 0,
+    dSeen = 0,
+    dWatch = null,
+    dLoop = Promise.resolve();
+
+function dEnd(stopped) {
+    if (!D.running) return;
+    D.running = false;
+    D.stopped = stopped;
+    dGen++;
+    clearInterval(dWatch);
+    dWatch = null;
+}
+
+async function dRun(gen, previous) {
+    const alive = () => D.running && gen === dGen;
+    await previous;
+    if (!alive()) return;
+    Object.assign(D, {
+        repaired: 0,
+        unmatched: 0,
+        ambiguous: 0,
+        failed: 0,
+        done: 0,
+        total: 0,
+        note: ''
+    });
+    try {
+        let list;
+        try {
+            list = fs
+                .readdirSync(GIFDATES, { withFileTypes: true })
+                .filter(x => x.isFile() && isGif(x.name))
+                .map(x => path.join(GIFDATES, x.name));
+        } catch (e) {
+            D.note = 'Cannot read ' + GIFDATES;
+            return;
+        }
+        D.total = list.length;
+        const mp4s = new Map(),
+            variants = new Map();
+        await gifs((full, name) => {
+            if (!/\.mp4$/i.test(name)) return;
+            const k = name.toLowerCase();
+            if (!mp4s.has(k)) mp4s.set(k, new Set());
+            mp4s.get(k).add(path.resolve(full));
+            const m = /^(.*) \(gif(?: ([2-9]|[1-9]\d+))?\)\.mp4$/i.exec(name);
+            if (m) {
+                const base = m[1].toLowerCase(),
+                    n = m[2] ? Number(m[2]) : 1,
+                    v = variants.get(base);
+                if (!v || n > v.n) variants.set(base, { n, k });
+            }
+        }, () => !alive());
+        if (!alive()) return;
+
+        const choose = g => {
+            const base = path.basename(g).replace(/\.gif$/i, '').toLowerCase(),
+                v = variants.get(base);
+            return [...(mp4s.get(v ? v.k : base + '.mp4') || [])];
+        };
+        const matches = list.map(choose),
+            uses = new Map();
+        for (const m of matches) if (m.length === 1) uses.set(m[0], (uses.get(m[0]) || 0) + 1);
+
+        const durations = require('./durations'),
+            catalog = require('./catalog'),
+            watch = require('./watch');
+        for (let i = 0; i < list.length && alive(); i++) {
+            const g = list[i],
+                m = matches[i];
+            let r;
+            if (!m.length) r = 'unmatched';
+            else if (m.length > 1 || uses.get(m[0]) > 1) r = 'ambiguous';
+            else {
+                try {
+                    const target = m[0],
+                        gs = fs.statSync(g),
+                        before = fs.lstatSync(target);
+                    if (!before.isFile() || !gs.isFile()) throw new Error('not a file');
+                    const t = gs.mtimeMs / 1000;
+                    fs.utimesSync(target, t, t);
+                    const after = fs.statSync(target);
+                    watch.dateRepaired(target, after);
+                    durations.retime(target, before, after);
+                    catalog.notifyChange(target);
+                    r = (await recycleGone(g)) ? 'repaired' : 'failed';
+                } catch (e) {
+                    r = 'failed';
+                }
+            }
+            D[r]++;
+            D.done++;
+            if (r === 'repaired' || r === 'failed') require('./render')._clearWalkCache();
+            if ((i & 31) === 31) await new Promise(resolve => setImmediate(resolve));
+        }
+    } catch (e) {
+        D.note = e.message;
+    } finally {
+        if (D.done) {
+            try {
+                require('./render')._clearWalkCache();
+                require('./durations').flushSync();
+                require('./catalog').flush();
+            } catch (e) {}
+        }
+        if (gen === dGen) dEnd(false);
+    }
+}
+
+function dateStart() {
+    dSeen = Date.now();
+    if (D.running) return;
+    if (S.running) {
+        D.note = 'Stop converting GIFs first';
+        return;
+    }
+    D.running = true;
+    D.ran = true;
+    D.stopped = false;
+    const gen = ++dGen;
+    dWatch = setInterval(() => {
+        if (D.running && Date.now() - dSeen > IDLE_MS) dEnd(true); // Setup page gone
+    }, 1000);
+    if (dWatch.unref) dWatch.unref();
+    // a previous stopped run may still be recycling its current gif: never run two together
+    const previous = dLoop;
+    let release;
+    dLoop = new Promise(resolve => (release = resolve));
+    dActive++;
+    dRun(gen, previous)
+        .catch(() => {
+            return previous;
+        })
+        .finally(async () => {
+            await previous;
+            dActive--;
+            release();
+        });
+}
+
+function dateStop() {
+    dEnd(true);
+}
+
+function dateStatus() {
+    dSeen = Date.now();
+    return { ...D };
+}
+
+module.exports = {
+    convert,
+    start,
+    stop,
+    status,
+    _freeName: freeName,
+    dates: { start: dateStart, stop: dateStop, status: dateStatus }
+};
