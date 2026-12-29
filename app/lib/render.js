@@ -928,7 +928,8 @@ function mediaList(state, j, input, start, fold) {
     const cues = readText(path.join(DATA, 'cues', media + '.txt'));
     let favicon = '&#8203';
     const x = media + '.' + ext;
-    if (!state.playlist) {
+    if (!state.playlist || /duplicates\.m3u$/i.test(state.playlist)) {
+        // temporary: hearts in the Duplicates playlist
         if (state._favSrc !== state.allFav) {
             // lower-case the fav lines once per render, not once per entry (was seconds on big pages)
             state._favSrc = state.allFav;
