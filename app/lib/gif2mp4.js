@@ -104,6 +104,59 @@ async function isShort(gif) {
     }
 }
 
+// true only when the GIF blocks plainly show a kept animation; anything else is checked with isShort()
+function plainlyLong(b) {
+    const h = b.toString('ascii', 0, 6);
+    if (b.length < 13 || (h !== 'GIF87a' && h !== 'GIF89a')) return false;
+    let p = 13,
+        frames = 0,
+        dur = 0,
+        delay = 0;
+    const table = f => {
+        if (f & 0x80) p += 3 * (1 << ((f & 7) + 1));
+    };
+    const blocks = () => {
+        while (p < b.length) {
+            const n = b[p++];
+            if (!n) return true;
+            p += n;
+        }
+        return false;
+    };
+    table(b[10]);
+    while (p < b.length) {
+        const c = b[p++];
+        if (c === 0x21) {
+            const label = b[p++];
+            if (label === 0xf9) {
+                if (b[p] !== 4 || p + 6 > b.length) return false;
+                delay = b.readUInt16LE(p + 2) * 10;
+            }
+            if (!blocks()) return false;
+        } else if (c === 0x2c) {
+            if (p + 10 > b.length) return false;
+            table(b[p + 8]);
+            p += 10;
+            if (!blocks()) return false;
+            frames++;
+            dur += delay;
+            delay = 0;
+            if (frames > 3 && dur >= 1000) return true;
+        } else return false;
+    }
+    return false;
+}
+
+// the short gifs that the Setup conversion recycled: their date must not go to another mp4 of the same name
+async function discardedShort(gif) {
+    try {
+        if (plainlyLong(await fs.promises.readFile(gif))) return false;
+    } catch (e) {
+        return false;
+    }
+    return isShort(gif);
+}
+
 async function recycleGone(file) {
     try {
         await recycle(file);
@@ -497,6 +550,8 @@ async function dRun(gen, previous) {
                 m = matches[i];
             let r;
             if (!m.length) r = 'unmatched';
+            else if (await discardedShort(g)) r = 'unmatched';
+            else if (!alive()) break;
             else if (m.length > 1 || uses.get(m[0]) > 1) r = 'ambiguous';
             else {
                 try {
