@@ -382,7 +382,8 @@ async function transcode(id, src, start, end, job) {
         const r = await ffmpeg.run([...ss, '-i', toLocal(src), '-y', 'file:' + toLocal(neu)]);
         if (r.code) return;
     } else {
-        if (mediaType(type) !== 'video') return;
+        const isGif = String(type).toLowerCase() === 'gif';
+        if (mediaType(type) !== 'video' && !isGif) return;
         const pr = await probeMeta(src, 'v:0');
         if (pr.code) return;
         const meta = pr.stdout || '';
@@ -406,6 +407,7 @@ async function transcode(id, src, start, end, job) {
         m = meta.match(/"bit_rate":\s*"(\d+)"/);
         if (m) Bitrate = Math.ceil(Number(m[1]) / 1000);
         else Bitrate = 0;
+        if (isGif && !(FrameRate >= 1 && Number.isFinite(FrameRate))) FrameRate = 25;
         if (!Width || !Height || !FrameRate) return;
 
         const AspectRatio = Width / Height;
@@ -416,6 +418,10 @@ async function transcode(id, src, start, end, job) {
         } else {
             OutHeight = Height < 1280 ? Height : 1280;
             OutWidth = Math.round((OutHeight * AspectRatio) / 2) * 2;
+        }
+        if (isGif) {
+            OutWidth = Math.max(2, Math.floor(OutWidth / 2) * 2);
+            OutHeight = Math.max(2, Math.floor(OutHeight / 2) * 2);
         }
         const Resolution = OutWidth + ':' + OutHeight;
         const GOPFrames = Math.round(FrameRate);
@@ -499,6 +505,13 @@ async function transcode(id, src, start, end, job) {
             outFile
         ];
 
+        const scaleFilter = 'scale=' + Resolution + ',setsar=1:1';
+        const cpuFilter = (isGif ? 'fps=' + FrameRate + ',' : '') + scaleFilter;
+        if (isGif) {
+            // decode GIF in software; NVENC can still encode it
+            nvenc.splice(0, 4);
+            nvenc[nvenc.indexOf('-vf') + 1] = cpuFilter;
+        }
         let r = await ffmpeg.run(nvenc);
         let ok = !r.code && exists(neu);
         if (!ok) {
@@ -514,7 +527,7 @@ async function transcode(id, src, start, end, job) {
                     ...ss,
                     ...encoder,
                     '-vf',
-                    'scale=' + Resolution + ',setsar=1:1',
+                    cpuFilter,
                     '-force_key_frames',
                     'expr:gte(t,n_forced*2)',
                     '-sc_threshold',
@@ -969,7 +982,7 @@ async function ffmpegJob(msg, job) {
             if (includesCI(el_id, 'myIndex')) await index(source, 1, 1, job);
             if (includesCI(el_id, 'myMp3') || includesCI(el_id, 'myMp4')) {
                 const neu = await transcode(el_id, source, sta, end, job);
-                if (neu) await index(neu, 1, 1, job);
+                if (neu) await index(neu, 1, 1, job, /\.gif$/i.test(source));
             }
         }
     }
