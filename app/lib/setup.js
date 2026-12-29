@@ -382,10 +382,10 @@ let gcTimer, gcOn = 0;
 function gcShow(s) {
   const n = x => Number(x || 0).toLocaleString(), m = $('gcMsg');
   gcOn = s.running ? 1 : 0;
-  $('gcGif').textContent = gcOn ? 'Stop converting GIFs' : 'Convert GIFs to mp4';
-  const seen = n(s.done + s.skipped + s.failed) + ' / ' + n(s.total);
-  if (s.running) m.textContent = 'Converted ' + n(s.done) + (s.skipped ? ' · Skipped ' + n(s.skipped) : '') + (s.failed ? ' · Failed ' + n(s.failed) : '') + ' · ' + seen;
-  else if (s.ran) m.textContent = (s.stopped ? 'Stopped' : 'Done') + ' — converted ' + n(s.done) + (s.skipped ? ', skipped ' + n(s.skipped) : '') + (s.failed ? ', failed ' + n(s.failed) : '') + ' of ' + n(s.total);
+  $('gcGif').textContent = gcOn ? 'Stop converting GIFs' : 'Convert / redo GIFs to mp4';
+  const seen = n(s.done + Number(s.deleted || 0) + s.skipped + s.failed) + ' / ' + n(s.total);
+  if (s.running) m.textContent = 'Converted ' + n(s.done) + ' · Deleted ' + n(s.deleted) + (s.skipped ? ' · Skipped ' + n(s.skipped) : '') + (s.failed ? ' · Failed ' + n(s.failed) : '') + ' · ' + seen;
+  else if (s.ran) m.textContent = (s.stopped ? 'Stopped' : 'Done') + ' — converted ' + n(s.done) + ', deleted ' + n(s.deleted) + (s.skipped ? ', skipped ' + n(s.skipped) : '') + (s.failed ? ', failed ' + n(s.failed) : '') + ' of ' + n(s.total);
 }
 async function gcPoll() {
   clearTimeout(gcTimer);
@@ -544,8 +544,8 @@ function page(v, errors) {
         cell(
             'Maintenance',
             '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>' +
-                // temporary GIF to mp4 (gif2mp4.js): remove this line and #gcMsg later
-                '<br><a class="act" id="gcGif">Convert GIFs to mp4</a><span id="gcMsg"></span>',
+                // temporary GIF to mp4 / redo (gif2mp4.js): remove this line and #gcMsg later
+                '<br><a class="act" id="gcGif">Convert / redo GIFs to mp4</a><span id="gcMsg"></span>',
             ''
         ) +
         '</div>' +
