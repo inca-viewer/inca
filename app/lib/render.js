@@ -243,6 +243,7 @@ function readAllFav() {
             }
             if (!/\.m3u$/i.test(name)) continue;
             if (includesCI(full, '\\History.m3u') || includesCI(full, '/History.m3u')) continue;
+            if (name.toLowerCase() === 'duplicates.m3u') continue;
             out = out.concat(PL.read(full));
         }
     };

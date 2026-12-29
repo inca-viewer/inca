@@ -608,7 +608,8 @@ const handlers = {
         if (!st || !listKnown(msg.folder, msg.selected)) return STALE;
         return serial(async () => {
             let popup = '';
-            if (!truthy(st.playlist)) {
+            // Duplicates is a review list: Delete there recycles the media file itself, as in a folder
+            if (!truthy(st.playlist) || sameCI(st.playlist, path.join(INCA, 'fav', 'Duplicates.m3u'))) {
                 const items = [];
                 String(msg.selected)
                     .split(',')
@@ -617,6 +618,7 @@ const handlers = {
                         if (m && m.ok) items.push({ n: i + 1, src: L(m.src) });
                     });
                 const srcs = items.map(x => x.src);
+                const goneBefore = srcs.filter(p => fs.existsSync(p)); // duplicate check: only files that were there
                 for (let i = 0; i < srcs.length; i += 5) {
                     // a PowerShell per 5 files, so the popup can count
                     count(Math.min(i + 5, srcs.length), srcs.length);
@@ -631,6 +633,10 @@ const handlers = {
                     }
                     popup = (gone ? 'Deleted ' : 'Error ') + x.n;
                 }
+                // a deleted duplicate: fav/music playlist entries of it point to a surviving copy of its group
+                try {
+                    require('./duplicates').repoint(goneBefore.filter(p => !fs.existsSync(p)));
+                } catch (e) {}
             } else await deleteEntries(st.playlist, msg.folder, msg.selected);
             return refresh(msg.folder, 2, lastOfSelection(msg.selected), popup);
         });

@@ -2917,7 +2917,7 @@ function updateContext() {
     hasCues = !!(cues && cues.textContent.trim()) // any cue line, skinny too
   myCue.innerHTML = addCue ? 'Cue ' + formatTime(myPlayer.currentTime) : 'Show Cues'
   myCue.style.visibility = addCue || hasCues ? '' : 'hidden' // Show Cues only when the track has cues (cell stays, so the grid keeps its shape)
-  myCue.classList.toggle('has', !!addCue && hasCues) // red, still clickable (not .done)
+  myCue.classList.toggle('has', !!addCue && !!cue) // red only while a cue is set, still clickable (not .done)
   const hs = hoverSeek >= 0 ? ' - ' + formatTime(hoverSeek) : '' // seek position under the cursor
   if (cue && end != dur) myCap.innerHTML = 'GoTo ' + formatTime(end)
   if (cue) myDur.innerHTML = formatTime(time) + ' - ' + formatTime(end)

@@ -210,6 +210,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #ixBar {display: none; height: 3px; margin-top: .35em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
 #ixBar.on {display: block}
 #ixBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
+#setup .dup {margin-top: .5em; font-size: .85em} #setup .dup input {width: 3.2em} #setup #dupOpen[hidden] {display: none}
 #setup a.act {display: inline-block; color: var(--fg); cursor: pointer; padding: .1em .6em; border: 1px solid #ffc0cb30; border-radius: .5em; transition: .2s}
 #setup a.act:hover {color: pink; border-color: #ffc0cb88}
 #mList {display: grid; gap: .15em; margin-bottom: .35em}
@@ -377,6 +378,18 @@ $('clean').addEventListener('click', async () => {			// Clean cache: look first,
   } catch (e) { m.textContent = 'Clean cache failed: ' + e.message; }
   cleaning = 0;
 });
+$('dupes').addEventListener('click', async () => {			// Find duplicates: writes fav\Duplicates.m3u, shows groups, files and time
+  const m = $('dupMsg');
+  m.textContent = 'Looking ...';
+  $('dupOpen').hidden = true;
+  try {
+    const q = '?tol=' + encodeURIComponent($('dupTol').value) + '&min=' + encodeURIComponent($('dupMin').value);
+    const r = await (await fetch('/setup/duplicates' + q, { method: 'POST' })).json();
+    $('dupTol').value = r.tol; $('dupMin').value = r.min;
+    m.textContent = r.groups + (r.groups == 1 ? ' group, ' : ' groups, ') + r.files + ' files, ' + (r.ms / 1000).toFixed(1) + ' s';
+    $('dupOpen').hidden = !r.files;
+  } catch (e) { m.textContent = 'Find duplicates failed: ' + e.message; }
+});
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -397,7 +410,7 @@ $('return').value = here();
 $('save').addEventListener('mousedown', () => go(0));
 $('cancel').addEventListener('mousedown', e => { if (!$('f').dataset.first) { e.preventDefault(); goBack(); return; } go(1); });
 $('myBack').addEventListener('mousedown', e => { e.preventDefault(); goBack(); });
-$('f').addEventListener('keydown', e => { if (e.key == 'Enter' && e.target.tagName != 'TEXTAREA') { e.preventDefault(); go(0); } });
+$('f').addEventListener('keydown', e => { if (e.key == 'Enter' && e.target.tagName != 'TEXTAREA') { e.preventDefault(); if (e.target.id == 'dupTol' || e.target.id == 'dupMin') $('dupes').click(); else go(0); } });
 // voice models: the list from GET /setup/models, polled every second while a download runs
 const mText = s => String(s).replace(/[&<"]/g, c => ({ '&': '&amp;', '<': '&lt;', '"': '&quot;' })[c]);
 async function mPoll() {
@@ -442,6 +455,7 @@ function page(v, errors) {
     const tog = (name, key, label, hint, extra) =>
         `<div class="cell"><label class="toggle"><input type="checkbox" name="${name}" value="1"${chk(key)}><i></i>${label}</label><small>${hint}</small>${extra || ''}</div>`;
     const first = v.first;
+    const dup = require('./duplicates').prefs();
     return (
         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inca - settings</title><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<link rel="stylesheet" href="' +
@@ -519,7 +533,12 @@ function page(v, errors) {
         ) +
         cell(
             'Maintenance',
-            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
+            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>' +
+                '<div class="dup"><a class="act" id="dupes">Find duplicates</a> poster % <input type="text" inputmode="numeric" id="dupTol" value="' +
+                esc(dup.tol) +
+                '"> min minutes <input type="text" inputmode="numeric" id="dupMin" value="' +
+                esc(dup.min) +
+                '"><div><span id="dupMsg"></span> <a class="act" id="dupOpen" href="/setup/duplicates/open" target="_blank" hidden>Open Duplicates</a></div></div>',
             ''
         ) +
         '</div>' +
@@ -641,6 +660,34 @@ function restartPage(back) {
     );
 }
 
+// POST /setup/duplicates?tol=&min=: find duplicate videos, write fav\Duplicates.m3u, answer the counts.
+// GET /setup/duplicates/open: open that playlist as an Inca page and redirect to it.
+async function duplicates(req, res, nav) {
+    const ok = local(req);
+    if (ok && req.url === '/setup/duplicates/open') {
+        let to = '';
+        try {
+            const file = require('./paths').asWin(require('./duplicates').PLAYLIST);
+            const reply = await nav.handlers.Path(
+                { command: 'Path', address: file, folder: 'Duplicates', value: '', selected: '' },
+                { headers: { 'x-inca-open': '1', 'x-inca-long': '0', 'x-inca-button': '1' } }
+            );
+            const m = /^open\|(.*)$/.exec(String(reply || ''));
+            if (m) to = require('./host').startPath(m[1]);
+        } catch (e) {}
+        res.writeHead(to ? 302 : 404, to ? { Location: to, 'Cache-Control': 'no-store' } : { 'Content-Type': 'text/plain' });
+        res.end(to ? '' : 'Duplicates playlist not found');
+        return;
+    }
+    let r = {};
+    if (ok && req.method === 'POST') {
+        const q = new URL(req.url, 'http://127.0.0.1').searchParams;
+        r = require('./duplicates').find(q.get('tol'), q.get('min'));
+    }
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(r));
+}
+
 // GET /setup/models: the voice model list as json. POST ?get=a,b starts a background download, POST ?remove=id recycles.
 async function models(req, res) {
     const m = require('./models');
@@ -661,6 +708,10 @@ function route(req, res, nav) {
         return true;
     }
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
+    if (req.url === '/setup/duplicates' || req.url.startsWith('/setup/duplicates?') || req.url === '/setup/duplicates/open') {
+        duplicates(req, res, nav);
+        return true;
+    }
     if (req.url === '/setup/clean?scan' || req.url === '/setup/clean?go') {
         cleanCache(req, res);
         return true;
