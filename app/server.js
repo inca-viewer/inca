@@ -730,11 +730,19 @@ const server = http.createServer(async (req, res) => {
 function writeReady() {
     // inca.exe waits for this file; must be first in the listen callback
     try {
-        fs.writeFileSync(READY_FILE, String(Date.now()));
+        fs.writeFileSync(READY_FILE, Date.now() + ' ' + process.pid); // batch 236: + pid, so inca.exe can see at once that Node is gone
         return true;
     } catch (e) {
         return false;
     }
+}
+
+function clearReady() {
+    // batch 236: clean shutdown removes our own node-ready.txt (a hard kill leaves it: inca.exe checks the pid)
+    try {
+        const pid = fs.readFileSync(READY_FILE, 'utf8').trim().split(/\s+/)[1];
+        if (pid === String(process.pid)) fs.unlinkSync(READY_FILE);
+    } catch (e) {}
 }
 
 function pidsOnPort(port) {
@@ -860,6 +868,9 @@ function onListening() {
             require('./lib/catalog').init();
         } catch (e) {
         }
+        try {
+            require('./lib/durations').get('-', 0, 0); // batch 236: load durations.json now, while the browser starts
+        } catch (e) {}
     });
 }
 
@@ -904,6 +915,7 @@ process.on('exit', () => {
     try {
         require('./lib/durations').flushSync();
     } catch (e) {}
+    clearReady();
 });
 
 startListening(3);

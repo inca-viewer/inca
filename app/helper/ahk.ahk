@@ -81,7 +81,17 @@
   if !helperArg
     {
     StartupTiming("before NodeUp check")
-    if NodeUp()
+    if NodeReadyPidAlive()					; batch 236: node-ready.txt missing or its Node gone = not running, no 2 s port check
+      {
+      StartupTiming("node-ready.txt pid alive: NodeUp check")
+      nodeIsUp := NodeUp()					; the pid could have been reused by another program
+      }
+    else
+      {
+      StartupTiming("node-ready.txt missing or pid gone: Node not running")
+      nodeIsUp := 0
+      }
+    if nodeIsUp
       {
       StartupTiming("Node already running: OpenInca")
       OpenInca()				; Node already running (not ours): just show Inca
@@ -596,6 +606,21 @@
     }
 
 
+  NodeReadyPidAlive()							; batch 236: data\node-ready.txt = "<ms> <pid>" of the running Node
+    {
+    Global inca
+    FileRead, ready, %inca%\data\node-ready.txt
+    if ErrorLevel
+      return 0							; missing: Node not running (or stopped cleanly)
+    ready := Trim(ready)
+    if !RegExMatch(ready, "^\d+\s+(\d+)$", m)
+      return 1							; old format (time only) or unreadable: let NodeUp decide
+    pid := m1
+    Process, Exist, %pid%
+    return ErrorLevel ? 1 : 0
+    }
+
+
   NodeUp()								; does anything answer on port 3000? (any http reply, an unknown path is fine)
     {
     try
@@ -620,6 +645,17 @@
     else cmd = node "%inca%\app\server.js" --launch --no-helper	; --no-helper: this program is the helper
     if restartArg
       cmd = %cmd% --no-browser				; existing Inca tab reconnects; do not open a second one
+    else
+      {
+      SetTitleMatchMode, 2
+      if WinExist("Inca - ahk_exe chrome.exe")
+        StartupTiming("Inca window exists: Node does its normal tab check")	; temporary startup timing
+      else
+        {
+        cmd = %cmd% --no-tab-check				; batch 236: no Inca window, so Node skips its PowerShell tab check
+        StartupTiming("no Inca window: Node gets --no-tab-check")
+        }
+      }
     Run, %cmd%, %inca%, Hide UseErrorLevel, nodePid
     if ErrorLevel
       {

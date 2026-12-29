@@ -94,6 +94,24 @@ async function startPage(nav) {
     return { folder: m[1], path: startPath(m[1]) };
 }
 
+// batch 236: the start page's folder without rendering it. startPage() opens the last page again (Path / Search), which
+// names the page as it was named before (uniqueFolder keeps a known name), so the saved lastPage is that folder.
+// null = not sure (nothing saved yet, last folder / playlist gone): the caller renders first, as before.
+function quickStartFolder() {
+    try {
+        const last = require('./settings').getGlobal().lastPage;
+        const t = last && require('./pages').info(last);
+        if (!t) return null;
+        if (truthy(t.searchTerm)) return last;
+        if (truthy(t.playlist)) return fs.existsSync(toLocal(t.playlist)) ? last : null;
+        if (truthy(t.path) && fs.existsSync(toLocal(t.path))) return last;
+        return null;
+    } catch (e) {
+        return null;
+    }
+}
+const noTabCheck = process.argv.includes('--no-tab-check'); // inca.exe saw no Inca Chrome window: no tab to reuse
+
 async function openStart(nav) {
     const first = R.needsSetup(); // first run (no settings.ini) or firstRun/1
     const noModels = require('./models').firstUse(); // no voice model installed yet: once, then Skip sticks
@@ -103,26 +121,47 @@ async function openStart(nav) {
         if (!noBrowser) platform.openUrl(url);
         return url;
     }
-    startupTiming.log('openStart: rendering start page'); // temporary startup timing
-    const stT0 = Date.now();
-    const st = await ensureStart(nav);
-    const stMs = Date.now() - stT0;
-    startupTiming.log('openStart: start page rendered in ' + stMs + ' ms: ' + (st ? st.folder + ', ' + startupTiming.listCount(st.folder) + ' files in list' : '(none)'));
-    if (!st) return null;
-    const url = startUrl(st.folder, 'http://127.0.0.1:3000'); // listen address: localhost may be IPv6 (::1) and miss the server
+    // batch 236: open the browser first; the page request builds the page (serve), as it always did afterwards
+    let folder = quickStartFolder();
+    let st = null;
+    if (folder) {
+        startupTiming.log('openStart: start folder from settings: ' + folder + ' (no render before the browser)'); // temporary startup timing
+        // Opening the start page with Path / Search always cleared its saved filter; keep that behaviour.
+        const S = require('./settings');
+        const pages = require('./pages');
+        const t = pages.info(folder);
+        const id = t && pages.pageIdentity(t);
+        const prefs = id && S.getFolder(id);
+        if (prefs && truthy(prefs.filt)) S.update({ id, folder: { filt: 0 } });
+    }
+    else {
+        startupTiming.log('openStart: rendering start page'); // temporary startup timing
+        const stT0 = Date.now();
+        st = await ensureStart(nav);
+        const stMs = Date.now() - stT0;
+        startupTiming.log('openStart: start page rendered in ' + stMs + ' ms: ' + (st ? st.folder + ', ' + startupTiming.listCount(st.folder) + ' files in list' : '(none)'));
+        if (!st) return null;
+        folder = st.folder;
+    }
+    const url = startUrl(folder, 'http://127.0.0.1:3000'); // listen address: localhost may be IPv6 (::1) and miss the server
     if (noBrowser) {
         startupTiming.log('openStart: --no-browser, not opening');
-        return url;
+    } else if (noTabCheck) {
+        startupTiming.log('openStart: --no-tab-check, PowerShell tab check skipped'); // temporary startup timing
+        platform.openUrl(url);
+        startupTiming.log('openStart: browser open spawned (explorer.exe url)');
+    } else {
+        startupTiming.log('openStart: activateIncaTab (PowerShell) start'); // temporary startup timing
+        const stT1 = Date.now();
+        const active = await platform.activateIncaTab(folder);
+        startupTiming.log('openStart: activateIncaTab (PowerShell) end ' + (Date.now() - stT1) + ' ms, ' + (active ? 'existing tab activated' : 'no tab'));
+        if (!active) {
+            platform.openUrl(url);
+            startupTiming.log('openStart: browser open spawned (explorer.exe url)');
+        }
     }
-    startupTiming.log('openStart: activateIncaTab (PowerShell) start'); // temporary startup timing
-    const stT1 = Date.now();
-    const active = await platform.activateIncaTab(st.folder);
-    startupTiming.log('openStart: activateIncaTab (PowerShell) end ' + (Date.now() - stT1) + ' ms, ' + (active ? 'existing tab activated' : 'no tab'));
-    if (active) {
-        return url;
-    }
-    platform.openUrl(url);
-    startupTiming.log('openStart: browser open spawned (explorer.exe url)');
+    // no second render here: it would hold nav's queue ahead of the browser's page request. The request builds the
+    // page from its saved info (data\settings.json "pages"), and that build keeps the page state.
     return url;
 }
 
