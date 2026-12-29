@@ -38,6 +38,9 @@ function load() {
             for (const [k, v] of Object.entries(obj))
                 if (valid(v)) map.set(k, [Number(v[0]), Number(v[1]) || 0, Number(v[2]) || 0]);
     } catch (e) {} // missing or corrupt: start empty
+    try {
+        require('./starttiming').log('durations.json loaded: ' + map.size + ' entries'); // temporary startup timing
+    } catch (e) {}
     return map;
 }
 

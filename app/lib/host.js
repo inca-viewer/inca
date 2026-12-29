@@ -9,6 +9,7 @@ const { firstSelected, truthy } = require('./text');
 const { getMedia } = require('./mediainfo');
 const R = require('./render');
 const platform = require('./platform');
+const startupTiming = require('./starttiming'); // temporary startup timing
 
 const flagHost = process.argv.includes('--host') || process.env.INCA_HOST === '1';
 const noBrowser = process.argv.includes('--no-browser') || process.env.INCA_NO_BROWSER === '1';
@@ -102,16 +103,26 @@ async function openStart(nav) {
         if (!noBrowser) platform.openUrl(url);
         return url;
     }
+    startupTiming.log('openStart: rendering start page'); // temporary startup timing
+    const stT0 = Date.now();
     const st = await ensureStart(nav);
+    const stMs = Date.now() - stT0;
+    startupTiming.log('openStart: start page rendered in ' + stMs + ' ms: ' + (st ? st.folder + ', ' + startupTiming.listCount(st.folder) + ' files in list' : '(none)'));
     if (!st) return null;
     const url = startUrl(st.folder, 'http://127.0.0.1:3000'); // listen address: localhost may be IPv6 (::1) and miss the server
     if (noBrowser) {
+        startupTiming.log('openStart: --no-browser, not opening');
         return url;
     }
-    if (await platform.activateIncaTab(st.folder)) {
+    startupTiming.log('openStart: activateIncaTab (PowerShell) start'); // temporary startup timing
+    const stT1 = Date.now();
+    const active = await platform.activateIncaTab(st.folder);
+    startupTiming.log('openStart: activateIncaTab (PowerShell) end ' + (Date.now() - stT1) + ' ms, ' + (active ? 'existing tab activated' : 'no tab'));
+    if (active) {
         return url;
     }
     platform.openUrl(url);
+    startupTiming.log('openStart: browser open spawned (explorer.exe url)');
     return url;
 }
 

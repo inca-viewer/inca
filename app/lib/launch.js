@@ -9,6 +9,7 @@ const { spawn, spawnSync } = require('child_process');
 const { INCA, DATA, TOOLS, HELPER } = require('./paths');
 const platform = require('./platform');
 const host = require('./host');
+const startupTiming = require('./starttiming'); // temporary startup timing
 
 const PID_FILE = path.join(DATA, 'ahk-helper.pid');
 const flagLaunch = process.argv.includes('--launch') || process.env.INCA_LAUNCH === '1';
@@ -252,8 +253,10 @@ async function startHelper() {
         return { ok: false, why: 'no-helper' };
     }
     closeStaleHelpers();
+    startupTiming.log('startHelper: closeStaleHelpers done'); // temporary startup timing
     const ahk = path.join(HELPER, 'ahk.ahk');
     const exe = findAutoHotkey();
+    startupTiming.log('startHelper: findAutoHotkey ' + (exe || '(none)'));
     if (!exe) {
         return { ok: false, why: 'no-autohotkey' };
     }
@@ -286,8 +289,11 @@ async function afterListen(nav) {
         return { skipped: true };
     }
     launchDone = true;
+    startupTiming.log('afterListen: start'); // temporary startup timing
     const url = await host.openStart(nav);
+    startupTiming.log('afterListen: start page opened/reused ' + (url || '(none)'));
     const helper = await startHelper();
+    startupTiming.log('afterListen: helper ' + (helper && helper.why));
     try {
         require('./ai').startAtLaunch();
     } catch (e) {
