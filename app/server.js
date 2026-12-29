@@ -578,6 +578,12 @@ const server = http.createServer(async (req, res) => {
                 'Cache-Control': 'no-cache, no-store',
                 'Content-Length': buf.length
             });
+            if (deferredStart) {
+                res.once('finish', () => {
+                    startupTiming.log('first page served: ' + stFolder); // temporary startup timing
+                    setImmediate(() => runDeferredStart('after first page'));
+                });
+            }
             res.end(buf);
             return;
         }
@@ -846,13 +852,17 @@ function onListening() {
     startupTiming.log('listening on 3000'); // temporary startup timing
     writeReady(); // inca.exe waits for data\node-ready.txt
     startupTiming.log('node-ready.txt written');
+    require('./lib/durations').deferLoad(); // batch 237: first page reads the disk and only the durations it needs
+    require('./lib/catalog').holdRemember();
     const launch = require('./lib/launch');
     if (launch.flagLaunch())
         launch.afterListen(nav).catch(() => {}); // Open/reuse the start page, then start the helper
     else host.onListen(nav).catch(() => {}); // --host still opens the page without the helper (tests)
-    setImmediate(() => {
+    // batch 237: heavy startup work waits until the first page is served (or 3 s), once per start
+    deferredTimer = setTimeout(() => runDeferredStart('3 s fallback'), 3000);
+    deferredStart = reason => {
         // housekeep + watch after ready, never delay the first render
-        startupTiming.log('deferred start: housekeep, watch, indexall, catalog'); // temporary startup timing
+        startupTiming.log('deferred start (' + reason + '): housekeep, watch, indexall, catalog'); // temporary startup timing
         require('./lib/housekeep')
             .run()
             .catch(() => {});
@@ -869,9 +879,20 @@ function onListening() {
         } catch (e) {
         }
         try {
-            require('./lib/durations').get('-', 0, 0); // batch 236: load durations.json now, while the browser starts
+            require('./lib/durations').loadNow(); // batch 237: full load after the first page
         } catch (e) {}
-    });
+        startupTiming.log('deferred start done'); // temporary startup timing
+    };
+}
+
+let deferredStart = null;
+let deferredTimer = null;
+function runDeferredStart(reason) {
+    if (!deferredStart) return;
+    const start = deferredStart;
+    deferredStart = null;
+    clearTimeout(deferredTimer);
+    start(reason);
 }
 
 function startListening(retries) {

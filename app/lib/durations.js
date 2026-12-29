@@ -13,6 +13,9 @@ const IS_WIN = process.platform === 'win32';
 const SAVE_MS = 15000;
 
 let map = null; // key -> [dur, mtimeMs, size]
+let early = null; // batch 237: entries read for the first page before the full load
+let earlyText = null;
+let earlySpent = 0;
 let dirty = false;
 let timer = null;
 let writing = Promise.resolve(); // async writes run one after another
@@ -31,6 +34,8 @@ function valid(v) {
 
 function load() {
     if (map) return map;
+    early = null;
+    earlyText = null;
     map = new Map();
     try {
         const obj = JSON.parse(fs.readFileSync(FILE, 'utf8').replace(/^\uFEFF/, ''));
@@ -111,14 +116,74 @@ function statOf(mediaPath) {
     }
 }
 
+// durations.json is written sorted and compact: binary search its text without parsing every entry
+function findEarly(s, k) {
+    const needle = JSON.stringify(k) + ':';
+    let lo = 0,
+        hi = s.length;
+    while (hi - lo > 4096) {
+        const mid = (lo + hi) >>> 1;
+        const b = s.indexOf('],"', Math.max(lo, mid - 2));
+        if (b < 0 || b + 2 >= hi) {
+            hi = mid;
+            continue;
+        }
+        const p = b + 2;
+        let i = p + 1;
+        while (i < s.length && s.charCodeAt(i) !== 34) i += s.charCodeAt(i) === 92 ? 2 : 1;
+        const end = s.indexOf(']', i + 2);
+        if (end < 0) throw new Error('unexpected durations format');
+        const found = JSON.parse(s.slice(p, i + 1));
+        if (found === k) {
+            lo = p;
+            hi = end + 1;
+            break;
+        }
+        if (found < k) lo = end + 1;
+        else hi = p;
+    }
+    const p = s.indexOf(needle, lo);
+    if (p >= 0 && p < hi) {
+        const v = JSON.parse(s.slice(p + needle.length, s.indexOf(']', p + needle.length) + 1));
+        return valid(v) ? [Number(v[0]), Number(v[1]) || 0, Number(v[2]) || 0] : undefined;
+    }
+    return undefined;
+}
+
+function earlyGet(k) {
+    if (early.has(k)) return early.get(k);
+    if (earlySpent > 100) return load().get(k); // too many lookups: the full load is cheaper
+    const t0 = performance.now();
+    try {
+        if (earlyText === null) {
+            try {
+                earlyText = fs.readFileSync(FILE, 'utf8').replace(/^\uFEFF/, '');
+            } catch (e) {
+                if (e.code !== 'ENOENT') throw e;
+                earlyText = '{}';
+            }
+            if (earlyText !== '{}' && !earlyText.startsWith('{"')) throw new Error('unexpected durations format');
+            require('./starttiming').log('durations.json: reading only the first page entries'); // temporary startup timing
+        }
+        const t1 = performance.now();
+        const v = findEarly(earlyText, k);
+        earlySpent += performance.now() - t1;
+        early.set(k, v);
+        return v;
+    } catch (e) {
+        return load().get(k);
+    }
+}
+
 // the entry, or undefined when missing or stale
 function entry(mediaPath, mtime, size) {
     const k = keyOf(mediaPath);
-    const e = k ? load().get(k) : undefined;
+    const e = k ? (early && !map ? earlyGet(k) : load().get(k)) : undefined;
     if (!e) return undefined;
     const mt = Math.round(Number(mtime) || 0),
         sz = Number(size) || 0;
     if ((e[1] && mt && e[1] !== mt) || (e[2] && sz && e[2] !== sz)) return undefined;
+    if (early && !map) return e; // backfill later on a normal read; never save a partial map
     if ((!e[1] || !e[2]) && (mt || sz)) {
         // stored without mtime/size: remember them now
         if (!e[1] && mt) e[1] = mt;
@@ -196,4 +261,11 @@ function prune(keys) {
     return n;
 }
 
-module.exports = { FILE, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };
+function deferLoad() {
+    if (!map) {
+        early = new Map();
+        earlySpent = 0;
+    }
+}
+
+module.exports = { FILE, deferLoad, loadNow: () => { load(); }, get, has, set, remove, rename, copy, orphans, prune, flushSync, _keyOf: keyOf };

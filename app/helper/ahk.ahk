@@ -146,6 +146,7 @@
     if nodePid
       Process, Close, %nodePid%			; the Node this program started
     else Process, Close, node.exe		; started elsewhere (old inca.vbs / --launch): as Ctrl+Esc always did
+    FileDelete, %inca%\data\node-ready.txt		; batch 237: a hard kill leaves no stale pid for the next start
     ExitApp
     return
 
@@ -616,8 +617,21 @@
     if !RegExMatch(ready, "^\d+\s+(\d+)$", m)
       return 1							; old format (time only) or unreadable: let NodeUp decide
     pid := m1
-    Process, Exist, %pid%
-    return ErrorLevel ? 1 : 0
+    h := DllCall("OpenProcess", "UInt", 0x1000, "Int", 0, "UInt", pid, "Ptr")	; batch 237: PROCESS_QUERY_LIMITED_INFORMATION
+    exe := ""
+    if h
+      {
+      VarSetCapacity(buf, 65536, 0)
+      size := 32768
+      if DllCall("QueryFullProcessImageNameW", "Ptr", h, "UInt", 0, "Ptr", &buf, "UInt*", size)
+        exe := StrGet(&buf, "UTF-16")
+      DllCall("CloseHandle", "Ptr", h)
+      }
+    SplitPath, exe, exeName
+    if (exeName = "node.exe")
+      return 1
+    StartupTiming("node-ready.txt pid " . pid . " is not node.exe (" . exeName . ")")	; temporary startup timing
+    return 0
     }
 
 

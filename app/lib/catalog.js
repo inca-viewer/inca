@@ -18,6 +18,7 @@ let catalogDir = path.join(DATA, 'catalog');
 const roots = new Map(); // rootKey -> Root
 const indexing = new Set(); // rootKeys currently running background indexRoot
 let started = false;
+let rememberHeld = false; // batch 237: until the saved catalog is loaded after the first page
 let reconcileTimers = [];
 
 function skipName(name) {
@@ -533,6 +534,7 @@ function list(dirWin, recurse) {
 }
 
 function remember(dirWin, walkedEntries, wasRecursive) {
+    if (rememberHeld) return false; // keep saved catalog roots until init() loads them
     if (!dirWin || !Array.isArray(walkedEntries) || walkedEntries.length < minFiles) return false;
     const local = normLocal(dirWin);
     if (findRootFor(local)) return true;
@@ -660,6 +662,7 @@ function loadFile(filePath) {
 }
 
 function init() {
+    rememberHeld = false;
     if (started) return;
     started = true;
     const stT0 = Date.now(); // temporary startup timing
@@ -730,6 +733,9 @@ function _setSaveDelay(ms) {
 
 module.exports = {
     init,
+    holdRemember: () => {
+        if (!started) rememberHeld = true;
+    },
     stop,
     flush,
     list,
