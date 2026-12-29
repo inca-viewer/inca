@@ -4,7 +4,6 @@ const fsPromises = require('fs').promises;
 const path = require('path');
 const SCRIPT_DIR = path.dirname(__filename);
 const LAYOUT = require('./lib/paths'); // inca root, app\tools, data, data\logs
-const startupTiming = require('./lib/starttiming'); // temporary startup timing -> data\startup-timing.log
 const DRIVE_ROOT = LAYOUT.INCA; // /inca/... urls and the default drive letter
 
 // ====================== Router ======================
@@ -72,8 +71,6 @@ ahkLink = require('./lib/ahklink'); // AhkLink - inca.exe over http (no in.txt /
 ai = require('./lib/ai'); // AiReady in Node (first Chatterbox / caption use)
 lifecycle = require('./lib/lifecycle'); // /yt-dlp, /quit
 require('./lib/launch'); // --launch starts the input helper after listen
-startupTiming.logStart(); // temporary startup timing
-startupTiming.log('requires done');
 
 // no log files (v2.0): keep the process alive on stray errors, silently
 process.on('uncaughtException', () => {});
@@ -554,18 +551,9 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
             let body = null;
-            const stFolder = path.basename(filePath).slice(0, -4);
-            const stLog = startupTiming.pageRequest(stFolder); // temporary startup timing: first two page requests only
-            const stT0 = Date.now();
             try {
-                body = await nav.serve(stFolder);
+                body = await nav.serve(path.basename(filePath).slice(0, -4));
             } catch (e) {
-            }
-            if (stLog) {
-                const stMs = Date.now() - stT0;
-                startupTiming.log(
-                    'page built: ' + stFolder + ' in ' + stMs + ' ms, ' + startupTiming.listCount(stFolder) + ' files in list'
-                );
             }
             if (body == null) {
                 res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -580,8 +568,7 @@ const server = http.createServer(async (req, res) => {
             });
             if (deferredStart) {
                 res.once('finish', () => {
-                    startupTiming.log('first page served: ' + stFolder); // temporary startup timing
-                    setImmediate(() => runDeferredStart('after first page'));
+                    setImmediate(runDeferredStart);
                 });
             }
             res.end(buf);
@@ -849,9 +836,7 @@ function onListening() {
         require('./lib/paths').ensureSettings();
     } catch (e) {} // ini.ini -> settings.ini once, if needed
     console.log('Server running on http://127.0.0.1:3000');
-    startupTiming.log('listening on 3000'); // temporary startup timing
     writeReady(); // inca.exe waits for data\node-ready.txt
-    startupTiming.log('node-ready.txt written');
     require('./lib/durations').deferLoad(); // batch 237: first page reads the disk and only the durations it needs
     require('./lib/catalog').holdRemember();
     const launch = require('./lib/launch');
@@ -859,10 +844,9 @@ function onListening() {
         launch.afterListen(nav).catch(() => {}); // Open/reuse the start page, then start the helper
     else host.onListen(nav).catch(() => {}); // --host still opens the page without the helper (tests)
     // batch 237: heavy startup work waits until the first page is served (or 3 s), once per start
-    deferredTimer = setTimeout(() => runDeferredStart('3 s fallback'), 3000);
-    deferredStart = reason => {
+    deferredTimer = setTimeout(runDeferredStart, 3000);
+    deferredStart = () => {
         // housekeep + watch after ready, never delay the first render
-        startupTiming.log('deferred start (' + reason + '): housekeep, watch, indexall, catalog'); // temporary startup timing
         require('./lib/housekeep')
             .run()
             .catch(() => {});
@@ -881,18 +865,17 @@ function onListening() {
         try {
             require('./lib/durations').loadNow(); // batch 237: full load after the first page
         } catch (e) {}
-        startupTiming.log('deferred start done'); // temporary startup timing
     };
 }
 
 let deferredStart = null;
 let deferredTimer = null;
-function runDeferredStart(reason) {
+function runDeferredStart() {
     if (!deferredStart) return;
     const start = deferredStart;
     deferredStart = null;
     clearTimeout(deferredTimer);
-    start(reason);
+    start();
 }
 
 function startListening(retries) {

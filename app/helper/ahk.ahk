@@ -62,52 +62,31 @@
     helperArg := 1
   else if 1 = restart
     restartArg := 1
-  stT0 := A_TickCount					; temporary startup timing
-  FormatTime, stT0Ts,, HH:mm:ss
-  stT0Ms := A_MSec
   if restartArg
-    {
-    StartupTiming("before WaitForRestart")
     WaitForRestart()
-    StartupTiming("after WaitForRestart")
-    }
   DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\IncaLauncher", "Ptr")
   if (!helperArg && A_LastError = 183)		; ERROR_ALREADY_EXISTS: Inca is already running
     {
     OpenInca()
     ExitApp
     }
-  StartupTimingStart()					; temporary startup timing: data\startup-timing.log (a second inca.exe never clears it)
   if !helperArg
     {
-    StartupTiming("before NodeUp check")
     if NodeReadyPidAlive()					; batch 236: node-ready.txt missing or its Node gone = not running, no 2 s port check
       {
-      StartupTiming("node-ready.txt pid alive: NodeUp check")
       nodeIsUp := NodeUp()					; the pid could have been reused by another program
       }
     else
       {
-      StartupTiming("node-ready.txt missing or pid gone: Node not running")
       nodeIsUp := 0
       }
     if nodeIsUp
-      {
-      StartupTiming("Node already running: OpenInca")
       OpenInca()				; Node already running (not ours): just show Inca
-      }
-    else
-      {
-      StartupTiming("Node not running: StartNode")
-      StartNode()
-      StartupTiming("StartNode run")
-      }
+    else StartNode()
     }
   TrayMenu()
-  StartupTiming("TrayMenu done")
 
   initialize()				; overlays, settings, clock, volume
-  StartupTiming("initialize done (status bar created, hidden)")
   if WinExist("ahk_exe chrome.exe")
     WinActivate, ahk_exe chrome.exe	; leftover Firefox must not come to the front
   GetBrowser()					; incaTab detection
@@ -122,8 +101,6 @@
     Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
     }
   SetTimer, FastTimer, 49			; every 49mS - process server requests
-  SetTimer, StartupTimingPoll, 50		; temporary startup timing: node-ready seen, Inca browser window seen
-  StartupTiming("auto-execute done, timers started")
   return
 
 
@@ -564,12 +541,6 @@
     GuiControl, Status:Font, GuiSta
     GuiControl, Status:, GuiSta, %time%  %x%
     Gui, Status: Show, NA
-    Global stShown
-    if !stShown					; temporary startup timing
-      {
-      stShown := 1
-      StartupTiming("status bar shown")
-      }
     }
 
 
@@ -630,7 +601,6 @@
     SplitPath, exe, exeName
     if (exeName = "node.exe")
       return 1
-    StartupTiming("node-ready.txt pid " . pid . " is not node.exe (" . exeName . ")")	; temporary startup timing
     return 0
     }
 
@@ -662,13 +632,8 @@
     else
       {
       SetTitleMatchMode, 2
-      if WinExist("Inca - ahk_exe chrome.exe")
-        StartupTiming("Inca window exists: Node does its normal tab check")	; temporary startup timing
-      else
-        {
-        cmd = %cmd% --no-tab-check				; batch 236: no Inca window, so Node skips its PowerShell tab check
-        StartupTiming("no Inca window: Node gets --no-tab-check")
-        }
+      if !WinExist("Inca - ahk_exe chrome.exe")
+      cmd = %cmd% --no-tab-check				; batch 236: no Inca window, so Node skips its PowerShell tab check
       }
     Run, %cmd%, %inca%, Hide UseErrorLevel, nodePid
     if ErrorLevel
@@ -1007,63 +972,6 @@
 
 
 
-
-  ; temporary startup timing (batch 235): data\startup-timing.log, emptied at each inca.exe start. Remove later.
-  ; Line: HH:MM:SS.mmm <tab> +ms since this inca.exe started <tab> ahk <tab> label
-  StartupTimingStart()
-    {
-    Global stT0, stReadyWas, stPollT0, stReadySeen, stWinSeen
-    stPollT0 := A_TickCount
-    stReadySeen := 0
-    stWinSeen := 0
-    FileRead, stReadyWas, %inca%\data\node-ready.txt		; old content: a new write means Node is ready
-    if ErrorLevel
-      stReadyWas := ""
-    Global stOn, stBuf
-    FileDelete, %inca%\data\startup-timing.log
-    stOn := 1
-    FileAppend, %stT0Ts%.%stT0Ms%`t+0ms`tahk`tinca.exe start`r`n%stBuf%, %inca%\data\startup-timing.log, UTF-8-RAW
-    stBuf := ""
-    }
-
-  StartupTiming(label)
-    {
-    Global stT0, inca, stOn, stBuf
-    if (stT0 == "")
-      return
-    FormatTime, stTs,, HH:mm:ss
-    line := stTs "." A_MSec "`t+" (A_TickCount - stT0) "ms`tahk`t" label "`r`n"
-    if !stOn
-      {
-      stBuf .= line					; before the log is emptied (restart wait)
-      return
-      }
-    FileAppend, %line%, %inca%\data\startup-timing.log, UTF-8-RAW
-    }
-
-  StartupTimingPoll:						; temporary startup timing, non-blocking checks every 50 ms
-    if !stReadySeen
-      {
-      FileRead, stReadyNow, %inca%\data\node-ready.txt
-      if (!ErrorLevel && stReadyNow != "" && stReadyNow != stReadyWas)
-        {
-        stReadySeen := 1
-        StartupTiming("node-ready seen")
-        }
-      }
-    if !stWinSeen && WinExist("Inca - ahk_exe chrome.exe")
-      {
-      stWinSeen := 1
-      StartupTiming("browser window detected (Inca - chrome)")
-      }
-    if (stReadySeen && stWinSeen)
-      SetTimer, StartupTimingPoll, Off
-    else if (A_TickCount - stPollT0 > 30000)
-      {
-      SetTimer, StartupTimingPoll, Off
-      StartupTiming("startup poll stopped after 30 s")
-      }
-    return
 
   FastTimer:								; every 49mS
     GetBrowser()

@@ -665,14 +665,10 @@ function init() {
     rememberHeld = false;
     if (started) return;
     started = true;
-    const stT0 = Date.now(); // temporary startup timing
     let names = [];
     try {
         names = fs.readdirSync(catalogDir);
     } catch (e) {
-        try {
-            require('./starttiming').log('catalog loaded: 0 roots'); // temporary startup timing
-        } catch (err) {}
         return;
     }
     let stagger = 0;
@@ -698,9 +694,6 @@ function init() {
         if (t.unref) t.unref();
         reconcileTimers.push(t);
     }
-    try {
-        require('./starttiming').log('catalog loaded: ' + roots.size + ' roots, ' + (Date.now() - stT0) + ' ms'); // temporary startup timing
-    } catch (e) {}
 }
 
 function flush() {
