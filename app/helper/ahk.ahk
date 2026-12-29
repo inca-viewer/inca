@@ -136,88 +136,63 @@
   ~WheelUp::Wheel(1)
   ~WheelDown::Wheel(-1)
 
-  BackLog(tag, extra := "")
-    {
-    WinGet, exe, ProcessName, A
-    WinGetTitle, ttl, A
-    phys := GetKeyState("XButton1", "P")
-    log := GetKeyState("XButton1")
-    dt := backAt ? (A_TickCount - backAt) : -1
-    FormatTime, ts,, yyyy-MM-dd HH:mm:ss
-    line := ts . "." . SubStr("000" . A_MSec, -2) . " " . tag . " dt=" . dt . "ms held=" . backHeld . " backPhys=" . backPhys . " phys=" . phys . " log=" . log . " backLong=" . backLong . " incaTab=[" . incaTab . "] playing=" . incaPlaying . " exe=" . exe . " title=[" . SubStr(ttl, 1, 60) . "]" . (extra != "" ? " " . extra : "") . "`r`n"
-    FileAppend, %line%, %A_ScriptDir%\back-debug.log
-    }
-
   XButton1::					; Back button
     Critical
-    prevHeld := backHeld
     longClick =
     lastClick =
     backLong := 0
     backHeld := 1
     backPhys := GetKeyState("XButton1", "P")	; a real press reads as held right now; an injected one never does
     backAt := A_TickCount
-    BackLog("DOWN", "prevHeld=" . prevHeld)
     SetTimer, Timer_up, -500
     return
   Timer_up:					; long back key press
     if (!backHeld || (backPhys && !GetKeyState("XButton1", "P")))	; already released (release late or lost): never close
       {
-      BackLog("TIMER_UP", "action=SKIP")
       return
       }
     backLong := 1
     if (incaTab && incaPlaying)
       {
-      BackLog("TIMER_UP", "action=F24(playing)")
       send, {F24}				; player or editor open: only close the player
       }
     else IfWinActive, ahk_group Browsers
       {
-      BackLog("TIMER_UP", "action=CTRL_W(browser)")
       send, ^w					; close tab
       }
     else
       {
-      BackLog("TIMER_UP", "action=F4(app)")
       send, {F4}				; or close app
       }
     return
   XButton1 up::
     SetTimer, Timer_up, Off
-    prevHeld := backHeld
     backHeld := 0
     if backLong					; longClick already done ^
       {
-      BackLog("UP", "prevHeld=" . prevHeld . " action=already_long")
       return
       }
     IfWinExist, ahk_class OSKMainClass
       {
-      BackLog("UP", "prevHeld=" . prevHeld . " action=OSK")
       WinClose, ahk_class OSKMainClass		; close onscreen keyboard
       }
     else if WinActive("ahk_class Notepad")
       {
       if Setting("NotepadBack")
         {
-        BackLog("UP", "prevHeld=" . prevHeld . " action=Notepad_close")
         Send, {Esc}^s^{F4}
         }
       else
         {
-        BackLog("UP", "prevHeld=" . prevHeld . " action=Notepad_XButton1")
         send, {XButton1}
         }
       }
     else if incaTab
       {
-      BackLog("UP", "prevHeld=" . prevHeld . " action=F24")
       send, {F24}				; close java media player
       }
     else
       {
-      BackLog("UP", "prevHeld=" . prevHeld . " action=XButton1")
       send, {XButton1}
       }
     SetTimer, BackActivate, -100		; not a sleep here, so a quick second back click is never ignored

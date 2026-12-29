@@ -229,7 +229,7 @@ body.myBody.setup {--bar-h: 0px; font-size: 0.935em}		/* no 50mm thumb-bar fade 
 #mBar {display: none; height: 3px; margin: .35em 0 .2em; border-radius: 2px; background: #ffc0cb14; overflow: hidden}
 #mBar.on {display: block}
 #mBar b {display: block; height: 100%; width: 0; background: pink; transition: width .4s}
-#ixMsg, #cleanMsg, #mMsg, #gcMsg, #gdMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
+#ixMsg, #cleanMsg, #mMsg {display: block; margin-top: .15em; font-size: .68em; color: var(--fg-70); line-height: 1.3}
 .err {color: #e55; margin: .3em 0; font-size: .9em}
 #setupBar {position: fixed; left: 50%; transform: translateX(-50%); bottom: 50px; width: min(52em, 94vw);
   display: flex; align-items: center; gap: .35em; box-sizing: border-box; z-index: 20; color: var(--fg)}
@@ -377,52 +377,6 @@ $('clean').addEventListener('click', async () => {			// Clean cache: look first,
   } catch (e) { m.textContent = 'Clean cache failed: ' + e.message; }
   cleaning = 0;
 });
-// temporary GIF to mp4: button toggles start/stop, status polled every second (the poll keeps it alive), leaving Setup stops it
-let gcTimer, gcOn = 0;
-function gcShow(s) {
-  const n = x => Number(x || 0).toLocaleString(), m = $('gcMsg');
-  gcOn = s.running ? 1 : 0;
-  $('gcGif').textContent = gcOn ? 'Stop converting GIFs' : 'Convert / redo GIFs to mp4';
-  const seen = n(s.done + Number(s.deleted || 0) + s.skipped + s.failed) + ' / ' + n(s.total);
-  if (s.running) m.textContent = 'Converted ' + n(s.done) + ' · Deleted ' + n(s.deleted) + (s.skipped ? ' · Skipped ' + n(s.skipped) : '') + (s.failed ? ' · Failed ' + n(s.failed) : '') + ' · ' + seen;
-  else if (s.ran) m.textContent = (s.stopped ? 'Stopped' : 'Done') + ' — converted ' + n(s.done) + ', deleted ' + n(s.deleted) + (s.skipped ? ', skipped ' + n(s.skipped) : '') + (s.failed ? ', failed ' + n(s.failed) : '') + ' of ' + n(s.total);
-}
-async function gcPoll() {
-  clearTimeout(gcTimer);
-  let s; try { s = await (await fetch('/setup/gif2mp4/status', { cache: 'no-store' })).json(); } catch (e) { return; }
-  gcShow(s);
-  if (s.running) gcTimer = setTimeout(gcPoll, 1000);
-}
-$('gcGif').addEventListener('click', async () => {
-  try { gcShow(await (await fetch(gcOn ? '/setup/gif2mp4/stop' : '/setup/gif2mp4/start', { method: 'POST' })).json()); } catch (e) {}
-  gcPoll();
-});
-function gcLeave() { if (gcOn) navigator.sendBeacon('/setup/gif2mp4/stop'); }
-addEventListener('pagehide', gcLeave);
-addEventListener('beforeunload', gcLeave);
-gcPoll();
-// temporary repair of mp4 dates from the inca gifs folder: same toggle, polling and stop-on-leave as above
-let gdTimer, gdOn = 0;
-function gdShow(s) {
-  const n = x => Number(x || 0).toLocaleString(), m = $('gdMsg');
-  gdOn = s.running ? 1 : 0;
-  $('gdGif').textContent = gdOn ? 'Stop repairing dates' : 'Repair GIF mp4 dates';
-  if (s.running || s.ran || s.note) m.textContent = (s.running ? '' : s.stopped ? 'Stopped — ' : 'Done — ') + n(s.repaired) + ' repaired · ' + n(s.unmatched) + ' unmatched · ' + n(s.ambiguous) + ' ambiguous · ' + n(s.failed) + ' failed · ' + n(s.done) + ' / ' + n(s.total) + (s.note ? ' · ' + s.note : '');
-}
-async function gdPoll() {
-  clearTimeout(gdTimer);
-  let s; try { s = await (await fetch('/setup/gifdates/status', { cache: 'no-store' })).json(); } catch (e) { return; }
-  gdShow(s);
-  if (s.running) gdTimer = setTimeout(gdPoll, 1000);
-}
-$('gdGif').addEventListener('click', async () => {
-  try { gdShow(await (await fetch(gdOn ? '/setup/gifdates/stop' : '/setup/gifdates/start', { method: 'POST' })).json()); } catch (e) {}
-  gdPoll();
-});
-function gdLeave() { if (gdOn) navigator.sendBeacon('/setup/gifdates/stop'); }
-addEventListener('pagehide', gdLeave);
-addEventListener('beforeunload', gdLeave);
-gdPoll();
 function go(skip) { const f = $('f'); $('skip').disabled = !skip; if (skip) f.noValidate = true; f.requestSubmit(); }
 function here() {
   try {
@@ -565,11 +519,7 @@ function page(v, errors) {
         ) +
         cell(
             'Maintenance',
-            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>' +
-                // temporary GIF to mp4 / redo (gif2mp4.js): remove this line and #gcMsg later
-                '<br><a class="act" id="gcGif">Convert / redo GIFs to mp4</a><span id="gcMsg"></span>' +
-                // temporary mp4 date repair (gif2mp4.js): remove this line and #gdMsg later
-                '<br><a class="act" id="gdGif">Repair GIF mp4 dates</a><span id="gdMsg"></span>',
+            '<a class="act" id="clean">Clean cache</a><span id="cleanMsg"></span>',
             ''
         ) +
         '</div>' +
@@ -711,26 +661,6 @@ function route(req, res, nav) {
         return true;
     }
     if (req.url === '/setup/index' || req.url === '/setup/index?stop') return indexAll(req, res);
-    // temporary GIF to mp4: POST start / stop, GET status (each status poll is the heartbeat)
-    const gc = /^\/setup\/gif2mp4\/(start|stop|status)$/.exec(req.url);
-    if (gc) {
-        const t = require('./gif2mp4');
-        const ok = local(req) && (gc[1] === 'status' ? req.method === 'GET' : req.method === 'POST');
-        if (ok && gc[1] !== 'status') t[gc[1]]();
-        res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(ok ? JSON.stringify(t.status()) : '{}');
-        return true;
-    }
-    // temporary mp4 date repair: POST start / stop, GET status (each status poll is the heartbeat)
-    const gd = /^\/setup\/gifdates\/(start|stop|status)$/.exec(req.url);
-    if (gd) {
-        const t = require('./gif2mp4').dates;
-        const ok = local(req) && (gd[1] === 'status' ? req.method === 'GET' : req.method === 'POST');
-        if (ok && gd[1] !== 'status') t[gd[1]]();
-        res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(ok ? JSON.stringify(t.status()) : '{}');
-        return true;
-    }
     if (req.url === '/setup/clean?scan' || req.url === '/setup/clean?go') {
         cleanCache(req, res);
         return true;

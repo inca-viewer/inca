@@ -75,27 +75,6 @@ function listing(dir) {
     }
     return out;
 }
-
-// date-only repair: not a changed media file, so do not index it again
-const repairedDates = new Map(); // file -> mtime/size/ctime after the repair
-function dateRepaired(full, st) {
-    full = path.resolve(full);
-    const key = st.mtimeMs + '/' + st.size;
-    done.set(full, key);
-    repairedDates.set(full, key + '/' + st.ctimeMs);
-}
-function dateOnly(full) {
-    const k = path.resolve(full),
-        sig = repairedDates.get(k);
-    if (!sig) return false;
-    try {
-        const st = fs.statSync(k);
-        if (sig === st.mtimeMs + '/' + st.size + '/' + st.ctimeMs) return true;
-    } catch (e) {}
-    repairedDates.delete(k);
-    return false;
-}
-
 const signature = dir =>
     listing(dir)
         .map(f => f.name + ':' + f.key)
@@ -170,7 +149,7 @@ async function scan(entry) {
 }
 
 function ignored(root, full) {
-    for (const own of [DATA, APP, path.join(INCA, 'cache'), path.join(INCA, 'gifs')])
+    for (const own of [DATA, APP, path.join(INCA, 'cache')])
         if (full === own || full.startsWith(own + path.sep)) return true; // Inca's own data / program folders
     const rel = path.relative(root, full);
     if (!rel || rel.startsWith('..')) return false;
@@ -220,11 +199,6 @@ async function walk(entry, fn) {
 function queueFile(entry, full, ms) {
     // one debounce per file
     if (!running || ignored(entry.dir, full)) return;
-    if (repairedDates.size && dateOnly(full)) {
-        clearTimeout(entry.pending.get(full));
-        entry.pending.delete(full);
-        return;
-    }
     clearTimeout(entry.pending.get(full));
     const t = setTimeout(() => {
         entry.pending.delete(full);
@@ -325,10 +299,7 @@ async function start() {
         }
         for (const f of listing(x.dir)) baseline.set(f.full, f.key);
         entry.sig = signature(x.dir);
-        const sub = fswatch.subscribe(x.dir, { recursive: false }, (ev, name) => {
-            if (name && dateOnly(path.join(x.dir, String(name)))) return;
-            schedule(entry);
-        });
+        const sub = fswatch.subscribe(x.dir, { recursive: false }, () => schedule(entry));
         if (sub.ok) entry.w = sub;
         watchers.set(x.dir, entry);
         await yieldTick();
@@ -366,4 +337,4 @@ function init() {
     start().catch(e => {}); // async tree walk; must not block listen
 }
 
-module.exports = { init, start, stop, ignored, IGNORE, dateRepaired, _running: () => running };
+module.exports = { init, start, stop, ignored, IGNORE, _running: () => running };
