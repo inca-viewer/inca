@@ -378,6 +378,7 @@ async function moveFiles(ctx) {
         }
     }
     countEnd();
+    if (toPlaylist && includesCI(address, 'inca\\fav') && done > 0) allFav();
     if ((popup || done) && !long && toPlaylist) await deleteEntries(ctx.playlist, ctx.folder, ctx.selected);
     if (!popup && done) {
         // what happened: fav/music target from a folder = added; from a playlist (fav to fav) or to a folder:
@@ -394,6 +395,7 @@ async function renameFile(m, newName) {
     if (!isFile(m.src)) return true;
     const dest = m.mediaPath + '\\' + newName + '.' + m.ext;
     if (!fileMove(m.src, dest)) return true;
+    let favChanged = false;
     for (const dir of [path.join(INCA, 'fav'), path.join(INCA, 'music')]) {
         const files = [];
         const walk = d => {
@@ -430,9 +432,13 @@ async function renameFile(m, newName) {
                     1
                 );
             }
-            if (changed) PL.write(f, list);
+            if (changed) {
+                PL.write(f, list);
+                if (dir === path.join(INCA, 'fav')) favChanged = true;
+            }
         }
     }
+    if (favChanged) allFav();
     const mv = (dir, ext) => fileMove(cache(dir, m.media + ext), cache(dir, newName + ext), 1);
     durations.rename(m.src, dest);
     mv('cues', '.txt');

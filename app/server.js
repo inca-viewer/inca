@@ -847,6 +847,10 @@ function onListening() {
     deferredTimer = setTimeout(runDeferredStart, 3000);
     deferredStart = () => {
         // housekeep + watch after ready, never delay the first render
+        try {
+            require('./lib/playlist').allFav();
+            require('./lib/pages').staleAllFav();
+        } catch (e) {}
         require('./lib/housekeep')
             .run()
             .catch(() => {});

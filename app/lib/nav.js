@@ -552,7 +552,16 @@ async function renderPage(st, silent, serve) {
     let list = st.list;
     if (list == null) {
         list = pages.getList(pageIdentity(st));
-        if (list == null) {
+        if (list != null && pages.isStale(pageIdentity(st))) {
+            const keep = st.keepOrder;
+            st.keepOrder = 1;
+            try {
+                await createList(st);
+            } finally {
+                st.keepOrder = keep;
+            }
+            list = st.list;
+        } else if (list == null) {
             // no list in memory (Node restarted, or one of the 50 least recent pages): list the folder afresh
             await createList(st);
             list = st.list;

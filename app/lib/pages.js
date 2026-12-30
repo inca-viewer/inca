@@ -8,7 +8,8 @@
 // Folder names compare without case (A-Z), as the old file names did on Windows.
 const crypto = require('crypto');
 const S = require('./settings');
-const { asWin } = require('./paths');
+const path = require('path');
+const { INCA, asWin } = require('./paths');
 const { lowerAscii, truthy } = require('./text');
 
 const STATE_MAX = 200,
@@ -54,6 +55,16 @@ function names() {
     return [...out.values()];
 }
 
+const stale = new Set();
+// startup rebuilt all fav.m3u: keep the current list for actions on the visible page, rebuild on the next render
+function staleAllFav() {
+    const id = 'pl:' + normIdPath(path.join(INCA, 'fav', 'all fav.m3u'));
+    for (const k of lists.keys()) {
+        if (k === id || (k.startsWith('q:') && k.endsWith('|' + id))) stale.add(k);
+    }
+}
+const isStale = id => stale.has(id);
+
 function getList(id) {
     if (!lists.has(id)) return null;
     const l = lists.get(id);
@@ -62,6 +73,7 @@ function getList(id) {
     return l;
 }
 function setList(id, text) {
+    stale.delete(id);
     lists.delete(id);
     lists.set(id, String(text ?? ''));
     trim(lists, LIST_MAX);
@@ -103,4 +115,4 @@ function hash(htm) {
 }
 const hashOf = folder => (state.get(key(folder)) || {}).hash || null;
 
-module.exports = { pageIdentity, info, names, getList, setList, listOf, remember, snapshot, hash, hashOf };
+module.exports = { pageIdentity, staleAllFav, isStale, info, names, getList, setList, listOf, remember, snapshot, hash, hashOf };
