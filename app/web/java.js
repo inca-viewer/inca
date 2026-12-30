@@ -26,6 +26,7 @@ let start = 0 // start time
 let defStart = 0 // default start
 let longClick = 0 // state is preserved
 let gesture = 0 // click and slide event
+let boxWord = '' // part of the search box text, selected before the press
 let titleEnd = 0 // a title long click ends editing on release
 let selected = '' // list of selected media in page
 let overMedia = 0 // over thumb or myPlayer
@@ -383,6 +384,12 @@ const join = (p, n) => {
     : set()
 }
 
+function boxSel() {
+  // selected part of the search box; nothing when it is the whole text
+  const s = myInput.value.slice(myInput.selectionStart, myInput.selectionEnd)
+  return s == myInput.value ? '' : s.trim()
+}
+
 function Click(e) {
   longClick = gesture = faceWheeled = titleEnd = 0
   if (e.key == 'F22') mouseDown = lastClick = 3
@@ -390,6 +397,7 @@ function Click(e) {
   if (mouseDown == 2) e.preventDefault() // forward and back mouse buttons
   xRef = xPos
   yRef = yPos
+  boxWord = e.target.id == 'myInput' ? boxSel() : ''
   oskDown = e.target.closest?.('#osk') ? 1 : 0
   if (mouseDown == 1 && overEditor && !getSelection().isCollapsed)
     fetch(server + 'generate-html', {
@@ -810,6 +818,10 @@ async function clickEvent(e) {
     }
     if (longClick && overTitle == 2 && title.matches(':hover')) {
       titleEnd = 1 // long click on a title being edited: end editing on release, unless it became a gesture
+      return
+    }
+    if (longClick && !gesture && id == 'myInput' && boxWord && boxWord == boxSel()) {
+      inca('SearchBox', '', '', boxWord) // long click on a selected word: search it
       return
     }
     if (longClick && !gesture && (overTitle || ['myInput', 'caption-search-input', 'inp', 'myVoiceInput'].includes(id))) osk()
