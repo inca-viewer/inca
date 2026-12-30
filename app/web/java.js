@@ -759,7 +759,7 @@ async function clickEvent(e) {
     if (e.target.closest?.('#myPanel c')) return // (a panel entry opens in a new tab from its own mousedown; ribbons and panel gaps act as page background)
     const vb = e.target.closest?.('.text-block')
     if (vb) {
-      pickTake(vb, longClick ? -1 : 1) // over a caption: older / newer voice take, never next media (also with unsaved edits)
+      pickTake(vb, longClick ? -1 : 1) // over a caption: older / newer voice take (newest: back to previous), never next media (also with unsaved edits)
       return
     }
     if (editing) return // unsaved edits: middle click outside a caption does not change media
@@ -4501,7 +4501,8 @@ function addTake(block, path) {
 
 function pickTake(block, dir) {
   const list = block._voices || []
-  const i = list.lastIndexOf(block._voice?.src) + dir
+  let i = list.lastIndexOf(block._voice?.src) + dir
+  if (dir > 0 && i === list.length) i -= 2 // newest take: middle click toggles back to the previous one
   if (list.length < 2 || !block._voice?.src || i < 0 || i >= list.length) return
   block._voice.src = list[i]
   myVoice.src = list[i].replace(/%/g, '%25').replace(/#/g, '%23')
@@ -4510,7 +4511,7 @@ function pickTake(block, dir) {
   editing = 1
   activateBlock(block, 1, 1)
   snap(block)
-  toast(`voice ${i + 1}/${list.length}`, 1200)
+  toast(`voice ${i + 1} of ${list.length}`, 1200)
 }
 
 function newVoice() {
