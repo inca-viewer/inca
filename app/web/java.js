@@ -2094,20 +2094,10 @@ function popPlace(box) {
   box.style.top = Math.max(4, Math.min(innerHeight - 30, top)) + 'px'
 }
 
-function toastClip(msg) {
-  // filenames in every popup: first 15 characters + …; the rest of the wording stays
+function toastName(msg) {
+  // a bare path or filename shows as just its name; every other message is shown as it is
   msg = String(msg ?? '')
-  const clip = s => {
-    const c = Array.from(s) // whole characters, so emoji and other UTF stay intact
-    return c.length <= 16 ? s : c.slice(0, 15).join('') + '…'
-  }
-  if (/^NOT saved|^page out of date/.test(msg)) return msg
-  const m = msg.match(/^((?:\d+(?: of \d+)? - )?[a-z][a-z0-9 ]*? - )(.+)$/s) // "3 of 9 - indexing - " then the name; a title with its own " - " is still clipped
-  if (m) return m[1] + clip(m[2])
-  const i = msg.lastIndexOf(' - ')
-  if (i >= 0) return msg.slice(0, i + 3) + clip(msg.slice(i + 3))
-  if (/[\\/]/.test(msg) || /\.[a-z0-9]{2,4}$/i.test(msg)) return clip(msg.replace(/^.*[\\/]/, ''))
-  return msg
+  return msg.includes(' - ') ? msg : msg.replace(/^.*[\\/]/, '')
 }
 
 function countNote(n, done) {
@@ -2281,8 +2271,9 @@ function toast(message, ms) {
   if (fresh) el.style.transform = 'scale(2)'
   void el.offsetWidth
   el.classList.remove('long')
-  el.textContent = toastClip(message)
-  if (el.scrollWidth > el.clientWidth) el.classList.add('long') // too wide: 60% size
+  el.textContent = toastName(message)
+  // a long filename, or anything too wide: 60% size (errors stay big when they fit)
+  if ((el.textContent.length > 40 && !/^NOT saved|^page out of date/.test(message)) || el.scrollWidth > el.clientWidth) el.classList.add('long')
   el.style.opacity = '1'
   if (fresh) {
     el.style.transition = 'opacity 0.2s, transform 0.7s ease-out'
