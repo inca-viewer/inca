@@ -69,7 +69,7 @@ Use it to:
 
 ### Voice
 
-- Local voice cloning and caption work with **Chatterbox** and **Parakeet**
+- Local voice cloning with **Chatterbox**, **Qwen3**, **Kitten** and **Zonos3**; captions with **Parakeet**
 - Optional external APIs: **ElevenLabs** and **Venice**
 
 ### Built to stay out of the way
@@ -105,7 +105,7 @@ Use it to:
 ## Getting started
 
 1. Double-click `inca.exe` in the Inca folder. No install (build it once with `app\helper\compile.cmd`)
-2. The browser opens on your **Pictures** folder. Bookmark that tab
+2. The first run opens **Setup**. After that, the browser opens the last page used, or **Downloads**. Bookmark that tab
 3. Play, file, caption, or remix from there
 
 **Exit:** tray icon > Exit, or `Ctrl + Esc`<br>
@@ -113,7 +113,7 @@ Use it to:
 
 Want to tweak behavior?<br>
 Edit the source or settings in Notepad (an AI assistant can help)<br>
-`inca.exe` self-compiles instantly
+Run `app\helper\compile.cmd` to build `inca.exe` after editing `ahk.ahk`
 
 ---
 
@@ -146,12 +146,11 @@ Left or right hand mouse-focused<br>An on-screen keyboard appears when needed fo
 - Windows
 - Chrome, Firefox, Edge, Opera, or Brave
 - No extra installers, IDEs, or extensions
-- Use AI assistant to install Chatterbox or Parakeet
+- Download voice models in **Setup** > **Voice models**; they go into `app\tools\models`
 - Or use ElevenLabs or Venice APIs
-- Put models in inca\app\tools\
 
 ---
 
 ## Source
 
-JavaScript, AutoHotkey, CSS, and a small Node server. Everything is in the repo.
+JavaScript, AutoHotkey, CSS, and a small Node server. The source is in the repo; the Windows programs it uses (node, ffmpeg, yt-dlp, Ahk2Exe) come in the release zip.

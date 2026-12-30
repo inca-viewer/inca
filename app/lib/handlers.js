@@ -459,7 +459,7 @@ const handlers = {
         return OUT('job|' + job.id);
     },
 
-    // one handler, toggled per sub-job as Ffmpeg:myJpg etc. in node-cmds.txt.
+    // one handler.
     // Always handled here (no inca.exe fallback). Missing tab -> toast.
     async Ffmpeg(msg) {
         const el_id = String(msg.value || '').split('|')[1] || '';
@@ -490,7 +490,4 @@ const handlers = {
     }
 };
 
-// These no longer have an inca.exe fallback (on even if commented out of node-cmds.txt).
-const ALWAYS = ['History', 'Goto', 'addCue', 'newClone', 'loudNorm', 'Thumb', 'Ffmpeg'];
 module.exports = handlers;
-module.exports.ALWAYS = ALWAYS;

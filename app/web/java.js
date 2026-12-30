@@ -2378,15 +2378,6 @@ function watchPopup() {
       .then(r => r.json())
       .then(j => {
         fast = watchPopup._fast || (j && j.sticky) // a scan / search is counting: ask again quickly so the count runs like a score
-        if (j && j.confirm && j.confirm.id !== watchPopup._conf && document.visibilityState === 'visible') {
-          // Node asks Yes / No (first-time voice tools download); a hidden tab would auto-dismiss it as No
-          watchPopup._conf = j.confirm.id
-          const yes = window.confirm(j.confirm.text)
-          fetch(server + 'ai/answer?id=' + j.confirm.id + '&yes=' + (yes ? 1 : 0), {
-            method: 'POST',
-            headers: { 'X-Inca-Local': '1' }
-          }).catch(() => {})
-        }
         if (j && watchPopup._gen === undefined) {
           watchPopup._gen = j.gen
           return
@@ -2655,22 +2646,17 @@ function Param(i) {
   return 1
 }
 
-function globals(...args) {
-  // page state and prefs from Node: the incaPage JSON in the page (a page saved before batch 75 passes them as 11 arguments)
+function globals() {
+  // page state and prefs from Node: the incaPage JSON in the page
   let page = {},
     prefs = {}
-  if (args.length) {
-    const [fo, wd, mu, pa, so, fi, lv, se, pl, ix, ls] = args
-    page = { folder: fo, keepSelected: se, playlist: pl, index: ix, listSize: ls }
-    prefs = { wheelDir: wd, defPause: pa, sort: so, filt: fi, listView: lv }
-  } else
-    try {
-      const d = JSON.parse(document.getElementById('incaPage').textContent)
-      page = d.page || {}
-      prefs = d.prefs || {}
-    } catch (e) {
-      console.warn('incaPage missing or unreadable', e)
-    }
+  try {
+    const d = JSON.parse(document.getElementById('incaPage').textContent)
+    page = d.page || {}
+    prefs = d.prefs || {}
+  } catch (e) {
+    console.warn('incaPage missing or unreadable', e)
+  }
   const fo = String(page.folder ?? ''),
     so = String(prefs.sort ?? ''),
     se = String(page.keepSelected ?? ''),

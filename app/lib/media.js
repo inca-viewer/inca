@@ -1026,10 +1026,6 @@ async function ffmpegJob(msg, job) {
     return { toast };
 }
 
-function aiReadyExists() {
-    return fs.existsSync(path.join(TOOLS, 'ai', 'ready'));
-}
-
 module.exports = {
     readFileList,
     index,
@@ -1040,7 +1036,6 @@ module.exports = {
     parakeetSrt,
     srtCommand,
     parseDuration,
-    aiReadyExists,
     ssToArgs,
     verbFor,
     probeMenuTags

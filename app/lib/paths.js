@@ -4,7 +4,7 @@ const path = require('path');
 
 // Layout:  inca\inca.exe  inca\fav  inca\music
 //                    inca\app\server.js  app\lib  app\web  app\helper  app\tools (node, ffmpeg, yt-dlp, Ahk2Exe, ai, python ...)
-//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  data\node-cmds.txt  inca\settings.ini (with fav, music)
+//                    inca\data (was cache\: json, srt, thumbs ...)  data\logs  inca\settings.ini (with fav, music)
 const APP = path.dirname(__dirname); // inca\app (holds server.js and lib)
 const INCA = path.dirname(APP); // Inca root: inca.exe, settings.ini, fav, music. Browser URLs still use it (/inca/..., D:/inca/cache/...)
 const WEB = path.join(APP, 'web'); // java.js, css.css, osk.js, pitch.js, music.js, music.css
@@ -37,7 +37,7 @@ const P = {
 //   <inca>\java.js css.css osk.js pitch.js -> app\web ;  <inca>\settings.ini stays in the Inca root (with fav, music)
 // Anything else is returned unchanged.
 const WEB_FILES = new Set(['java.js', 'css.css', 'osk.js', 'pitch.js', 'music.js', 'music.css']);
-const DATA_FILES = new Set(['node-cmds.txt', 'node-ready.txt', 'ahk-helper.pid', 'elevenlabs_api.txt']);
+const DATA_FILES = new Set(['node-ready.txt', 'elevenlabs_api.txt']);
 function physical(p) {
     const s = String(p ?? '');
     if (!s) return s;

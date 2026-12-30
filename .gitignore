@@ -1,0 +1,6 @@
+# Local user data and compiled executable
+/data/
+/fav/
+/music/
+/settings.ini
+/inca.exe

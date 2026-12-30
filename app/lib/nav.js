@@ -133,42 +133,6 @@ function endScan(st) {
     if (t && t.unref) t.unref();
 }
 
-// globals('%folder_s%', %wheelDir%, '%mute%', %defPause%, '%sort%', %filt%, %listView%, '%keepSelected%', '%playlist%', %index%, %listSize%)
-function globalsOf(html) {
-    const j = String(html || '').match(/<script id='incaPage' type='application\/json'>([^<]*)<\/script>/);
-    if (j) {
-        try {
-            const d = JSON.parse(j[1]);
-            return { filt: String(d.prefs.filt ?? ''), keepSelected: d.page.keepSelected || '' };
-        } catch (e) {
-            return null;
-        }
-    }
-    const g = String(html || '').match(/globals\(([^)]*)\)/);
-    if (!g) return null;
-    const parts = [];
-    let cur = '',
-        inq = false;
-    for (const ch of g[1]) {
-        if (ch === "'") {
-            inq = !inq;
-            continue;
-        }
-        if (ch === ',' && !inq) {
-            parts.push(cur.trim());
-            cur = '';
-            continue;
-        }
-        cur += ch;
-    }
-    parts.push(cur.trim());
-    return { filt: parts[5], keepSelected: parts[7] || '' };
-}
-const lastSearchOf = html => {
-    const m = String(html || '').match(/this\.value='([^']*)'; this\.select\(\)/);
-    return m ? m[1] : '';
-};
-
 // lastSearch lives across tabs: kept in settings.json (global lastSearch), read once after a start
 const mem = { lastSearch: '', keepSelected: '', file: '', mtime: 0 };
 function syncGlobals() {
@@ -189,8 +153,8 @@ function listPrefs(st) {
     return folder;
 }
 
-// Tab settings: data\settings.json first, then the old htm header (pages from before batch 77), then the defaults.
-// The rebuild values (path, playlist, search) come from pages.js (settings.json pages, or the old htm header).
+// Tab settings: data\settings.json first, then the page info held by pages.js, then the defaults.
+// The rebuild values (path, playlist, search) come from pages.js.
 function getTabSettings(st, all) {
     st.listView = 0;
     st.filt = 0;
@@ -802,13 +766,10 @@ function rerender(msg, out, override) {
 
 const handlers = { Rerender: handle };
 for (const c of COMMANDS) handlers[c] = handle;
-const ALWAYS = COMMANDS.concat(['Rerender']); // On regardless of node-cmds.txt
-
 module.exports = {
     handlers,
     rerender,
     COMMANDS,
-    ALWAYS,
     SORTS,
     SORT_LIST,
     getTabSettings,
@@ -818,7 +779,6 @@ module.exports = {
     _pageIdentity: pageIdentity,
     _parentLabel: parentLabel,
     _mem: mem,
-    _globalsOf: globalsOf,
     _loadTab: loadTab,
     _panelAddress: panelAddress
 };

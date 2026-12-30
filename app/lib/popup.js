@@ -5,7 +5,6 @@ let text = '';
 let gen = 0;
 let sticky = false;
 let until = 0;
-let conf = null; // { id, text }: a Yes / No the page asks the user (lib/ai.js first-time download)
 
 function set(msg, opts) {
     opts = opts || {};
@@ -30,25 +29,12 @@ function clearIf(msg) {
     if (sticky && text === String(msg == null ? '' : msg)) clear();
 }
 
-function askConfirm(id, msg) {
-    // page shows window.confirm(msg) once, answers POST /ai/answer?id=&yes=
-    conf = { id, text: String(msg == null ? '' : msg) };
-    gen++;
-}
-
-function clearConfirm() {
-    if (conf) {
-        conf = null;
-        gen++;
-    }
-}
-
 function current() {
     if (!sticky && until && Date.now() > until) {
         text = '';
         until = 0;
     }
-    return { text, sticky, gen, confirm: conf };
+    return { text, sticky, gen };
 }
 
-module.exports = { set, clear, clearIf, current, askConfirm, clearConfirm };
+module.exports = { set, clear, clearIf, current };

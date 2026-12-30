@@ -4,7 +4,7 @@
 
   #NoEnv
   #UseHook, On
-  #InstallKeybdHook				; force both hooks so helper mode can swallow XButton1 / RButton
+  #InstallKeybdHook				; force both hooks so Inca can swallow XButton1 / RButton
   #InstallMouseHook
   #MaxMem, 4095
   SetWinDelay, 0
@@ -26,7 +26,6 @@
 
   Global config					; program settings
   Global inca					; inca root folder
-  Global incaData				; inca\data (user data, logs)
   Global incaTab				; browser tab title/folder only when tab open and active
   Global volume
   Global volEp					; cached IAudioEndpointVolume (0 = use SoundSet)
@@ -37,7 +36,6 @@
   Global backLong				; long back press done (tab closed)
   Global backHeld				; back button down seen, its release not handled yet
   Global backPhys				; the hook sees the real back button (0 when mouse software injects it)
-  Global backAt					; tick count when back button went down
   Global xRef					; current mouse position
   Global yRef
   Global command				; java message commands to this program
@@ -56,48 +54,38 @@
 
   ; inca.exe is the one launcher. Double-click it: it starts Node hidden (when nothing answers on port 3000), Node opens the
   ; browser, and this program is the input helper (mouse hooks, gestures, wheel, tray). A second inca.exe only opens the browser.
-  ; `inca.exe helper` (old Node --launch path) is still accepted: it never starts Node.
   ; `inca.exe restart` (Setup Save): wait for the old instance to exit, then start Node without opening a new tab.
-  if 1 = helper
-    helperArg := 1
-  else if 1 = restart
+  if 1 = restart
     restartArg := 1
   if restartArg
     WaitForRestart()
   DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\IncaLauncher", "Ptr")
-  if (!helperArg && A_LastError = 183)		; ERROR_ALREADY_EXISTS: Inca is already running
+  if (A_LastError = 183)		; ERROR_ALREADY_EXISTS: Inca is already running
     {
     OpenInca()
     ExitApp
     }
-  if !helperArg
+  if NodeReadyPidAlive()					; batch 236: node-ready.txt missing or its Node gone = not running, no 2 s port check
     {
-    if NodeReadyPidAlive()					; batch 236: node-ready.txt missing or its Node gone = not running, no 2 s port check
-      {
-      nodeIsUp := NodeUp()					; the pid could have been reused by another program
-      }
-    else
-      {
-      nodeIsUp := 0
-      }
-    if nodeIsUp
-      OpenInca()				; Node already running (not ours): just show Inca
-    else StartNode()
+    nodeIsUp := NodeUp()					; the pid could have been reused by another program
     }
+  else
+    {
+    nodeIsUp := 0
+    }
+  if nodeIsUp
+    OpenInca()				; Node already running (not ours): just show Inca
+  else StartNode()
   TrayMenu()
 
   initialize()				; overlays, settings, clock, volume
   if WinExist("ahk_exe chrome.exe")
     WinActivate, ahk_exe chrome.exe	; leftover Firefox must not come to the front
   GetBrowser()					; incaTab detection
-  WinGetTitle, helperTitle, A
-  WinGet, helperProc, ProcessName, A
   if !A_IsCompiled					; compiled inca.exe / ahk.exe: keep the load-time stacked RButton
     {
     Hotkey, RButton, Off, UseErrorLevel
-    offErr := ErrorLevel
     Hotkey, RButton, HelperRButton, UseErrorLevel
-    downErr := ErrorLevel
     Hotkey, $RButton up, HelperRButtonUp, UseErrorLevel
     }
   SetTimer, FastTimer, 49			; every 49mS - process server requests
@@ -122,7 +110,7 @@
     VolRelease()
     if nodePid
       Process, Close, %nodePid%			; the Node this program started
-    else Process, Close, node.exe		; started elsewhere (old inca.vbs / --launch): as Ctrl+Esc always did
+    else Process, Close, node.exe		; started elsewhere: as Ctrl+Esc always did
     FileDelete, %inca%\data\node-ready.txt		; batch 237: a hard kill leaves no stale pid for the next start
     ExitApp
     return
@@ -152,7 +140,6 @@
     backLong := 0
     backHeld := 1
     backPhys := GetKeyState("XButton1", "P")	; a real press reads as held right now; an injected one never does
-    backAt := A_TickCount
     SetTimer, Timer_up, -500
     return
   Timer_up:					; long back key press
@@ -352,7 +339,7 @@
           {
           yt := NodeAsk("yt-dlp", ClipBoard)				; Phase 9: always Node
           if InStr(yt, "toast|")
-            PopUp(SubStr(yt, InStr(yt, "|") + 1), 1500, 0, 0)		; downloading / failed (over any tab)
+            PopUp(SubStr(yt, InStr(yt, "|") + 1), 1500)		; downloading / failed (over any tab)
           }
         ClipBoard := clp
         }
@@ -389,7 +376,7 @@
       if (StrLen(address) < 3)
         return
       click =
-      PopUp(address, 1500, 0, 0)					; show the term at once (works over any tab; page toast cannot)
+      PopUp(address, 1500)					; show the term at once (works over any tab; page toast cannot)
       SearchNode(address)
       }
     else IfWinExist, ahk_class OSKMainClass
@@ -415,13 +402,11 @@
     }
 
 
-  PopUp(message, time, x, y)					; helper-only: search term / yt-dlp over any tab (page toasts stay in java.js)
+  PopUp(message, time)					; helper-only: search term / yt-dlp over any tab (page toasts stay in java.js)
     {
     MouseGetPos, xp, yp
     yp -= 132
     xp -= 99
-    if (x || y)
-      xp := A_ScreenWidth * x, yp :=  A_ScreenHeight * y
     Gui PopUp:Destroy
     Gui PopUp:+lastfound +AlwaysOnTop -Caption +ToolWindow
     Gui PopUp:Color, Black
@@ -441,7 +426,7 @@
 
   SearchNode(term)							; highlight-search: same POST as the page's search box (#SearchBox), then open the result tab
     {
-    reply := NodePost("#SearchBox###" . term, incaTab ? incaTab : "Downloads", 1, 1)
+    reply := NodePost("#SearchBox###" . term, incaTab ? incaTab : "Downloads", 1)
     if (SubStr(reply, 1, 5) != "open|")
       return
     tab := SubStr(reply, 6)
@@ -624,13 +609,13 @@
     }
 
 
-  StartNode()								; same as inca.vbs: app\tools\node\node.exe, else node from PATH; hidden, from the inca root
+  StartNode()								; app\tools\node\node.exe, else node from PATH; hidden, from the inca root
     {
     Global
     node = %inca%\app\tools\node\node.exe
     if FileExist(node)
-      cmd = "%node%" "%inca%\app\server.js" --launch --no-helper
-    else cmd = node "%inca%\app\server.js" --launch --no-helper	; --no-helper: this program is the helper
+      cmd = "%node%" "%inca%\app\server.js" --launch
+    else cmd = node "%inca%\app\server.js" --launch
     if restartArg
       cmd = %cmd% --no-browser				; existing Inca tab reconnects; do not open a second one
     else
@@ -678,7 +663,6 @@
     {
     Global
     inca := IncaRoot()
-    incaData := inca . "\data"						; logs
     iniFile = %inca%\settings.ini
     IniRead,config,%iniFile%,Settings,config
     }
@@ -839,15 +823,14 @@
     }
 
 
-  NodePost(input, fldr, long := 0, async := 0)			; POST to server.js (Node builds the page), return its reply
+  NodePost(input, fldr, long := 0)			; POST to server.js (Node builds the page), return its reply
     {
-    t0 := A_TickCount
     Loop, 50
       {
       try
         {
         http := ComObjCreate("WinHttp.WinHttpRequest.5.1")
-        http.Open("POST", nodeUrl . "generate-html", async ? true : false)
+        http.Open("POST", nodeUrl . "generate-html", true)
         http.SetProxy(1)						; direct, no proxy lookup
         http.SetTimeouts(2000, 2000, 60000, 120000)
         http.SetRequestHeader("Content-Type", "text/plain; charset=utf-8")
@@ -856,12 +839,9 @@
         http.SetRequestHeader("X-Inca-Button", "1")
         http.SetRequestHeader("X-Inca-Open", "1")
         http.Send(input)
-        if async							; Find: FastTimer shows the scan count meanwhile
-          {
-          limit := A_TickCount + 122000
-          while (!http.WaitForResponse(0) && A_TickCount < limit)	; WinHttp has no ReadyState: 0 = just check, timers keep running
-            sleep 50
-          }
+        limit := A_TickCount + 122000
+        while (!http.WaitForResponse(0) && A_TickCount < limit)	; WinHttp has no ReadyState: 0 = just check, timers keep running
+          sleep 50
         reply := http.ResponseText
         return RegExReplace(reply, "^\x{FEFF}+")
         }
@@ -1024,8 +1004,7 @@
       gui, vol: hide
     return
 
-  HelperRButton:						; Phase 9 helper: log context, then the same MouseDown as main
-    MouseGetPos, helperRx, helperRy
+  HelperRButton:						; same MouseDown as main
     MouseDown()
     return
 

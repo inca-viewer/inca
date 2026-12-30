@@ -334,7 +334,6 @@ function readDur(mediaPath, meta) {
 
 function resolveLnk(input) {
     if (process.platform !== 'win32') return input;
-    // best-effort; shadow logs a gap if this fails
     return input;
 }
 
@@ -360,11 +359,6 @@ function skipName(name) {
     );
 }
 
-let testIncludeDirRoot = false;
-function _setIncludeDirRoot(on) {
-    testIncludeDirRoot = !!on;
-}
-
 // The folder walk can yield the search folder itself as a no-ext "image"
 // (mediaType("") is image) when Windows reports it as a file-like
 // entry — a junction/symlink or a directory with size > 0. Pictures stayed
@@ -381,8 +375,8 @@ function extraRootCandidate(entry) {
         return null;
     }
     if (!(st.isDirectory() || st.isSymbolicLink())) return null;
-    if (process.platform !== 'win32' && !testIncludeDirRoot) return null;
-    if (!testIncludeDirRoot && !(st.size > 0 || st.isSymbolicLink())) return null;
+    if (process.platform !== 'win32') return null;
+    if (!(st.size > 0 || st.isSymbolicLink())) return null;
     return { local, win: asWin(trimmed) };
 }
 
@@ -446,27 +440,6 @@ function yieldTick() {
     return new Promise(r => setImmediate(r));
 }
 
-// Test hook: shadow latency. delayMs>0 waits that long at the start of createListAsync.
-// block=true busy-waits (old shadow behaviour); block=false uses setTimeout so the event loop stays free.
-let testWalkDelay = 0;
-let testWalkBlock = false;
-function _setWalkDelay(ms, block) {
-    testWalkDelay = Number(ms) || 0;
-    testWalkBlock = !!block;
-}
-
-function cancelled(state) {
-    return !!(state && typeof state.cancelled === 'function' && state.cancelled());
-}
-
-function throwIfCancelled(state) {
-    if (cancelled(state)) {
-        const err = new Error('shadow-cancelled');
-        err.code = 'SHADOW_CANCELLED';
-        throw err;
-    }
-}
-
 const WALK_TTL_MS = 30000;
 const WALK_MAX_ENTRIES = 64;
 const walkCache = new Map(); // key -> { files, t }
@@ -510,7 +483,6 @@ async function listFilesWithMetaAsync(dirWin, recurse, state, opts) {
     const cand = [];
     let n = 0;
     async function walk(d) {
-        throwIfCancelled(state);
         let ents;
         try {
             ents = await fs.promises.readdir(d, { withFileTypes: true });
@@ -536,7 +508,6 @@ async function listFilesWithMetaAsync(dirWin, recurse, state, opts) {
 
     const out = [];
     for (let i = 0; i < cand.length; i += 200) {
-        throwIfCancelled(state);
         const chunk = cand.slice(i, i + 200);
         const sts = await Promise.all(
             chunk.map(f =>
@@ -552,7 +523,7 @@ async function listFilesWithMetaAsync(dirWin, recurse, state, opts) {
         }
         await yieldTick();
     }
-    if (!cancelled(state) && (!opts || opts.cache !== false)) setWalkCache(key, out);
+    if (!opts || opts.cache !== false) setWalkCache(key, out);
     return out;
 }
 
@@ -784,14 +755,6 @@ function createList(state) {
 }
 
 async function createListAsync(state) {
-    const delay = testWalkDelay || Number(process.env.INCA_SHADOW_WALK_DELAY || 0) || 0;
-    if (delay) {
-        if (testWalkBlock) {
-            const t0 = Date.now();
-            while (Date.now() - t0 < delay) {}
-        } else await new Promise(r => setTimeout(r, delay));
-    }
-    throwIfCancelled(state);
     let searchPath = state.searchPath;
     if (!searchPath) searchPath = state.path;
     let path_ = state.path;
@@ -828,7 +791,6 @@ async function createListAsync(state) {
                     idx++;
                     if (!state.searchTerm || includesCI(e.path, state.searchTerm))
                         list += spool(state, e.path, idx, e.start, fold);
-                    throwIfCancelled(state);
                     if (++n % 40 === 0) await yieldTick();
                 }
             }
@@ -837,7 +799,6 @@ async function createListAsync(state) {
         for (const entry of String(searchPath || path_ || '').split('|')) {
             if (!entry) continue;
             const fold = parentFolderName(entry);
-            throwIfCancelled(state);
             const t0 = Date.now();
             const rootP = extraRootFileAsync(entry);
             const cached = catalog.list(entry, !!recurse);
@@ -846,13 +807,11 @@ async function createListAsync(state) {
                 items = cached;
             } else {
                 const walked = await listFilesWithMetaAsync(entry, recurse, state, { cache: false });
-                if (!cancelled(state)) {
-                    const remembered = catalog.remember(entry, walked, !!recurse);
-                    if (!remembered) {
-                        let d = toLocal(entry);
-                        if (d.endsWith(path.sep) || d.endsWith('/') || d.endsWith('\\')) d = d.slice(0, -1);
-                        setWalkCache(walkCacheKey(d, recurse), walked);
-                    }
+                const remembered = catalog.remember(entry, walked, !!recurse);
+                if (!remembered) {
+                    let d = toLocal(entry);
+                    if (d.endsWith(path.sep) || d.endsWith('/') || d.endsWith('\\')) d = d.slice(0, -1);
+                    setWalkCache(walkCacheKey(d, recurse), walked);
                 }
                 items = walked;
             }
@@ -867,7 +826,6 @@ async function createListAsync(state) {
                 idx++;
                 if (state.listSize >= 350000) break;
                 list += spool(state, it.win || asWin(it.full), idx, state.start, fold, it);
-                throwIfCancelled(state);
                 if (idx % 200 === 0) await yieldTick();
             }
         }
@@ -1115,7 +1073,6 @@ function renderPage(state, list) {
         const seek = item[3];
         const fold = item[4] || '';
         state._type = typ;
-        // shadow: do not Index() and do not append -history.m3u / History()
         try {
             mediaList(state, n, src, seek, fold);
         } catch (e) {}
@@ -1281,8 +1238,6 @@ module.exports = {
     daysBetweenStamp,
     fileTimeStamp,
     parentFolderName,
-    _setWalkDelay,
-    _setIncludeDirRoot,
     _clearWalkCache,
     _walkCache: walkCache,
     _WALK_MAX_ENTRIES: WALK_MAX_ENTRIES,

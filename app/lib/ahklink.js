@@ -17,7 +17,7 @@ const queue = []; // messages waiting for a poll
 const waiting = new Map(); // id -> entry
 
 const connected = () => pollers.length > 0 || (lastPoll > 0 && Date.now() - lastPoll < HOLD + 5000);
-const active = () => connected(); // Always on (no node-cmds.txt line)
+const active = () => connected(); // Always on
 
 function dropPoller(p) {
     const i = pollers.indexOf(p);

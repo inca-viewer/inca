@@ -8,22 +8,14 @@ const DRIVE_ROOT = LAYOUT.INCA; // /inca/... urls and the default drive letter
 
 // ====================== Router ======================
 // Every /generate-html message is "#command#value#selected#address" (see inca() in java.js).
-// A command is handled here in Node only if BOTH:
-//   1. it is listed in data/node-cmds.txt (one name per line, ; or # starts a comment), and
-//   2. a handler for it is registered in `handlers` below.
-// A line like Ffmpeg:myJpg enables only that Ffmpeg sub-job; the Ffmpeg handler
-// still runs, then returns null (left to the helper) if the sub-job is not enabled. voiceNorm is not a
-// browser command — it only switches /generate-voice's loudnorm off execSync.
-// Every command with a Node handler is always on. data/node-cmds.txt is optional:
-// if it is missing, nothing changes; if it is present, only `voiceNorm` is still read from it.
+// A command is handled here in Node if a handler for it is registered in `handlers` below.
 // inca.exe (the input helper) only keeps input hooks and text keystrokes.
 
-for (const d of ['fav', 'music']) {
+for (const d of [path.join(LAYOUT.INCA, 'fav'), path.join(LAYOUT.INCA, 'music'), LAYOUT.DATA]) {
     try {
-        fs.mkdirSync(path.join(LAYOUT.INCA, d), { recursive: true });
+        fs.mkdirSync(d, { recursive: true });
     } catch (e) {}
-} // fresh install / folder deleted: inca\fav and inca\music must exist
-const NODE_CMDS_FILE = path.join(LAYOUT.DATA, 'node-cmds.txt');
+} // fresh install / folder deleted: inca\fav, inca\music and inca\data must exist
 const READY_FILE = path.join(LAYOUT.DATA, 'node-ready.txt');
 
 // Tab pages keep their old URL, <inca>/cache/html/<folder>.htm (inca.exe's highlight search opens it too), but since batch 78
@@ -60,7 +52,7 @@ nav = require('./lib/nav'); // Page rendering
 Object.assign(handlers, nav.handlers);
 fileops = require('./lib/fileops');
 Object.assign(handlers, fileops.handlers); // File operations (always on)
-host = require('./lib/host'); // Standalone host (switch Host), Notepad / Settings / PathOpen
+host = require('./lib/host'); // Standalone host (switch Host), Notepad / PathOpen
 Object.assign(handlers, host.handlers);
 platform = require('./lib/platform'); // Windows / Linux differences
 folderFromHeader = require('./lib/paths').folderFromHeader;
@@ -70,30 +62,11 @@ ffmpegLib = require('./lib/ffmpeg');
 ahkLink = require('./lib/ahklink'); // AhkLink - inca.exe over http (no in.txt / out.txt files)
 ai = require('./lib/ai'); // AiReady in Node (first Chatterbox / caption use)
 lifecycle = require('./lib/lifecycle'); // /yt-dlp, /quit
-require('./lib/launch'); // --launch starts the input helper after listen
+require('./lib/launch');
 
 // no log files (v2.0): keep the process alive on stray errors, silently
 process.on('uncaughtException', () => {});
 process.on('unhandledRejection', () => {});
-
-let cmdsCache = { mtimeMs: undefined, set: new Set() };
-
-function loadNodeCmds() {
-    try {
-        const st = fs.statSync(NODE_CMDS_FILE);
-        if (cmdsCache.mtimeMs === st.mtimeMs) return cmdsCache.set;
-        const lines = fs
-            .readFileSync(NODE_CMDS_FILE, 'utf8')
-            .replace(/^\uFEFF/, '')
-            .split(/\r?\n/);
-        const set = new Set(lines.map(l => l.trim()).filter(l => l && !l.startsWith(';') && !l.startsWith('#')));
-        cmdsCache = { mtimeMs: st.mtimeMs, set };
-        return set;
-    } catch (e) {
-        cmdsCache = { mtimeMs: undefined, set: new Set() };
-        return cmdsCache.set; // missing file = nothing enabled
-    }
-}
 
 function parseMessage(body) {
     // same split as the helper uses
@@ -203,10 +176,9 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         if (require('./lib/favicon').route(req, res)) return; // /favicon.ico + /favicon.png from data\icons (built-in icon if missing)
-        if (ai.route(req, res)) return; // /ai/answer (in-page Yes / No)
         if (require('./lib/setup').route(req, res, nav)) return; // /setup (first run + settings)
         if (require('./lib/help').route(req, res)) return; // /help (help page, setup style)
-        if (lifecycle.route(req, res, server)) return; // /yt-dlp, /quit (switches YtDlp, Quit)
+        if (lifecycle.route(req, res, server)) return; // /yt-dlp, /quit
         if (req.method === 'POST' && req.url === '/generate-voice') {
             let body = '';
             req.setEncoding('utf8');
@@ -329,25 +301,17 @@ const server = http.createServer(async (req, res) => {
                         const tmp = path.join(fullDir, '_tmp.wav');
                         const norm = path.join(fullDir, '_norm.mp3');
                         await fsPromises.writeFile(tmp, buffer);
-                        if (loadNodeCmds().has('voiceNorm')) {
-                            // Async, same args, does not block other requests
-                            const r = await ffmpegLib.run([
-                                '-y',
-                                '-i',
-                                tmp,
-                                '-af',
-                                'loudnorm=I=-24:TP=-3:LRA=7:linear=true',
-                                norm
-                            ]);
-                            if (r.code) throw new Error('voiceNorm ffmpeg failed');
-                            buffer = await fsPromises.readFile(norm);
-                        } else {
-                            const ffmpeg = path.join(LAYOUT.TOOLS, 'ffmpeg.exe');
-                            require('child_process').execSync(
-                                `"${ffmpeg}" -y -i "${tmp}" -af "loudnorm=I=-24:TP=-3:LRA=7:linear=true" "${norm}"`
-                            );
-                            buffer = await fsPromises.readFile(norm);
-                        }
+                        // Async, same args, does not block other requests
+                        const r = await ffmpegLib.run([
+                            '-y',
+                            '-i',
+                            tmp,
+                            '-af',
+                            'loudnorm=I=-24:TP=-3:LRA=7:linear=true',
+                            norm
+                        ]);
+                        if (r.code) throw new Error('loudnorm ffmpeg failed');
+                        buffer = await fsPromises.readFile(norm);
                         fsPromises.unlink(tmp).catch(() => {});
                         fsPromises.unlink(norm).catch(() => {});
                     }
@@ -424,8 +388,6 @@ const server = http.createServer(async (req, res) => {
                     if (msg) msg.folder = folderFromHeader(req.headers['x-inca-folder']); // tab's folder, from java.js
                     if (req.headers['x-inca-open'] !== undefined) host.ahkSeen(); // only inca.exe's NodePost sends it
                     const cmd = msg ? msg.command : '(unparsed)';
-                    const enabled = loadNodeCmds(); // optional file: only voiceNorm still cares
-                    if (msg) msg.enabled = enabled;
                     const cmdEnabled = Object.hasOwn(handlers, cmd) || (nav.SORTS && nav.SORTS.includes(cmd)); // Every handler is always on
                     if (msg && cmdEnabled && Object.hasOwn(handlers, cmd)) {
                         let reply;
@@ -851,8 +813,8 @@ function onListening() {
     require('./lib/catalog').holdRemember();
     const launch = require('./lib/launch');
     if (launch.flagLaunch())
-        launch.afterListen(nav).catch(() => {}); // Open/reuse the start page, then start the helper
-    else host.onListen(nav).catch(() => {}); // --host still opens the page without the helper (tests)
+        launch.afterListen(nav).catch(() => {}); // Open/reuse the start page
+    else host.onListen(nav).catch(() => {}); // --host still opens the page (tests)
     // batch 237: heavy startup work waits until the first page is served (or 3 s), once per start
     deferredTimer = setTimeout(runDeferredStart, 3000);
     deferredStart = () => {

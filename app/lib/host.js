@@ -1,7 +1,7 @@
-// Node as host. Host, PathOpen, Notepad and Settings are always Node (no node-cmds.txt line).
+// Node as host. Host, PathOpen and Notepad are always Node.
 // When inca.exe is NOT running, Node can open the start page itself (`inca.cmd` / --launch, or --host), answers
-// what inca.exe used to (Notepad, Settings, long-click Path) and never needs the in/out files. When inca.exe IS running
-// it still opens the page (the Compile / main fallback). --launch also starts the input helper.
+// what inca.exe used to (Notepad, long-click Path) and never needs the in/out files. When inca.exe IS running
+// it still opens the page (the Compile / main fallback).
 const fs = require('fs');
 const path = require('path');
 const { INCA, SERVER, PROFILE, asWin, toLocal, DATA } = require('./paths');
@@ -15,7 +15,7 @@ const noBrowser = process.argv.includes('--no-browser') || process.env.INCA_NO_B
 let incaAlive = false,
     lastAhk = 0,
     timer = null;
-const hostMode = () => true; // Always on (node-cmds.txt not needed)
+const hostMode = () => true; // Always on
 function ahkSeen() {
     lastAhk = Date.now();
     incaAlive = true;
@@ -30,7 +30,7 @@ function standalone() {
     } // first use (also if Host is switched on later)
     return !incaAlive;
 }
-const ALWAYS = ['Notepad', 'Settings', 'PathOpen']; // Always Node, even with inca.exe running
+const ALWAYS = ['Notepad', 'PathOpen']; // Always Node, even with inca.exe running
 const active = name => ALWAYS.includes(name) || standalone();
 function check() {
     incaAlive = platform.incaRunning() || (Date.now() - lastAhk < 30000 && lastAhk > 0);
@@ -179,13 +179,6 @@ function notepad(msg) {
     return 'done';
 }
 
-// "Settings" in ProcessMessage: open the Inca folder
-function settings() {
-    if (!active('Settings')) return null;
-    platform.openPath(platform.isWin ? asWin(INCA) + '\\' : INCA);
-    return 'done';
-}
-
 // Path() long click without selection: Run the folder / file (Explorer, file manager, playlist app)
 function pathOpen(msg, nav) {
     if (!active('PathOpen')) return null;
@@ -196,7 +189,7 @@ function pathOpen(msg, nav) {
     return 'done';
 }
 
-const handlers = { Notepad: async msg => notepad(msg), Settings: async () => settings() };
+const handlers = { Notepad: async msg => notepad(msg) };
 const enabled = cmd => ALWAYS.includes(cmd) || standalone();
 
 module.exports = {

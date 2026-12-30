@@ -17,39 +17,10 @@ const popup = require('./popup');
 
 const AI = () => path.join(TOOLS, 'ai');
 const PORT = () => Number(process.env.INCA_AI_PORT) || 8004;
-const ANSWER_MS = Number(process.env.INCA_AI_ANSWER_MS) || 10 * 60 * 1000; // nobody answers the confirm: treated as No (not remembered)
 const START_MS = Number(process.env.INCA_AI_START_MS) || 180000; // model load can take a while
 const isWin = process.platform === 'win32';
 
 const ready = () => require('./models').installed('runtime') && require('./models').installed('chatterbox');
-
-// ---------- the in-page Yes / No ----------
-let pending = null; // { id, resolve, timer }
-let nextId = 1;
-function confirm(text) {
-    return new Promise(resolve => {
-        const id = nextId++;
-        const timer = setTimeout(() => {
-            if (pending && pending.id === id) {
-                pending = null;
-                popup.clearConfirm();
-                resolve(null);
-            }
-        }, ANSWER_MS);
-        pending = { id, resolve, timer };
-        popup.askConfirm(id, text);
-    });
-}
-function answer(id, yes) {
-    // POST /ai/answer?id=N&yes=0|1
-    if (!pending || pending.id !== Number(id)) return false;
-    const p = pending;
-    pending = null;
-    clearTimeout(p.timer);
-    popup.clearConfirm();
-    p.resolve(!!yes);
-    return true;
-}
 
 // ---------- installed? (Setup installs; a missing model only says so) ----------
 function ensureInstalled(need) {
@@ -224,27 +195,6 @@ async function ensure(need) {
     return r;
 }
 
-// POST /ai/answer?id=N&yes=0|1  (X-Inca-Local header) -> true when answered here
-function route(req, res) {
-    if (!req.url.startsWith('/ai/')) return false;
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const send = (code, text) => {
-        res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(text);
-    };
-    if (req.method !== 'POST' || req.headers['x-inca-local'] !== '1') {
-        send(403, 'off');
-        return true;
-    }
-    if (u.pathname === '/ai/answer') {
-        req.resume();
-        send(200, answer(u.searchParams.get('id'), u.searchParams.get('yes') === '1') ? 'ok' : 'late');
-        return true;
-    }
-    send(404, 'no');
-    return true;
-}
-
 module.exports = {
     ensure,
     ensureInstalled,
@@ -252,9 +202,6 @@ module.exports = {
     ensureEngine,
     startAtLaunch,
     ready,
-    route,
-    answer,
-    confirm,
     portOpen,
     spawnHiddenWin,
     PORT

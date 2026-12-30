@@ -1,5 +1,5 @@
 // File operations handled directly in Node: Delete (and playlist entry delete), Rename, Favorite, Add,
-//   CutCopyPaste, Move (playlist entries), MoveFiles (Path with selected media), and Mute.
+//   CutCopyPaste, Move (playlist entries), and MoveFiles (Path with selected media).
 // After a change the tab page is rebuilt in memory (reload 1/2/3 -> CreateList/RenderPage) and the
 // reply is 'reload|<message>': java.js reloads the tab and shows <message> after it.
 const fs = require('fs');
@@ -525,11 +525,6 @@ function handlePath(msg, req) {
 
 const handlers = {
     Path: handlePath,
-    // Mute is remembered by the page (localStorage incaMute), not settings.ini. Kept so a page that is still open does not get a toast.
-    async Mute() {
-        return 'done';
-    },
-
     // title-case the term, add to Search list (sorted, unique), page again (reload 1)
     async Add(msg) {
         if (!msg.address) return 'done'; // ProcessMessage: command == "Add" && address
@@ -730,11 +725,8 @@ const handlers = {
     }
 };
 
-const ALWAYS = ['Mute', 'Add', 'Favorite', 'Rename', 'Delete', 'Move', 'CutCopyPaste']; // On regardless of node-cmds.txt
-
 module.exports = {
     handlers,
-    ALWAYS,
     pathSelected,
     allFav,
     iniWrite,
