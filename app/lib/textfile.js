@@ -1,6 +1,6 @@
 // Text files in Inca's own format (UTF-8 with BOM, CRLF), which the Windows helper and other tools also read.
 const fs = require('fs');
-const { physical, ensureSettings } = require('./paths'); // old cache\ names -> data\
+const { physical, SETTINGS } = require('./paths'); // old cache\ names -> data\
 const { lowerAscii } = require('./text');
 
 const BOM = '\uFEFF';
@@ -114,10 +114,10 @@ function writeRetry(file, data) {
     }
 }
 
-// ---------- settings.ini (IniWrite; was ini.ini) ----------
+// ---------- settings.ini (IniWrite) ----------
 function iniWritable() {
     try {
-        const b = fs.readFileSync(ensureSettings());
+        const b = fs.readFileSync(SETTINGS);
         return !(b[0] === 0xff && b[1] === 0xfe);
     } catch (e) {
         return e.code === 'ENOENT';
@@ -125,7 +125,7 @@ function iniWritable() {
 }
 // IniWrite, value, settings.ini, section, key: rewrite only that line ("key=value"), keep every other byte
 function iniWrite(section, key, value) {
-    const ini = ensureSettings();
+    const ini = SETTINGS;
     let text = '';
     try {
         text = fs.readFileSync(ini).toString('latin1');

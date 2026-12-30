@@ -845,9 +845,6 @@ let listenDone = false; // EADDRINUSE retry must not run launch / housekeep twic
 function onListening() {
     if (listenDone) return;
     listenDone = true;
-    try {
-        require('./lib/paths').ensureSettings();
-    } catch (e) {} // ini.ini -> settings.ini once, if needed
     console.log('Server running on http://127.0.0.1:3000');
     writeReady(); // inca.exe waits for data\node-ready.txt
     require('./lib/durations').deferLoad(); // batch 237: first page reads the disk and only the durations it needs

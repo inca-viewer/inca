@@ -540,7 +540,11 @@
     Gui, Status:Font, s20 cWhite, Segoe UI
     GuiControl, Status:Font, GuiSta
     GuiControl, Status:, GuiSta, %time%  %x%
-    Gui, Status: Show, NA
+    ambiance := Setting("Ambiance")
+    if (ambiance != "" && ambiance + 0 > 0)
+      Gui, Status: Show, NA
+    else
+      Gui, Status: Hide
     }
 
 
@@ -676,8 +680,6 @@
     inca := IncaRoot()
     incaData := inca . "\data"						; logs
     iniFile = %inca%\settings.ini
-    IfNotExist, %iniFile%
-      iniFile = %inca%\ini.ini
     IniRead,config,%iniFile%,Settings,config
     }
 

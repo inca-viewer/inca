@@ -1,10 +1,10 @@
 // First-run / settings page, served by Node at /setup (works on any OS).
-// Opens by itself at launch when there is no settings.ini (and no ini.ini to rename) or config has firstRun/1.
+// Opens by itself at launch when there is no settings.ini or config has firstRun/1.
 // Owns only: MediaFolders, and the config tokens Status Bar, Ambiance, MenuBottom, osk, WheelDir, AutoIndex, EdgeAlign, NotepadBack, AudioAwake,
 // FontSize, BgHue, BgTint, FgHue, FgTint (firstRun is removed on save). Every other key and token (Fol, Search, Fav, Music, anything
 // else, even old Mute/Pause) is left as it is, via iniWrite.
 const fs = require('fs');
-const { toLocal, ensureSettings, SETTINGS, SETTINGS_LEGACY, INCA } = require('./paths');
+const { toLocal, SETTINGS, INCA } = require('./paths');
 const { iniWritable, iniWrite } = require('./textfile');
 const R = require('./render');
 const theme = require('./theme');
@@ -97,7 +97,7 @@ function folder(raw) {
 // fields: media, fol (one path per line), terms (one per line), sb, amb, bottom, osk, wheel, auto, snap, npback, awake (checkbox present = on), skip. -> { ok } | { errors }
 function apply(f) {
     if (!iniWritable()) return { errors: ['settings.ini is UTF-16 - save it as UTF-8 or ANSI first.'] };
-    const fresh = !has(ensureSettings());
+    const fresh = !has(SETTINGS);
     const s = R.loadSettings(),
         vals = current(s),
         errors = [];
@@ -497,7 +497,7 @@ function page(v, errors) {
         cell(
             'Ambiance',
             `<input type="text" inputmode="numeric" name="amb" value="${esc(v.ambPct ?? ambPct(v.vals.Ambiance))}">`,
-            'Darkens the desktop, 0-100 %. 0 = off.'
+            'Darkens the desktop, 0-100 %. 0 = off, clock hidden.'
         ) +
         tog('bottom', 'MenuBottom', 'Menu at bottom', 'Ribbons and panel at the bottom, thumbs above.') +
         tog('osk', 'osk', 'On-screen keyboard', 'Long-click a text box to open it.') +

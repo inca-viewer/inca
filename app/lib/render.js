@@ -11,8 +11,6 @@ const {
     asWin,
     DATA,
     SETTINGS,
-    SETTINGS_LEGACY,
-    ensureSettings,
     splitWinPath
 } = require('./paths');
 const { includesCI, lowerAscii, truthy } = require('./text');
@@ -97,7 +95,7 @@ function folDefaults(fol, iniPath) {
 function folRaw() {
     let raw = '';
     try {
-        raw = fs.readFileSync(ensureSettings(), 'latin1');
+        raw = fs.readFileSync(SETTINGS, 'latin1');
     } catch (e) {}
     const m = raw.match(/^Fol=([^\r\n]*)/im);
     return m ? m[1] : '';
@@ -131,7 +129,7 @@ function folStore(list) {
 }
 
 function loadSettings() {
-    const iniPath = ensureSettings();
+    const iniPath = SETTINGS;
     let raw = '';
     try {
         raw = fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, '');
@@ -1251,10 +1249,9 @@ function jsonScript(o) {
 }
 
 function needsSetup() {
-    ensureSettings();
     let hasIni = false;
     try {
-        hasIni = fs.existsSync(SETTINGS) || fs.existsSync(SETTINGS_LEGACY);
+        hasIni = fs.existsSync(SETTINGS);
     } catch (e) {}
     if (!hasIni) return true;
     return /(^|\|)firstRun\/1(\||$)/i.test(loadSettings().config || '');

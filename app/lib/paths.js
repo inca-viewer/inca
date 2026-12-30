@@ -14,16 +14,7 @@ const DATA = path.join(INCA, 'data'); // user data (was cache\), never replaced 
 const LOGS = path.join(DATA, 'logs');
 const PROFILE = process.env.USERPROFILE || process.env.HOME || '';
 const SERVER = 'http://localhost:3000/';
-const SETTINGS = path.join(INCA, 'settings.ini'); // [Settings] (was ini.ini)
-const SETTINGS_LEGACY = path.join(INCA, 'ini.ini');
-
-function ensureSettings() {
-    // if settings.ini is missing but ini.ini exists, rename once (never delete)
-    try {
-        if (!fs.existsSync(SETTINGS) && fs.existsSync(SETTINGS_LEGACY)) fs.renameSync(SETTINGS_LEGACY, SETTINGS);
-    } catch (e) {}
-    return SETTINGS;
-}
+const SETTINGS = path.join(INCA, 'settings.ini'); // [Settings]
 
 const P = {
     inca: INCA,
@@ -190,8 +181,6 @@ module.exports = {
     DATA,
     LOGS,
     SETTINGS,
-    SETTINGS_LEGACY,
-    ensureSettings,
     physical,
     PROFILE,
     SERVER,
