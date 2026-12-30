@@ -2280,7 +2280,9 @@ function toast(message, ms) {
   el.style.transition = 'opacity 0.2s' // fade-in stays short; a new message during a 1 s fade-out comes back in cleanly
   if (fresh) el.style.transform = 'scale(2)'
   void el.offsetWidth
+  el.classList.remove('long')
   el.textContent = toastClip(message)
+  if (el.scrollWidth > el.clientWidth) el.classList.add('long') // one step down, once
   el.style.opacity = '1'
   if (fresh) {
     el.style.transition = 'opacity 0.2s, transform 0.7s ease-out'
@@ -4403,6 +4405,7 @@ function newClone() {
   inp.style.left = xPos + 'px'
   inp.style.top = yPos + 'px'
   document.body.appendChild(inp)
+  toast('line up best 10 seconds of voice', 4000)
   placeCloneOsk(inp) // in-page Inca OSK only (Windows osk.exe steals focus and dismisses it)
   oskSend('close') // close leftover osk.exe so it cannot steal focus
   newClone._opened = 0

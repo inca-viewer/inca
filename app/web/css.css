@@ -1401,6 +1401,10 @@ body[data-toggles*=Reverse] a.sorted {
   margin-left: 0.9em;
 }
 
+#incaToast.long {
+  font-size: 15px;
+}
+
 /* video progress bar */
 .seekbar {
   position: absolute;
