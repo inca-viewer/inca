@@ -1402,7 +1402,7 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 #incaToast.long {
-  font-size: 15px;
+  font-size: 0.6em;
 }
 
 /* video progress bar */

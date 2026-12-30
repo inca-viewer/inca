@@ -2282,7 +2282,7 @@ function toast(message, ms) {
   void el.offsetWidth
   el.classList.remove('long')
   el.textContent = toastClip(message)
-  if (el.scrollWidth > el.clientWidth) el.classList.add('long') // one step down, once
+  if (el.scrollWidth > el.clientWidth) el.classList.add('long') // too wide: 60% size
   el.style.opacity = '1'
   if (fresh) {
     el.style.transition = 'opacity 0.2s, transform 0.7s ease-out'
