@@ -633,6 +633,15 @@ function serial(fn) {
     return run;
 }
 
+// A fresh open shows every type of media; Reverse, Recurse and other toggles stay as they are.
+function clearPageFilters(st) {
+    const before = String(st.toggles || '');
+    const after = before.replace(/Video|Image|Audio|Fav/gi, '');
+    if (before === after) return false;
+    st.toggles = after;
+    return true;
+}
+
 async function run(msg, opts) {
     const settings = R.loadSettings();
     syncGlobals();
@@ -680,6 +689,7 @@ async function run(msg, opts) {
     }
     if (!ok) return null;
     if (st.toast) return 'toast|' + st.toast;
+    if (cmd === 'Path' || cmd === 'Search' || cmd === 'SearchBox') clearPageFilters(st); // open unfiltered, list only once
     const scanning = looseEqualsCase(st.reload, 2) || looseEqualsCase(st.reload, 3);
     if (scanning) startScan(st);
     try {
@@ -703,7 +713,7 @@ async function run(msg, opts) {
 
 // GET .../cache/html/<folder>.htm: build the page now (from the last command's state, else from its saved rebuild info).
 // null = a page Node does not know.
-function serve(folder) {
+function serve(folder, keep) {
     return serial(async () => {
         const settings = R.loadSettings();
         syncGlobals();
@@ -723,6 +733,16 @@ function serve(folder) {
             st = loadTab({ folder, command: 'Serve' }, settings);
             if (!st.known) return null;
             st.command = '';
+        }
+        // In-page actions (sort, filter, view, file changes ...) reload the same page and keep its filters.
+        // Any other GET (F5, link, new tab, startup) is a fresh open.
+        if (!keep && clearPageFilters(st)) {
+            st.keepOrder = 1;
+            await createList(st);
+            st.listSize = listLines(st.list).length;
+            if (Number(st.index) > st.listSize) st.index = 0;
+            S.update({ id: pageIdentity(st), folder: { toggles: st.toggles } });
+            pages.setFilters(folder, st);
         }
         const r = await renderPage(st, Number(st.silent) || 0, true);
         return r.htm || null;

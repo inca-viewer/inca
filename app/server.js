@@ -551,8 +551,20 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
             let body = null;
+            const folderName = path.basename(filePath).slice(0, -4);
+            const cookie = String(req.headers.cookie || '')
+                .split(';')
+                .map(c => c.trim())
+                .find(c => c.startsWith('incaKeepToggles='));
+            let keep = false;
+            if (cookie) {
+                try {
+                    const lower = s => s.replace(/[A-Z]/g, c => c.toLowerCase());
+                    keep = decodeURIComponent(cookie.slice('incaKeepToggles='.length)) === lower(folderName);
+                } catch (e) {}
+            }
             try {
-                body = await nav.serve(path.basename(filePath).slice(0, -4));
+                body = await nav.serve(folderName, keep);
             } catch (e) {
             }
             if (body == null) {
@@ -564,7 +576,8 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(200, {
                 'Content-Type': 'text/html',
                 'Cache-Control': 'no-cache, no-store',
-                'Content-Length': buf.length
+                'Content-Length': buf.length,
+                ...(cookie ? { 'Set-Cookie': 'incaKeepToggles=; Path=/; Max-Age=0; SameSite=Lax' } : {})
             });
             if (deferredStart) {
                 res.once('finish', () => {

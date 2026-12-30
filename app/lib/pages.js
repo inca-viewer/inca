@@ -102,6 +102,10 @@ function remember(st, htm, listPrefs, lastSearch) {
         global: { lastPage: st.folder, lastSearch: String(lastSearch || '') }
     });
 }
+function setFilters(folder, st) {
+    const s = state.get(key(folder));
+    if (s) Object.assign(s, { toggles: st.toggles, listSize: st.listSize, index: st.index, sort: st.sort });
+}
 const snapshot = folder => {
     const s = state.get(key(folder));
     return s ? Object.assign({}, s) : null;
@@ -115,4 +119,4 @@ function hash(htm) {
 }
 const hashOf = folder => (state.get(key(folder)) || {}).hash || null;
 
-module.exports = { pageIdentity, staleAllFav, isStale, info, names, getList, setList, listOf, remember, snapshot, hash, hashOf };
+module.exports = { setFilters, pageIdentity, staleAllFav, isStale, info, names, getList, setList, listOf, remember, snapshot, hash, hashOf };

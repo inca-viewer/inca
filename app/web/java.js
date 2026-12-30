@@ -2233,9 +2233,25 @@ function toastHold(message, ms) {
   toast._t = setTimeout(() => toastHide(el), remain)
 }
 
-function goReload(msg, saved) {
+function keepToggles(keep, url = location.href) {
+  // one-time signal to Node: this reload stays on the page, unlike F5 or opening a page from the panel
+  try {
+    if (keep) {
+      const name = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop())
+        .slice(0, -4)
+        .replace(/[A-Z]/g, c => c.toLowerCase())
+      document.cookie =
+        'incaKeepToggles=' + encodeURIComponent(name) + '; Path=/; Max-Age=30; SameSite=Lax'
+    } else document.cookie = 'incaKeepToggles=; Path=/; Max-Age=0; SameSite=Lax'
+  } catch (e) {}
+}
+
+const freshOpen = command => /^(Path|Search|SearchBox)$/.test(command)
+
+function goReload(msg, saved, fresh) {
   // keep residual painted
   window._incaNavGo = 1
+  keepToggles(!fresh)
   try {
     if (saved) sessionStorage.setItem('incaSaved', '1')
     else if (msg && msg !== 1) sessionStorage.setItem('incaToast', msg)
@@ -2508,8 +2524,13 @@ function inca(command, value, select, address, newTab) {
         countNote.finish()
         popCancel()
         window._incaNavGo = 1
-        if (lastClick === 2) window.open(content, '_blank')
-        else window.location.href = content
+        if (lastClick === 2) {
+          keepToggles(false)
+          window.open(content, '_blank')
+        } else {
+          keepToggles(!freshOpen(command), content)
+          window.location.href = content
+        }
       } else if (type == 'reload') {
         if (newTab) {
           window.open(location.href, '_blank')
@@ -2520,7 +2541,7 @@ function inca(command, value, select, address, newTab) {
           holdReload(content)
           return content
         } // a background re-list while a media is opening / open: never reload under the editor
-        goReload(content)
+        goReload(content, 0, freshOpen(command))
       } // Node rendered this tab again; message shown after the reload
       else if (type == 'tab') {
         // Node: SearchBox opens a new tab (inca.exe ran the url)
