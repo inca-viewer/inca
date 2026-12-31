@@ -1442,7 +1442,9 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 #playerZones span {
-  font-size: 11px;
+  font-size: 11.2px; /* same as .voice-face-name, held at screen size whatever the player zoom */
+  transform: scale(var(--ux, 1), var(--uy, 1));
+  transform-origin: top center;
   font-weight: 800;
   letter-spacing: 0.08em;
   padding: 3px 8px;

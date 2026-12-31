@@ -1679,6 +1679,8 @@ function positionMedia(time) {
   myPlayerWrap.style.left = x - (window.screenX || 0) - myPlayer.offsetWidth / 2 + 'px'
   myPlayerWrap.style.top = y - (outerHeight - innerHeight) - myPlayer.offsetHeight / 2 + 'px'
   myPlayerWrap.style.transform = 'scale(' + skinny * z + ',' + z + ')'
+  if (skinny && z) myPlayerWrap.style.setProperty('--ux', 1 / (skinny * z)) // START/END tags keep a fixed size
+  if (z) myPlayerWrap.style.setProperty('--uy', 1 / z)
   if (myPlayerWrap._z != z) {
     myPlayerWrap._z = z
     clearTimeout(myPlayerWrap._t) // glow size unscaled, set after zoom settles
