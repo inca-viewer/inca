@@ -423,7 +423,7 @@ function Click(e) {
     longRing.style.top = (e.clientY ?? yPos) + 'px'
     longRing.classList.remove('on')
     void longRing.offsetWidth
-    longRing.classList.add('on')
+    if (!gesture) longRing.classList.add('on') // no ring on a gesture
     clickEvent(e)
   }, 280)
 } // detect long click
@@ -1130,6 +1130,7 @@ function mouseMove(e) {
   }
   if (x + y > 4 && !gesture && mouseDown && !oskDown) {
     gesture = longClick ? 4 : 1
+    longRing.classList.remove('on')
     if (!playing && overMedia && zoom > 1) popThumb()
     if (!playing && overMedia && !longClick && zoom == 1 && !myNav.style.display) sel(index)
   }
