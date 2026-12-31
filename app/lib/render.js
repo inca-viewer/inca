@@ -63,7 +63,9 @@ const escHtml = s =>
 
 // Fol: Pictures and Downloads are stored as %profile%\\Pictures\\ and %profile%\\Downloads\\. Downloads is always in the
 // list (put back at the front when missing); Pictures only comes with it once, when FolDefaults is not yet set,
-// and so do Inca's own samples and data\voices folders when they exist.
+// and so do Inca's own samples and data\voices folders when they exist, stored as %inca%\... so they follow a moved Inca.
+const folFull = v =>
+    /^%profile%/i.test(v) ? (PROFILE || '') + v.slice(9) : /^%inca%/i.test(v) ? asWin(INCA) + v.slice(6) : v;
 function folDefaults(fol, iniPath) {
     const items = fol ? fol.split('|') : [];
     const is = (v, name) =>
@@ -82,10 +84,8 @@ function folDefaults(fol, iniPath) {
     if (!done && !items.some(v => is(v, 'Pictures'))) add.push('%profile%\\Pictures\\');
     if (!items.some(v => is(v, 'Downloads'))) add.push('%profile%\\Downloads\\');
     if (!done)
-        for (const d of [path.join(INCA, 'samples'), path.join(DATA, 'voices')]) {
-            const p = asWin(d) + '\\';
-            if (existsLocal(d) && !items.some(v => lowerAscii(v.trim()) === lowerAscii(p))) items.push(p);
-        }
+        for (const p of ['%inca%\\samples\\', '%inca%\\data\\voices\\'])
+            if (existsLocal(folFull(p)) && !items.some(v => lowerAscii(folFull(v.trim())) === lowerAscii(folFull(p)))) items.push(p);
     if (!add.length && done) return fol;
     fol = add.concat(items).join('|');
     try {
@@ -107,16 +107,16 @@ function folRaw() {
     return m ? m[1] : '';
 }
 
-// panel / setup entries (profile expanded) back to their stored form: an entry that is still at its place, or was
-// moved, keeps what the ini had there (%profile% or a literal path); a new entry is stored as given
+// panel / setup entries (%profile% and %inca% expanded) back to their stored form: an entry that is still at its place, or
+// was moved, keeps what the ini had there (placeholder or a literal path); a new entry is stored as given
 function folStore(list) {
-    const raw = folRaw().split('|');
+    const raw = (folRaw() || folDefaults('', SETTINGS)).split('|'); // first Setup save: the defaults the form showed
     const key = v =>
         lowerAscii(String(v).trim())
             .replace(/[\\/]+$/, '')
             .split('/')
             .join('\\');
-    const same = (r, v) => key(/^%profile%/i.test(r.trim()) ? (PROFILE || '') + r.trim().slice(9) : r) === key(v);
+    const same = (r, v) => key(folFull(r.trim())) === key(v);
     const used = raw.map(() => false);
     const out = list.map((v, i) => {
         if (i < raw.length && !used[i] && same(raw[i], v)) {
@@ -178,7 +178,7 @@ function loadSettings() {
     folHome = /^%profile%/i.test(folHome) ? prof + folHome.slice(9) : folHome;
     fol = fol
         .split('|')
-        .map(v => (/^%profile%/i.test(v) ? prof + v.slice(9) : v))
+        .map(folFull)
         .join('|');
     return {
         config,
