@@ -134,6 +134,12 @@ const myUndo = Object.assign(document.createElement('div'), {
 myCancel.after(myUndo) // undo dropdown, rows built on hover
 const myTimes = Object.assign(document.createElement('div'), { id: 'myTimes', innerHTML: '<span></span><span></span>' })
 document.body.append(myTimes) // start / end under myPlayer
+const longRing = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'longRing' })) // pink ring while a long click is held
+const playerZones = Object.assign(document.createElement('div'), {
+  id: 'playerZones',
+  innerHTML: '<div><span>START</span></div><div><span>END</span></div>'
+})
+myPlayerWrap.append(playerZones) // caption editing: left half = start, right half = end
 const searchOv = Object.assign(document.createElement('div'), { id: 'search-ov' }) // replace mode colours
 searchInput.after(searchOv)
 searchOv.style.font = getComputedStyle(searchInput).font
@@ -413,11 +419,17 @@ function Click(e) {
   if (field && !titleFind(field)) field.style.cursor = 'default' // the helper's long-click search keys off the text cursor: don't search on a long click in a text field
   timeout = setTimeout(() => {
     longClick = mouseDown
+    longRing.style.left = (e.clientX ?? xPos) + 'px' // F22 (helper's right button) has no client position
+    longRing.style.top = (e.clientY ?? yPos) + 'px'
+    longRing.classList.remove('on')
+    void longRing.offsetWidth
+    longRing.classList.add('on')
     clickEvent(e)
   }, 280)
 } // detect long click
 
 function mouseUp(e) {
+  longRing.classList.remove('on')
   if (!mouseDown) return
   clearTimeout(timeout)
   if (crop && cropSend()) {
@@ -1081,6 +1093,7 @@ function Play() {
 function releaseMouse() {
   // a press whose release never came (tab closed, focus lost, key event lost): nothing stays held, no thumb keeps selecting
   clearTimeout(timeout)
+  longRing.classList.remove('on')
   longClick = gesture = mouseDown = oskDown = titleEnd = 0
 }
 
@@ -1624,6 +1637,9 @@ function playerTimes() {
   // start / end under myPlayer on hover, red while nudged
   const on = (captions == 2 || (!captions && ym > 0.8)) && playing && overMedia && !thumbSheet
   myTimes.classList.toggle('on', !!on)
+  playerZones.classList.toggle('on', !!on && captions == 2)
+  playerZones.firstChild.classList.toggle('active', xm <= 0.5)
+  playerZones.lastChild.classList.toggle('active', xm > 0.5)
   if (!on) return
   const r = myPlayer.getBoundingClientRect(),
     b = captions == 2 && editingBlock
