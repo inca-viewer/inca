@@ -6,6 +6,8 @@ Voice Cloning Caption Editor<br>
 and Windows File Explorer in a Browser Tab**<br><br>
 Portable - no install needed - Chrome, Firefox, Edge, Opera or Brave
 
+**AI-authored:** the code is now written by Grok, an AI, with a human directing and testing it
+
 <img src="app/docs/screens/xyZPE.svg" width="70%" alt="Inca interface diagram">
 
 ---
