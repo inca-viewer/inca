@@ -2,41 +2,14 @@
 # Inca
 
 **Learn to build with AI by changing a real app**<br>
-Inca is a working media player, storyboard creator and voice-cloning caption editor that runs in a browser tab.
-Every line of its code was written by Grok, an AI, with one person directing and testing it
+Inca is a working media player, storyboard creator and voice-cloning caption editor that runs in a browser tab.<br>
+Written by Grok, an AI, with one person directing and testing it
 
 Download it, use it with your own media, then ask an AI to change it<br>
-It's free, private and runs entirely on your own PC. There's no account and no cloud, and it keeps working without the internet<br>
+It's free, private and runs entirely on your own PC.<br>
+There's no account and no cloud, and it keeps working without the internet<br>
 Portable, no install needed. Works in Chrome, Firefox, Edge, Opera or Brave
 
-## Make it your own with AI
-
-Inca is plain text files, so any AI chat or coding tool can read and change them<br>
-Open the repo in an AI coding tool, or paste a file into a chat, and say what you want
-
-Try these, from easy to harder:
-
-- "Make the caption text bigger and yellow" (`app/web/css.css`)
-- "Add a button that shuffles the current folder" (`app/web/java.js`)
-- "Show the file size next to each thumbnail" (`app/lib/render.js`)
-- "Add a new voice to the voice list" (`app/lib/ai.js`)
-- "Explain how a long click works in this code"
-
-Where things live:
-
-| File | What it does |
-| --- | --- |
-| `app/web/java.js` | everything on the page: clicks, player, captions |
-| `app/web/css.css` | colours, sizes and layout |
-| `app/server.js` | the small local server the page talks to |
-| `app/lib/render.js` | builds the folder and media lists |
-| `app/lib/ai.js` | voice cloning and speech to text |
-| `app/helper/ahk.ahk` | Windows mouse and tray handling (rebuild `inca.exe` with `app\helper\compile.cmd`) |
-
-Change one small thing, reload the tab, and see what happens<br>
-If it breaks, the Recycle Bin or a fresh download puts it back
-
----
 ---
 
 # Inca v1.0 (legacy)
