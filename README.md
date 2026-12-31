@@ -1,7 +1,8 @@
 
 # Inca
 
-**Learn to build with AI by changing a real app**<br>
+**Learn to build with AI by changing a real app**
+
 Inca is a working media player, storyboard creator and voice-cloning caption editor<br>
 It runs in a browser tab.<br>
 Written by Grok, an AI, with one person directing and testing it
