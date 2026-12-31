@@ -160,10 +160,11 @@ function apply(f) {
         const v = list.map(x => x + '\\').join('|');
         w('MediaFolders', v);
         w('Fol', R.folStore(favs.map(x => x + '\\')).join('|'));
+        w('FolDefaults', '1'); // the form showed the default folders: one removed there stays removed
     } else if (fresh) {
         w('MediaFolders', '');
     }
-    if (fresh) for (const k of ['Fol', 'Search', 'Fav', 'Music']) w(k, ''); // a missing key would read as "ERROR" in the helper
+    if (fresh) for (const k of list ? ['Fav', 'Music'] : ['Fol', 'Search', 'Fav', 'Music']) w(k, ''); // a missing key would read as "ERROR" in the helper
     if (!f.skip) {
         if (vals.AutoIndex === '1' && !wasAuto) require('./indexall').start();
         else if (vals.AutoIndex !== '1' && wasAuto) require('./indexall').stop();

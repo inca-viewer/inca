@@ -77,6 +77,8 @@ async function startPage(nav) {
         folder: 'Downloads'
     };
     const t = lastTab();
+    const samples = asWin(INCA) + '\\samples\\';
+    if (!t && fs.existsSync(toLocal(samples))) msg.address = samples; // first start: the sample media, when the release has it
     if (t) {
         if (truthy(t.searchTerm))
             msg = { command: 'Search', value: '', selected: '', address: t.searchTerm, folder: 'Downloads' };

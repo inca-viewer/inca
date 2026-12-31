@@ -62,7 +62,8 @@ const escHtml = s =>
         .replace(/>/g, '&gt;');
 
 // Fol: Pictures and Downloads are stored as %profile%\\Pictures\\ and %profile%\\Downloads\\. Downloads is always in the
-// list (put back at the front when missing); Pictures only comes with it once, when FolDefaults is not yet set.
+// list (put back at the front when missing); Pictures only comes with it once, when FolDefaults is not yet set,
+// and so do Inca's own samples and data\voices folders when they exist.
 function folDefaults(fol, iniPath) {
     const items = fol ? fol.split('|') : [];
     const is = (v, name) =>
@@ -80,11 +81,16 @@ function folDefaults(fol, iniPath) {
     const add = [];
     if (!done && !items.some(v => is(v, 'Pictures'))) add.push('%profile%\\Pictures\\');
     if (!items.some(v => is(v, 'Downloads'))) add.push('%profile%\\Downloads\\');
+    if (!done)
+        for (const d of [path.join(INCA, 'samples'), path.join(DATA, 'voices')]) {
+            const p = asWin(d) + '\\';
+            if (existsLocal(d) && !items.some(v => lowerAscii(v.trim()) === lowerAscii(p))) items.push(p);
+        }
     if (!add.length && done) return fol;
     fol = add.concat(items).join('|');
     try {
         if (raw && iniWritable()) {
-            if (add.length) iniWrite('Settings', 'Fol', fol);
+            if (add.length || !done) iniWrite('Settings', 'Fol', fol);
             if (!done) iniWrite('Settings', 'FolDefaults', '1');
         }
     } catch (e) {}
