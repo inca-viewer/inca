@@ -368,10 +368,12 @@ myVoice.addEventListener('loadedmetadata', () => {
   repairTiming(b)
 })
 const join = (p, n) => {
-  // boundary p|n: drop p's json end, n starts where p's voice ends
+  // boundary p|n: drop p's json end, n starts where p's voice ends (no voice: where p's own end was)
+  const end = p.dataset.end
   delete p.dataset.end
   const set = d => {
     if (d) n.dataset.start = (+p.dataset.start + d).toFixed(2)
+    else if (end != null && end !== '') n.dataset.start = end
     p._end = natEnd(p)
     editing = 1
   }
