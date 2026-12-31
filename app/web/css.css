@@ -1396,9 +1396,12 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 #longRing.on {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1.15);
-  transition: transform 0.38s linear, opacity 0.1s ease;
+  animation: longRing 0.6s ease-out forwards;
+}
+
+@keyframes longRing {
+  0% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(0.4); }
+  100% { opacity: 0; filter: blur(6px); transform: translate(-50%, -50%) scale(1.8); }
 }
 
 /* caption editing: START / END halves of the player, the half under the cursor tinted */
