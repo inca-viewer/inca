@@ -3270,13 +3270,14 @@ function closeContext() {
   } // otherwise set start
   else if (thumb.style.rate || thumb.style.skinny) {
     if (type) {
-      let x = (thumb.style.rate || '') + ',' + (thumb.style.skinny || '')
+      // 'undefined': this one was not changed since the page loaded, so keep its saved cue
+      let x = (thumb.style.rate || 'undefined') + ',' + (thumb.style.skinny || 'undefined')
       const now = +myPlayer.currentTime.toFixed(2)
       if (cue) {
         // cue set → write user cue + reset cue
         const r = x
           .split(',')
-          .map(v => (v ? '1.0' : '0'))
+          .map(v => (v && v != 'undefined' ? '1.0' : '0'))
           .join(',')
         Promise.resolve(inca('addCue', x, index, cue)).then(() => {
           inca('addCue', r, index, now) // now ≈ cue-0.1 (player paused), so reset fires first
