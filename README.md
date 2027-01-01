@@ -1,8 +1,5 @@
 
 
-https://github.com/user-attachments/assets/40430096-b958-4d84-8773-3a1dc9e53c8e
-
-
 # Inca
 
 **Learn to build with AI by changing a real app**
