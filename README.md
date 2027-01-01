@@ -5,7 +5,7 @@
 
 Inca is a working media player, storyboard creator and voice-cloning caption editor<br>
 It runs in a browser tab.<br>
-Written by Grok, an AI, with one person directing and testing it
+Written entirely by Grok, an AI, with one person directing and testing it
 
 Download it, use it with your own media, then ask an AI to change it<br>
 It's free, private and runs entirely on your own PC.<br>
