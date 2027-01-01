@@ -1386,11 +1386,11 @@ body[data-toggles*=Reverse] a.sorted {
 #longRing {
   position: fixed;
   z-index: 99999;
-  width: 38px;
-  height: 38px;
-  border: 4px solid pink;
+  width: 30px;
+  height: 30px;
+  border: 2px solid pink;
   border-radius: 50%;
-  transform: translate(-50%, -50%) scale(0.4);
+  transform: translate(-50%, -50%) scale(0.3);
   opacity: 0;
   pointer-events: none;
 }
@@ -1400,8 +1400,8 @@ body[data-toggles*=Reverse] a.sorted {
 }
 
 @keyframes longRing {
-  0% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(0.4); }
-  100% { opacity: 0; filter: blur(6px); transform: translate(-50%, -50%) scale(1.8); }
+  0% { opacity: 1; filter: blur(0); transform: translate(-50%, -50%) scale(0.3); }
+  100% { opacity: 0; filter: blur(4px); transform: translate(-50%, -50%) scale(1.4); }
 }
 
 /* caption editing: START / END halves of the player, the half under the cursor tinted */
