@@ -13,6 +13,8 @@ It's free, private and runs entirely on your own PC.<br>
 There's no account and no cloud, and it keeps working without the internet<br>
 Portable, no install needed. Works in Chrome, Firefox, Edge, Opera or Brave
 
+<img src="app/docs/screens/setup.jpg" width="70%" alt="Setup">
+
 ---
 
 # Inca v1.0 (legacy)
