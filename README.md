@@ -14,7 +14,8 @@ There's no account and no cloud, and it keeps working without the internet<br>
 Portable, no install needed. Works in Chrome, Firefox, Edge, Opera or Brave
 
 **[Download Inca for Windows (130 MB)](https://github.com/inca-viewer/inca/releases/latest/download/inca.zip)**<br>
-Unzip it anywhere and run `inca.exe`. If Windows says it protected your PC, click More info, then Run anyway
+Unzip it anywhere and run `inca.exe`.<br>
+If Windows says it protected your PC, ask AI for help, or click 'More info' or select 'Run anyway'
 
 <img src="app/docs/screens/setup.jpg" width="70%" alt="Setup">
 
