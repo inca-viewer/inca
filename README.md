@@ -18,6 +18,8 @@ Unzip it anywhere and run `inca.exe`.<br>
 If Windows says it protected your PC, ask AI for help<br>
 or click 'More info' then 'Run anyway'
 
+<a href="https://github.com/user-attachments/assets/ce1c570f-370a-4e00-999f-fc32f9b065c4"><img src="app/docs/screens/page layout.jpg" width="20%"></a><br>
+
 <img src="app/docs/screens/setup.jpg" width="70%" alt="Setup">
 
 ---
